@@ -69,14 +69,21 @@ const indexUnavailable = (error: any) => Number(error?.code) === 9
   || /index.*(?:building|requires an index)/i.test(String(error?.message || ''));
 
 async function fallbackVehicleSearch(tenant: string, clientId: string | null, search: string, filters: Record<string, string>, limit: number) {
-  let snapshot: FirebaseFirestore.QuerySnapshot;
-  try {
-    let query: FirebaseFirestore.Query = adminDb.collection(`tenants/${tenant}/vehicles`).orderBy('createdAt', 'desc');
-    if (clientId) query = query.where('clientId', '==', clientId);
-    snapshot = await query.limit(500).get();
-  } catch {
-    snapshot = await adminDb.collection(`tenants/${tenant}/vehicles`).limit(500).get();
+  // Varredura completa (sem orderBy): documentos sem `createdAt` ou sem `searchNgrams`
+  // (importações antigas) seriam omitidos por consultas ordenadas/indexadas.
+  let base: FirebaseFirestore.Query = adminDb.collection(`tenants/${tenant}/vehicles`);
+  if (clientId) base = base.where('clientId', '==', clientId);
+  const docs: FirebaseFirestore.QueryDocumentSnapshot[] = [];
+  let last: FirebaseFirestore.QueryDocumentSnapshot | undefined;
+  while (docs.length < 5000) {
+    let page = base.orderBy(FieldPath.documentId()).limit(500);
+    if (last) page = page.startAfter(last.id);
+    const part = await page.get();
+    docs.push(...part.docs);
+    if (part.size < 500) break;
+    last = part.docs[part.docs.length - 1];
   }
+  const snapshot = { docs };
   const candidates = snapshot.docs.filter(doc => (!clientId || doc.get('clientId') === clientId) && matchesFilters(doc.data(), filters));
   const clientIds = [...new Set(candidates.map(doc => String(doc.get('clientId') || '')).filter(Boolean))];
   const clientDocs = clientIds.length ? await adminDb.getAll(...clientIds.map(id => adminDb.doc(`tenants/${tenant}/clients/${id}`))) : [];
