@@ -72,6 +72,13 @@ export const WhitelabelStyles: React.FC = () => {
                 ${chartColorsSafe.map((c, i) => `--theme-chart-${i}: ${c};`).join('\n')}
             }
 
+            /* Tokens semânticos (usados pelos primitivos de components/ui) seguem o whitelabel. */
+            ${buttonTextColor ? `:root { --fg-on-accent: ${buttonTextColor}; }` : ''}
+            ${pageBgLight ? `html:not(.dark) { --bg-app: ${pageBgLight}; }` : ''}
+            ${cardBgLight ? `html:not(.dark) { --bg-surface: ${cardBgLight}; --bg-elevated: ${cardBgLight}; }` : ''}
+            ${pageBgDark ? `html.dark { --bg-app: ${pageBgDark}; }` : ''}
+            ${cardBgDark ? `html.dark { --bg-surface: ${cardBgDark}; --bg-elevated: ${cardBgDark}; }` : ''}
+
             ${primaryColor ? `
                 /* Background utilities */
                 .bg-primary-400, .bg-primary-500, .bg-primary-600, .bg-primary-700,
