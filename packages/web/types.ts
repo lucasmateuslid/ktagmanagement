@@ -339,6 +339,8 @@ export interface SimCard {
   supplierId?: string;
   planName?: string;
   monthlyCost: number;
+  /** Franquia de dados (MBytes), opcional. */
+  dataMb?: number;
   status: InventoryLifecycleStatus;
   trackerId?: string;
   vehicleId?: string;

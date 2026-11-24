@@ -18,6 +18,8 @@ interface ComboboxProps {
   searchPlaceholder?: string;
   emptyText?: string;
   disabled?: boolean;
+  /** Permite criar um valor novo a partir do texto buscado (opção "Criar «texto»"); o valor escolhido é o próprio texto. */
+  allowCreate?: boolean;
   /** Injetado por <Field error>. */
   invalid?: boolean;
   className?: string;
@@ -36,6 +38,7 @@ export function Combobox({
   searchPlaceholder = 'Buscar…',
   emptyText = 'Nenhum resultado',
   disabled,
+  allowCreate,
   invalid,
   className,
   ...aria
@@ -47,14 +50,19 @@ export function Combobox({
   const inputRef = React.useRef<HTMLInputElement>(null);
   const listId = `${id ?? 'cbx'}-list`;
 
-  const selected = options.find((o) => o.value === value);
+  const selected = options.find((o) => o.value === value) ?? (allowCreate && value ? { value, label: value } : undefined);
   const filtered = React.useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = q
       ? options.filter((o) => `${o.label} ${o.description ?? ''}`.toLowerCase().includes(q))
       : options;
-    return list.slice(0, 100);
-  }, [options, query]);
+    const items = list.slice(0, 100);
+    const text = query.trim();
+    if (allowCreate && text && !options.some((o) => o.label.toLowerCase() === q)) {
+      items.push({ value: text, label: `Criar «${text}»` });
+    }
+    return items;
+  }, [options, query, allowCreate]);
 
   React.useEffect(() => {
     if (!open) return;
