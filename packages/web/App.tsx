@@ -9,6 +9,9 @@ import { NotificationProvider } from './contexts/NotificationContext';
 import { ConnectionProvider } from './contexts/ConnectionContext';
 import { LanguageProvider } from './contexts/LanguageContext';
 import { Layout } from './components/Layout';
+import { ToastProvider } from './components/ui/toast';
+import { Spinner } from './components/ui/spinner';
+import { NotificationToastBridge } from './components/layout/NotificationToastBridge';
 import { useScheduleNotifications } from './hooks/useScheduleNotifications';
 import { AdminApp } from './pages/admin/AdminApp';
 import Landing from './pages/Landing/Landing';
@@ -58,11 +61,8 @@ const AssetManagement = lazy(() => import('./pages/AssetManagement').then(m => (
 import { hasPermission } from './utils/permissions';
 
 const LoadingFallback = () => (
-  <div className="h-full w-full flex items-center justify-center p-20">
-    <div className="flex flex-col items-center gap-4">
-      <div className="w-10 h-10 border-4 border-primary-500 border-t-transparent rounded-full animate-spin"></div>
-      <span className="text-[10px] font-black uppercase tracking-widest text-zinc-500">Carregando Módulo...</span>
-    </div>
+  <div className="flex h-full w-full items-center justify-center p-20 text-fg-2">
+    <Spinner size={32} label="Carregando módulo" />
   </div>
 );
 
@@ -189,7 +189,7 @@ const TenantApp = () => (
     <ThemeProvider>
       <WhitelabelStyles />
       <HashRouter>
-        <Suspense fallback={<div className="h-screen w-screen bg-zinc-950 flex items-center justify-center"><div className="w-8 h-8 border-2 border-primary-500 border-t-transparent rounded-full animate-spin"></div></div>}>
+        <Suspense fallback={<div className="flex h-screen w-screen items-center justify-center bg-app text-fg-2"><Spinner size={32} label="Carregando" /></div>}>
           <TenantRoutes />
         </Suspense>
       </HashRouter>
@@ -219,13 +219,16 @@ function App() {
     // reducedMotion="user" faz TODO o framer-motion respeitar prefers-reduced-motion (UI-001).
     <MotionConfig reducedMotion="user">
       <NotificationProvider>
-        <ConnectionProvider>
-          <LanguageProvider>
-            <TenantProvider>
-              <AppRouter />
-            </TenantProvider>
-          </LanguageProvider>
-        </ConnectionProvider>
+        <ToastProvider>
+          <NotificationToastBridge />
+          <ConnectionProvider>
+            <LanguageProvider>
+              <TenantProvider>
+                <AppRouter />
+              </TenantProvider>
+            </LanguageProvider>
+          </ConnectionProvider>
+        </ToastProvider>
       </NotificationProvider>
     </MotionConfig>
   );

@@ -715,3 +715,17 @@ button:active:not(:disabled) {
 .admin-light .bg-emerald-400 { background-color: #10b981; }
 
 /* CartesianGrid / axis defaults Recharts já são escuros — sobrescrito inline no Dashboard */
+/* Gaveta lateral do shell (components/layout/Drawer): 250 ms abrir, 150 ms fechar, sem mola.
+   reduced-motion é zerado pela regra global. */
+@keyframes m-drawer-in-left { from { transform: translateX(-100%); } to { transform: translateX(0); } }
+@keyframes m-drawer-out-left { from { transform: translateX(0); } to { transform: translateX(-100%); } }
+@keyframes m-drawer-in-right { from { transform: translateX(100%); } to { transform: translateX(0); } }
+@keyframes m-drawer-out-right { from { transform: translateX(0); } to { transform: translateX(100%); } }
+@keyframes m-drawer-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes m-drawer-fade-out { from { opacity: 1; } to { opacity: 0; } }
+.m-drawer-overlay[data-state="open"] { animation: m-drawer-fade-in var(--duration-fast) var(--ease-smooth-out) both; }
+.m-drawer-overlay[data-state="closed"] { animation: m-drawer-fade-out var(--duration-quick) var(--ease-smooth-out) both; }
+.m-drawer-panel[data-side="left"][data-state="open"] { animation: m-drawer-in-left var(--duration-fast) var(--ease-smooth-out) both; }
+.m-drawer-panel[data-side="left"][data-state="closed"] { animation: m-drawer-out-left var(--duration-quick) var(--ease-smooth-out) both; }
+.m-drawer-panel[data-side="right"][data-state="open"] { animation: m-drawer-in-right var(--duration-fast) var(--ease-smooth-out) both; }
+.m-drawer-panel[data-side="right"][data-state="closed"] { animation: m-drawer-out-right var(--duration-quick) var(--ease-smooth-out) both; }
