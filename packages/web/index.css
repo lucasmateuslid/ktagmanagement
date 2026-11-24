@@ -18,7 +18,7 @@
  * ============================================================= */
 @layer base {
   :root {
-    /* Palette crua — primary "Monitora 360 Amber" (use via primary-*/accent) */
+    /* Palette crua — primary "Monitora 360 Amber" (use via primary-NNN ou accent) */
     --m360-primary-50:  #fffbeb;
     --m360-primary-100: #fef3c7;
     --m360-primary-200: #fde68a;
