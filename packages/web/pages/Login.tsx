@@ -17,14 +17,24 @@ import { storage } from '../services/storage';
 
 const REMEMBER_KEY = 'ktag_remember_login';
 
+function readRememberedLogin(): string {
+  try {
+    const saved = localStorage.getItem(REMEMBER_KEY);
+    return saved ? xssProtection.sanitizeText(saved) : '';
+  } catch (e) {
+    console.warn('Erro ao acessar LocalStorage', e);
+    return '';
+  }
+}
+
 export const Login = () => {
   const { login, isAuthenticated, crossTenantOptions, logout } = useAuth();
   const { tenantId } = useTenant();
   const navigate = useNavigate();
 
-  const [emailOrCpf, setEmailOrCpf] = useState('');
+  const [emailOrCpf, setEmailOrCpf] = useState(readRememberedLogin);
   const [password, setPassword] = useState('');
-  const [rememberMe, setRememberMe] = useState(false);
+  const [rememberMe, setRememberMe] = useState(() => readRememberedLogin() !== '');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -37,19 +47,6 @@ export const Login = () => {
       ? 'CPF não pode ter todos os dígitos iguais.'
       : 'CPF inválido. Verifique os dígitos informados.'
     : '';
-
-  useEffect(() => {
-    try {
-        const savedLogin = localStorage.getItem(REMEMBER_KEY);
-        if (savedLogin) {
-          const cleanLogin = xssProtection.sanitizeText(savedLogin);
-          setEmailOrCpf(cleanLogin);
-          setRememberMe(true);
-        }
-    } catch (e) {
-        console.warn("Erro ao acessar LocalStorage", e);
-    }
-  }, []);
 
   useEffect(() => {
      // Lê o espelho público (sem auth) — antes usávamos getSettings, que exigia

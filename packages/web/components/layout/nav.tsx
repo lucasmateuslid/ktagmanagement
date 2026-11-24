@@ -64,10 +64,8 @@ interface NavGroupProps {
 export function NavGroup({ title, collapsed, hasActive, children }: NavGroupProps) {
   const [open, setOpen] = React.useState(true);
   const id = React.useId();
-
-  React.useEffect(() => {
-    if (hasActive) setOpen(true);
-  }, [hasActive]);
+  // Grupo com item ativo nunca fica fechado (o usuário não perde o contexto).
+  const shown = open || !!hasActive;
 
   if (collapsed) {
     return <div className="space-y-1 border-t border-line pt-2 first:border-t-0 first:pt-0">{children}</div>;
@@ -77,8 +75,8 @@ export function NavGroup({ title, collapsed, hasActive, children }: NavGroupProp
     <div>
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
+        onClick={() => setOpen(!shown)}
+        aria-expanded={shown}
         aria-controls={id}
         className="flex h-10 w-full items-center justify-between rounded-xl px-3 text-caption font-medium text-fg-2 transition-colors duration-quick hover:text-fg-1"
       >
@@ -86,10 +84,10 @@ export function NavGroup({ title, collapsed, hasActive, children }: NavGroupProp
         <ChevronDown
           size={14}
           aria-hidden
-          className={cn('transition-transform duration-quick ease-smooth-out', !open && '-rotate-90')}
+          className={cn('transition-transform duration-quick ease-smooth-out', !shown && '-rotate-90')}
         />
       </button>
-      {open && (
+      {shown && (
         <div id={id} className="space-y-1">
           {children}
         </div>

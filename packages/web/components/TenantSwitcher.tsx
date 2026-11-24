@@ -32,6 +32,10 @@ const roleLabel = (role: string) => {
  * sessão global de PERMISSÕES — cada ambiente resolve o papel do usuário pelo
  * seu próprio vínculo.
  */
+/** Linha navegável; sem `href` (empresa atual) vira bloco estático, não um link morto. */
+const Row = ({ href, className, children }: { href?: string; className: string; children: React.ReactNode }) =>
+  href ? <a href={href} className={className}>{children}</a> : <div aria-current="true" className={className}>{children}</div>;
+
 export const TenantSwitcher: React.FC<TenantSwitcherProps> = ({
   memberships,
   pending = [],
@@ -78,10 +82,8 @@ export const TenantSwitcher: React.FC<TenantSwitcherProps> = ({
           const isCurrent = m.tenantId === currentTenantId;
           return (
             <li key={m.tenantId}>
-              <a
+              <Row
                 href={isCurrent ? undefined : buildTenantHref(m.tenantId)}
-                aria-current={isCurrent ? 'true' : undefined}
-                aria-disabled={isCurrent || undefined}
                 className={`${rowBase} border-line ${isCurrent ? 'cursor-default bg-surface-2' : 'bg-surface hover:bg-surface-2'}`}
               >
                 <span className="flex h-10 w-10 items-center justify-center rounded-md bg-surface-2 text-fg-2">
@@ -96,7 +98,7 @@ export const TenantSwitcher: React.FC<TenantSwitcherProps> = ({
                 ) : (
                   <ArrowRight size={16} aria-hidden className="text-fg-3" />
                 )}
-              </a>
+              </Row>
             </li>
           );
         })}
