@@ -1,17 +1,38 @@
-
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { Check, ChevronLeft, ChevronRight, Pencil, Search, Send } from 'lucide-react';
 import { storage } from '../services/storage';
 import { hinovaService } from '../services/hinova';
 import { Schedule, DeviceType, ServiceType, Vehicle, User, Company, Technician } from '../types';
 import { useAuth } from '../contexts/AuthContext';
 import { useNotification } from '../contexts/NotificationContext';
 import { LocationPicker } from '../components/LocationPicker';
-import { Calendar, Clock, Car, User as UserIcon, CreditCard, Search, Loader2, Phone, Lock, ChevronDown, Check, Building2, ClipboardCheck, Wallet, Send, X, Tag, MapPin } from 'lucide-react';
-import { useNavigate, useLocation } from 'react-router-dom';
 import { TechnicianAvailabilityAlert } from '../components/TechnicianAvailabilityAlert';
-import { isValidPhone } from '@ktag/shared';
+import { Alert, Button, Combobox, Detail, Field, FormPage, FormSection, Input, SegmentedControl, Select, Textarea } from '../components/ui';
 import { BrazilianPhoneInput } from '../components/ui/brazilian-phone-input';
+import { inputClassName } from '../components/ui/input';
+import { Spinner } from '../components/ui/spinner';
+import { formatBrDate, toLocalISODate } from '../utils/scheduleDates';
+import {
+  STEP_LABELS, firstInvalidStep, validateScheduleRequest, validateStep,
+  ScheduleRequestErrors, ScheduleRequestStep, ScheduleRequestValues,
+} from '../utils/scheduleRequestForm';
+import { safeText } from './schedules/utils/scheduleDomain';
+import { cn } from '../lib/utils';
 
+const SERVICE_OPTIONS: { value: ServiceType; label: string }[] = ['Instalação', 'Manutenção', 'Retirada', 'Vistoria'].map(v => ({ value: v as ServiceType, label: v }));
+const DEVICE_OPTIONS: { value: DeviceType; label: string }[] = ['Rastreador', 'Rastreador + Tag', 'Tag', 'Não precisa'].map(v => ({ value: v as DeviceType, label: v }));
+const YES_NO = [{ value: 'sim', label: 'Sim' }, { value: 'nao', label: 'Não' }];
+const triState = (v?: boolean) => (v === undefined ? undefined : v ? 'sim' : 'nao');
+
+/** Campo de escolha (radiogroup) com rótulo e erro inline. */
+const ChoiceField: React.FC<{ label: string; error?: string; className?: string; children: React.ReactNode }> = ({ label, error, className, children }) => (
+  <div className={cn('flex flex-col gap-1.5', className)}>
+    <span className="text-sm font-medium text-fg-1">{label}<span className="ml-1 text-danger" aria-hidden>*</span></span>
+    {children}
+    {error && <p role="alert" className="text-caption font-medium text-danger">{error}</p>}
+  </div>
+);
 
 export const ScheduleRequest = () => {
   const { user } = useAuth();
@@ -19,613 +40,392 @@ export const ScheduleRequest = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const editSchedule = location.state?.editSchedule as Schedule | undefined;
-  
-  const [loading, setLoading] = useState(false);
+  const isEditing = !!editSchedule;
+  const canPickRequester = user?.role === 'admin' || user?.role === 'admin_tecnico';
+  const canSeeTeam = canPickRequester || user?.role === 'moderator';
+
+  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+  const [errors, setErrors] = useState<ScheduleRequestErrors>({});
+  const [summaryError, setSummaryError] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
   const [vehicleDb, setVehicleDb] = useState<Vehicle[]>([]);
-  const [usersDb, setUsersDb] = useState<User[]>([]);
+  const [staff, setStaff] = useState<User[]>([]);
   const [companies, setCompanies] = useState<Company[]>([]);
-  const [searchingPlate, setSearchingPlate] = useState(false);
-  const [hinovaStatus, setHinovaStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
+  const [technicians, setTechnicians] = useState<Technician[]>([]);
+  const [sgaStatus, setSgaStatus] = useState<'idle' | 'loading'>('idle');
+  const headingRef = useRef<HTMLHeadingElement>(null);
 
-  // Estados para o Dropdown Customizado de Operador
-  const [isUserSelectOpen, setIsUserSelectOpen] = useState(false);
-  const [userSearch, setUserSearch] = useState('');
-
-  const [isPontoFixo, setIsPontoFixo] = useState<boolean | null>(editSchedule ? (editSchedule.technicianId ? true : false) : null);
-  const [availableTechnicians, setAvailableTechnicians] = useState<Technician[]>([]);
-  const [selectedTechnicianId, setSelectedTechnicianId] = useState<string>(editSchedule?.technicianId || '');
-
-  useEffect(() => {
-    if (isPontoFixo) {
-        const fetchTechs = async () => {
-            const techs = await storage.getTechnicians();
-            const available = techs.filter(t => t.serviceLocationType === 'Ponto Fixo' && t.active);
-            setAvailableTechnicians(available);
-            if (available.length > 0 && !selectedTechnicianId) {
-                setSelectedTechnicianId(available[0].id);
-            }
-        };
-        fetchTechs();
-    } else {
-        setAvailableTechnicians([]);
-        setSelectedTechnicianId('');
-    }
-  }, [isPontoFixo]);
-
-  const [formData, setFormData] = useState<Partial<Schedule>>(editSchedule ? {
-    ...editSchedule
-  } : {
-    deviceType: undefined,
-    serviceType: 'Instalação',
-    fipeValue: '',
-    notes: '',
-    locationAddress: '',
-    locationLat: 0,
-    locationLng: 0
+  const [values, setValues] = useState<ScheduleRequestValues>({
+    vehiclePlate: editSchedule?.vehiclePlate ?? '',
+    vehicleModel: editSchedule?.vehicleModel ?? '',
+    clientName: editSchedule?.clientName ?? '',
+    clientPhone: editSchedule?.clientPhone ?? '',
+    deviceType: editSchedule?.deviceType,
+    serviceType: editSchedule?.serviceType ?? 'Instalação',
+    needsInspection: editSchedule?.needsInspection,
+    paymentOnSite: editSchedule?.paymentOnSite,
+    place: editSchedule ? (editSchedule.technicianId && editSchedule.locationAddress === 'Ponto Fixo' ? 'ponto_fixo' : 'volante') : null,
+    technicianId: editSchedule?.technicianId ?? '',
+    locationAddress: editSchedule && editSchedule.locationAddress !== 'Ponto Fixo' ? editSchedule.locationAddress : '',
+    preferredDate: editSchedule?.preferredDate ?? '',
+    preferredTime: editSchedule?.preferredTime ?? '',
   });
+  const [extra, setExtra] = useState({
+    requesterId: editSchedule?.requesterId ?? '',
+    requesterName: editSchedule?.requesterName ?? '',
+    companyId: editSchedule?.companyId ?? '',
+    fipeValue: editSchedule?.fipeValue ?? '',
+    notes: editSchedule?.notes ?? '',
+    locationLat: editSchedule?.locationLat ?? 0,
+    locationLng: editSchedule?.locationLng ?? 0,
+  });
+  const patch = (changes: Partial<ScheduleRequestValues>) => {
+    setValues(prev => ({ ...prev, ...changes }));
+    setErrors(prev => { const next = { ...prev }; (Object.keys(changes) as (keyof ScheduleRequestValues)[]).forEach(k => delete next[k]); return next; });
+    setSummaryError('');
+  };
 
   useEffect(() => {
-    const initData = async () => {
-        if (user) {
-            setFormData(prev => ({
-                ...prev,
-                requesterId: user.id,
-                requesterName: user.name 
-            }));
-            setUserSearch(user.name);
-
-            if (user.role === 'admin' || user.role === 'admin_tecnico') {
-                const users = await storage.getAllUsers();
-                const staff = users.filter(u => u.role !== 'client').sort((a, b) => a.name.localeCompare(b.name));
-                setUsersDb(staff);
-            }
-        }
-        const [vecs, comps] = await Promise.all([
-            storage.getVehicles(),
-            storage.getCompanies()
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const [vehicles, comps, techs, users] = await Promise.all([
+          storage.getVehicles(), storage.getCompanies(), storage.getTechnicians(),
+          canPickRequester ? storage.getAllUsers() : Promise.resolve([] as User[]),
         ]);
-        setVehicleDb(vecs);
+        if (cancelled) return;
+        setVehicleDb(vehicles);
         setCompanies(comps);
-    };
-    initData();
-  }, [user]);
-
-  useEffect(() => {
-      if (formData.requesterName && !isUserSelectOpen) {
-          setUserSearch(formData.requesterName);
+        setTechnicians(techs);
+        setStaff(users.filter(u => u.role !== 'client').sort((a, b) => safeText(a.name).localeCompare(safeText(b.name), 'pt-BR')));
+      } catch {
+        if (!cancelled) addNotification('error', 'Dados auxiliares', 'Não foi possível carregar veículos, empresas e técnicos. Você ainda pode preencher à mão.');
       }
-  }, [formData.requesterName, isUserSelectOpen]);
+    };
+    load();
+    return () => { cancelled = true; };
+  }, [canPickRequester, addNotification]);
 
-  const selectedCompany = useMemo(() => {
-      return companies.find(c => c.id === formData.companyId);
-  }, [companies, formData.companyId]);
+  const fixedTechnicians = useMemo(() => technicians.filter(t => t.active && t.serviceLocationType === 'Ponto Fixo'), [technicians]);
+  // Com um único técnico de ponto fixo ele já vem escolhido.
+  const effective: ScheduleRequestValues = {
+    ...values,
+    technicianId: values.technicianId || (values.place === 'ponto_fixo' && fixedTechnicians.length === 1 ? fixedTechnicians[0].id : ''),
+  };
+  const requesterId = extra.requesterId || user?.id || '';
+  const requesterName = extra.requesterName || safeText(user?.name);
 
-  const requiresManualClientEntry = useMemo(() => {
-      if (!selectedCompany) return false;
-      return selectedCompany.hasSgaIntegration === false;
-  }, [selectedCompany]);
+  const selectedCompany = companies.find(c => c.id === extra.companyId);
+  const ctx = { requiresClientName: selectedCompany?.hasSgaIntegration === false, isEditing };
+  const sgaAvailable = selectedCompany?.hasSgaIntegration !== false;
 
-  const filteredUsers = useMemo(() => {
-      if (!userSearch) return usersDb;
-      if (userSearch === formData.requesterName) return usersDb;
-      const term = userSearch.toLowerCase();
-      return usersDb.filter(u => u.name.toLowerCase().includes(term));
-  }, [usersDb, userSearch, formData.requesterName]);
+  const handlePlateChange = (raw: string) => patch({ vehiclePlate: raw.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 7) });
 
-  const handlePlateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    let value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (value.length > 7) value = value.substring(0, 7);
-    setFormData(prev => ({ ...prev, vehiclePlate: value }));
+  const handlePlateBlur = () => {
+    const found = vehicleDb.find(v => safeText(v.plate).replace(/[^A-Z0-9]/gi, '').toUpperCase() === values.vehiclePlate);
+    if (!found) return;
+    patch({ vehicleModel: values.vehicleModel || safeText(found.model) });
+    setExtra(prev => ({ ...prev, companyId: prev.companyId || found.companyId || '', fipeValue: prev.fipeValue || (found.fipeCode ? `FIPE: ${found.fipeCode}` : '') }));
+    addNotification('success', 'Veículo encontrado', 'Dados do veículo carregados do sistema.');
   };
 
-  const handlePlateBlur = async () => {
-    const plate = formData.vehiclePlate;
-    if (!plate || plate.length < 7) return;
-
-    setSearchingPlate(true);
-    setTimeout(() => {
-        const found = vehicleDb.find(v => v.plate.replace(/[^A-Z0-9]/g, '') === plate);
-        if (found) {
-            setFormData(prev => ({
-                ...prev,
-                vehicleModel: found.model,
-                fipeValue: found.fipeCode ? `FIPE: ${found.fipeCode} (Consulte valor)` : prev.fipeValue,
-                companyId: found.companyId || prev.companyId
-            }));
-            addNotification('success', 'Veículo Encontrado', 'Dados do veículo carregados do sistema.');
-        }
-        setSearchingPlate(false);
-    }, 500);
-  };
-
-  const handleHinovaLookup = async () => {
-    if (hinovaStatus === 'loading') return;
-
-    if (!formData.vehiclePlate || formData.vehiclePlate.length < 7) {
-        addNotification('info', 'Hinova', 'Digite uma placa válida.');
-        return;
-    }
-    
-    setHinovaStatus('loading');
+  const handleSgaLookup = async () => {
+    if (sgaStatus === 'loading') return;
+    if (values.vehiclePlate.length < 7) { setErrors(prev => ({ ...prev, vehiclePlate: 'Digite a placa completa para consultar o SGA.' })); return; }
+    setSgaStatus('loading');
     try {
-        const result = await hinovaService.searchVehicle(formData.vehiclePlate);
-        if (result && result.vehicle) {
-            setFormData(prev => ({
-                ...prev,
-                vehicleModel: result.vehicle.model || prev.vehicleModel,
-                fipeValue: result.price || (result.vehicle.fipeCode ? `Código FIPE: ${result.vehicle.fipeCode}` : prev.fipeValue),
-                clientName: result.client.name, 
-                clientPhone: result.client.phone || undefined
-            }));
-            setHinovaStatus('success');
-            addNotification('success', 'Hinova', 'Dados do veículo e cliente importados do SGA.');
-        } else {
-            setHinovaStatus('error');
-            addNotification('error', 'Hinova', 'Veículo não encontrado na base externa.');
-        }
-    } catch (e: any) {
-        setHinovaStatus('error');
-        addNotification('error', 'API SGA', e.message);
+      const result = await hinovaService.searchVehicle(values.vehiclePlate);
+      if (result?.vehicle) {
+        patch({ vehicleModel: result.vehicle.model || values.vehicleModel, clientName: result.client?.name || values.clientName, clientPhone: result.client?.phone || values.clientPhone });
+        setExtra(prev => ({ ...prev, fipeValue: result.price || (result.vehicle.fipeCode ? `Código FIPE: ${result.vehicle.fipeCode}` : prev.fipeValue) }));
+        addNotification('success', 'SGA', 'Dados do veículo e do cliente importados.');
+      } else {
+        addNotification('error', 'SGA', 'Veículo não encontrado na base externa. Preencha os dados à mão.');
+      }
+    } catch (e) {
+      addNotification('error', 'Consulta ao SGA', e instanceof Error ? e.message : 'Falha na consulta. Preencha os dados à mão.');
     } finally {
-        setTimeout(() => setHinovaStatus('idle'), 3000);
+      setSgaStatus('idle');
     }
   };
 
-  const selectUser = (selectedUser: User) => {
-      setFormData(prev => ({
-          ...prev,
-          requesterId: selectedUser.id,
-          requesterName: selectedUser.name
-      }));
-      setUserSearch(selectedUser.name);
-      setIsUserSelectOpen(false);
+  const goTo = (target: 1 | 2 | 3 | 4) => {
+    setStep(target);
+    setSummaryError('');
+    requestAnimationFrame(() => headingRef.current?.focus());
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const next = () => {
+    if (step === 4) return;
+    const stepErrors = validateStep(step as ScheduleRequestStep, effective, ctx);
+    if (Object.keys(stepErrors).length > 0) {
+      setErrors(prev => ({ ...prev, ...stepErrors }));
+      setSummaryError('Corrija os campos destacados para continuar.');
+      return;
+    }
+    goTo((step + 1) as 2 | 3 | 4);
+  };
+
+  const submit = async () => {
     if (!user) return;
-    
-    // Validação estrita do deviceType conforme solicitado
-    if (!formData.deviceType) {
-        addNotification('error', 'Dispositivo Obrigatório', 'Selecione o tipo de dispositivo para prosseguir.');
-        return;
+    const all = validateScheduleRequest(effective, ctx);
+    const bad = firstInvalidStep(all);
+    if (bad) {
+      setErrors(all);
+      setSummaryError('Há campos a corrigir antes de enviar.');
+      goTo(bad);
+      return;
     }
-
-    if (isPontoFixo === null) {
-        addNotification('error', 'Campos Obrigatórios', 'Selecione o local de atendimento (Volante ou Ponto Fixo).');
-        return;
-    }
-
-    if (isPontoFixo && !selectedTechnicianId) {
-        addNotification('error', 'Campos Obrigatórios', 'Selecione um técnico para o Ponto Fixo.');
-        return;
-    }
-
-    if (!isPontoFixo && !formData.locationAddress) {
-        addNotification('error', 'Campos Obrigatórios', 'Informe o endereço para o atendimento Volante.');
-        return;
-    }
-
-    if (!formData.vehiclePlate || !formData.vehicleModel || !formData.preferredDate || !formData.preferredTime) {
-        addNotification('error', 'Campos Obrigatórios', 'Preencha todos os dados obrigatórios (*).');
-        return;
-    }
-
-    if (requiresManualClientEntry && !formData.clientName) {
-        addNotification('error', 'Campos Obrigatórios', 'Para esta empresa, o nome do cliente é obrigatório.');
-        return;
-    }
-
-    if (formData.clientPhone && !isValidPhone(formData.clientPhone)) {
-        addNotification('error', 'Telefone inválido', 'Informe o DDD e um telefone com 10 ou 11 dígitos.');
-        return;
-    }
-
-    if (formData.needsInspection === undefined) {
-        addNotification('error', 'Campos Obrigatórios', 'Informe se o veículo necessita de vistoria.');
-        return;
-    }
-
-    if (formData.paymentOnSite === undefined) {
-        addNotification('error', 'Campos Obrigatórios', 'Informe se o pagamento será realizado no local.');
-        return;
-    }
-
-    setLoading(true);
+    setIsSaving(true);
     try {
-        const finalRequesterId = formData.requesterId || user.id;
-        const finalRequesterName = formData.requesterName || user.name;
+      const pontoFixo = values.place === 'ponto_fixo';
+      const common = {
+        requesterId, requesterName,
+        clientName: values.clientName.trim() || undefined,
+        clientPhone: values.clientPhone || undefined,
+        vehiclePlate: values.vehiclePlate.toUpperCase(),
+        vehicleModel: values.vehicleModel.trim(),
+        fipeValue: extra.fipeValue || 'Não informado',
+        deviceType: values.deviceType as DeviceType,
+        serviceType: values.serviceType as ServiceType,
+        companyId: extra.companyId || undefined,
+        preferredDate: values.preferredDate,
+        preferredTime: values.preferredTime,
+        notes: extra.notes || undefined,
+        needsInspection: values.needsInspection,
+        paymentOnSite: values.paymentOnSite,
+        locationAddress: pontoFixo ? 'Ponto Fixo' : values.locationAddress,
+        locationLat: pontoFixo ? 0 : extra.locationLat,
+        locationLng: pontoFixo ? 0 : extra.locationLng,
+        isRemoteLocation: !pontoFixo,
+      };
 
-        if (editSchedule) {
-            const schedule: Schedule = {
-                ...editSchedule,
-                requesterId: finalRequesterId,
-                requesterName: finalRequesterName,
-                clientName: formData.clientName,
-                clientPhone: formData.clientPhone,
-                vehiclePlate: formData.vehiclePlate?.toUpperCase() || '',
-                vehicleModel: formData.vehicleModel || '',
-                fipeValue: formData.fipeValue || 'Não informado',
-                deviceType: formData.deviceType as DeviceType,
-                serviceType: formData.serviceType as ServiceType,
-                companyId: formData.companyId,
-                preferredDate: formData.preferredDate || '',
-                preferredTime: formData.preferredTime || '',
-                notes: formData.notes,
-                needsInspection: formData.needsInspection,
-                paymentOnSite: formData.paymentOnSite,
-                locationAddress: isPontoFixo ? 'Ponto Fixo' : (formData.locationAddress || ''),
-                locationLat: isPontoFixo ? 0 : (formData.locationLat || 0),
-                locationLng: isPontoFixo ? 0 : (formData.locationLng || 0),
-                isRemoteLocation: !isPontoFixo,
-                technicianId: isPontoFixo ? selectedTechnicianId : editSchedule.technicianId,
-            };
-            
-            schedule.history.push({
-                action: 'Editou',
-                actionBy: user.name,
-                timestamp: Date.now(),
-                details: 'Agendamento editado pelo administrador/consultor.'
-            });
-
-            await storage.saveSchedule(schedule);
-            addNotification('success', 'Agendamento Editado', `Edição salva com sucesso.`);
-            navigate('/schedules'); 
-            return;
-        }
-
-        // Generate OS Number
-        const company = companies.find(c => c.id === formData.companyId);
-        const prefix = company?.prefix || 'GEN';
-        const dateObj = new Date();
-        const dd = String(dateObj.getDate()).padStart(2, '0');
-        const mm = String(dateObj.getMonth() + 1).padStart(2, '0');
-        const yy = String(dateObj.getFullYear()).slice(-2);
-        
-        // Get all schedules to find the next number for today
-        const allSchedules = await storage.getSchedules(user?.role || '', user?.id || '');
-        const todayPrefix = `OS:${prefix}/${dd}/${mm}/${yy}-`;
-        const todaySchedules = allSchedules.filter(s => s.osNumber?.startsWith(todayPrefix));
-        const nextNum = String(todaySchedules.length + 1).padStart(4, '0');
-        const osNumber = `${todayPrefix}${nextNum}`;
-
+      if (editSchedule) {
         const schedule: Schedule = {
-            id: crypto.randomUUID(),
-            requesterId: finalRequesterId,
-            requesterName: finalRequesterName,
-            clientName: formData.clientName,
-            clientPhone: formData.clientPhone,
-            vehiclePlate: formData.vehiclePlate.toUpperCase(),
-            vehicleModel: formData.vehicleModel,
-            fipeValue: formData.fipeValue || 'Não informado',
-            deviceType: formData.deviceType as DeviceType,
-            serviceType: formData.serviceType as ServiceType,
-            companyId: formData.companyId,
-            preferredDate: formData.preferredDate,
-            preferredTime: formData.preferredTime,
-            notes: formData.notes,
-            needsInspection: formData.needsInspection,
-            paymentOnSite: formData.paymentOnSite,
-            locationAddress: isPontoFixo ? 'Ponto Fixo' : (formData.locationAddress || ''),
-            locationLat: isPontoFixo ? 0 : (formData.locationLat || 0),
-            locationLng: isPontoFixo ? 0 : (formData.locationLng || 0),
-            isRemoteLocation: !isPontoFixo,
-            status: isPontoFixo ? 'Confirmada' : 'Solicitada',
-            technicianId: isPontoFixo ? selectedTechnicianId : undefined,
-            osNumber: osNumber,
-            createdAt: Date.now(),
-            history: [{
-                action: 'Solicitou',
-                actionBy: user.name,
-                timestamp: Date.now(),
-                details: user.id !== finalRequesterId ? `Solicitado por Admin em nome de ${finalRequesterName}` : 'Solicitação criada via portal'
-            }]
+          ...editSchedule, ...common,
+          technicianId: pontoFixo ? effective.technicianId : editSchedule.technicianId,
+          history: [...editSchedule.history, { action: 'Editou', actionBy: safeText(user.name), timestamp: Date.now(), details: 'Agendamento editado pelo administrador/consultor.' }],
         };
-
-        if (isPontoFixo) {
-            schedule.history.push({
-                action: 'Confirmou',
-                actionBy: 'Sistema',
-                timestamp: Date.now() + 1000,
-                details: 'Agendamento automático para Ponto Fixo'
-            });
-        }
-
         await storage.saveSchedule(schedule);
-        addNotification('success', 'Solicitação Enviada', `Agendamento criado com sucesso.`);
-        navigate('/schedules'); 
-    } catch (err: any) {
-        addNotification('error', 'Erro', err?.message || 'Falha ao enviar solicitação.');
+        addNotification('success', 'Agendamento editado', 'Edição salva com sucesso.');
+        navigate('/schedules');
+        return;
+      }
+
+      const company = companies.find(c => c.id === extra.companyId);
+      const now = new Date();
+      const dd = String(now.getDate()).padStart(2, '0');
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const todayPrefix = `OS:${company?.prefix || 'GEN'}/${dd}/${mm}/${String(now.getFullYear()).slice(-2)}-`;
+      const all2 = await storage.getSchedules(user.role || '', user.id || '');
+      const osNumber = `${todayPrefix}${String(all2.filter(s => s.osNumber?.startsWith(todayPrefix)).length + 1).padStart(4, '0')}`;
+
+      const schedule: Schedule = {
+        id: crypto.randomUUID(), ...common,
+        status: pontoFixo ? 'Confirmada' : 'Solicitada',
+        technicianId: pontoFixo ? effective.technicianId : undefined,
+        osNumber, createdAt: Date.now(),
+        history: [{ action: 'Solicitou', actionBy: safeText(user.name), timestamp: Date.now(), details: user.id !== requesterId ? `Solicitado por Admin em nome de ${requesterName}` : 'Solicitação criada via portal' }],
+      };
+      if (pontoFixo) {
+        schedule.confirmedDate = values.preferredDate;
+        schedule.confirmedTime = values.preferredTime;
+        schedule.history.push({ action: 'Confirmou', actionBy: 'Sistema', timestamp: Date.now() + 1000, details: 'Agendamento automático para Ponto Fixo' });
+      }
+      await storage.saveSchedule(schedule);
+      addNotification('success', 'Solicitação enviada', 'Agendamento criado com sucesso.');
+      navigate('/schedules');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Falha ao enviar a solicitação.';
+      setSummaryError(message);
+      addNotification('error', 'Erro', message);
     } finally {
-        setLoading(false);
+      setIsSaving(false);
     }
   };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (step < 4) next(); else void submit();
+  };
+
+  const today = toLocalISODate(new Date());
+  const technicianName = technicians.find(t => t.id === effective.technicianId)?.name;
+
+  const stepper = (
+    <nav aria-label="Passos da solicitação" className="mx-auto w-full max-w-3xl">
+      <ol className="grid grid-cols-4 gap-2">
+        {STEP_LABELS.map((label, index) => {
+          const n = index + 1;
+          const done = n < step;
+          const current = n === step;
+          return (
+            <li key={label}>
+              <button
+                type="button"
+                disabled={n > step}
+                onClick={() => n < step && goTo(n as 1 | 2 | 3)}
+                aria-current={current ? 'step' : undefined}
+                className={cn('flex min-h-14 w-full flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2 text-caption transition-colors duration-quick', current ? 'border-accent bg-accent-soft text-fg-1' : done ? 'border-line bg-surface text-fg-1 hover:border-line-strong' : 'border-line bg-surface-2 text-fg-3')}
+              >
+                <span className={cn('flex h-6 w-6 items-center justify-center rounded-full text-caption tabular-nums', current || done ? 'bg-accent text-fg-on-accent' : 'bg-surface text-fg-3')}>
+                  {done ? <Check size={14} aria-hidden /> : n}
+                </span>
+                <span className="max-w-full truncate">{label}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
+  );
+
+  const footer = (
+    <div className="fixed inset-x-0 bottom-0 z-sticky border-t border-line bg-surface px-4 py-3 sm:px-8 lg:left-72">
+      <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-3">
+        <Button type="button" variant="ghost" onClick={() => navigate('/schedules')} disabled={isSaving}>Cancelar</Button>
+        <div className="flex items-center gap-2">
+          {step > 1 && <Button type="button" variant="outline" onClick={() => goTo((step - 1) as 1 | 2 | 3)} disabled={isSaving}><ChevronLeft size={16} aria-hidden />Voltar</Button>}
+          {step < 4
+            ? <Button type="submit" className="min-w-36">Continuar<ChevronRight size={16} aria-hidden /></Button>
+            : <Button type="submit" disabled={isSaving} aria-busy={isSaving || undefined} className="min-w-44">{isSaving ? <Spinner size={16} label={null} /> : <Send size={16} aria-hidden />}{isSaving ? 'Enviando…' : isEditing ? 'Salvar edição' : 'Enviar solicitação'}</Button>}
+        </div>
+      </div>
+    </div>
+  );
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6 md:space-y-8 pb-24">
-        <div className="bg-zinc-900 text-white p-6 md:p-8 rounded-[32px] md:rounded-[40px] shadow-2xl relative overflow-hidden border border-zinc-800">
-            <div className="relative z-10">
-                <h1 className="text-2xl md:text-3xl font-display font-black uppercase tracking-tight">{editSchedule ? 'Editar Solicitação' : 'Nova Solicitação'}</h1>
-                <p className="text-zinc-400 mt-2 font-medium text-xs md:text-sm pr-10">{editSchedule ? 'Altere os dados do agendamento técnico.' : 'Preencha os dados abaixo para agendar um serviço técnico.'}</p>
+    <FormPage
+      title={isEditing ? 'Editar solicitação' : 'Nova solicitação'}
+      subtitle={isEditing ? 'Altere os dados do agendamento técnico.' : 'Preencha os dados em quatro passos para agendar um serviço técnico.'}
+      backLabel="Agendamentos"
+      onBack={() => navigate('/schedules')}
+      onSubmit={handleSubmit}
+      footer={footer}
+      columns={false}
+    >
+      <div className="mx-auto w-full max-w-3xl space-y-6">
+        {stepper}
+        <h2 ref={headingRef} tabIndex={-1} className="sr-only">Passo {step} de 4: {STEP_LABELS[step - 1]}</h2>
+        {summaryError && <Alert tone="danger" title={summaryError} />}
+        {canSeeTeam && step === 3 && <TechnicianAvailabilityAlert technicians={technicians} />}
+
+        {step === 1 && (
+          <FormSection title="Veículo e cliente" description="Informe a placa para buscar os dados no sistema.">
+            {canPickRequester ? (
+              <Field label="Solicitante" className="sm:col-span-2" hint="Quem pediu o serviço. Padrão: você.">
+                <Combobox
+                  value={requesterId}
+                  onChange={id => { const u = staff.find(s => s.id === id); setExtra(prev => ({ ...prev, requesterId: id, requesterName: safeText(u?.name) || prev.requesterName })); }}
+                  options={staff.map(u => ({ value: u.id, label: safeText(u.name) || safeText(u.email) || u.id }))}
+                  placeholder={requesterName || 'Selecione o solicitante'}
+                  searchPlaceholder="Buscar pelo nome"
+                />
+              </Field>
+            ) : (
+              <Field label="Solicitante" className="sm:col-span-2"><Input value={requesterName} disabled readOnly /></Field>
+            )}
+            {companies.length > 0 && (
+              <Field label="Empresa responsável (regional)" className="sm:col-span-2">
+                <Select value={extra.companyId || undefined} onChange={companyId => setExtra(prev => ({ ...prev, companyId }))} placeholder="Selecione a empresa" options={companies.map(c => ({ value: c.id, label: c.name }))} />
+              </Field>
+            )}
+            <Field label="Placa" required error={errors.vehiclePlate} hint="Formato ABC1234 ou ABC1D23.">
+              <Input value={values.vehiclePlate} maxLength={7} autoComplete="off" className="font-mono" onChange={e => handlePlateChange(e.target.value)} onBlur={handlePlateBlur} />
+            </Field>
+            <div className="flex items-start sm:pt-[1.75rem]">
+              {sgaAvailable && <Button type="button" variant="outline" onClick={handleSgaLookup} loading={sgaStatus === 'loading'}><Search size={16} aria-hidden />Buscar no SGA</Button>}
             </div>
-            <div className="absolute top-0 right-0 p-6 md:p-10 opacity-10 pointer-events-none">
-                <Calendar size={100} />
-            </div>
-        </div>
+            <Field label="Modelo do veículo" required error={errors.vehicleModel}>
+              <Input value={values.vehicleModel} onChange={e => patch({ vehicleModel: e.target.value })} />
+            </Field>
+            <Field label="Valor FIPE (R$)">
+              <Input value={extra.fipeValue} inputMode="decimal" onChange={e => setExtra(prev => ({ ...prev, fipeValue: e.target.value }))} />
+            </Field>
+            <Field label="Nome do cliente" required={ctx.requiresClientName} error={errors.clientName} hint={ctx.requiresClientName ? 'Esta empresa não tem integração SGA.' : undefined}>
+              <Input value={values.clientName} onChange={e => patch({ clientName: e.target.value })} />
+            </Field>
+            <Field label="Telefone do cliente" error={errors.clientPhone}>
+              <BrazilianPhoneInput className={inputClassName} value={values.clientPhone} onValueChange={clientPhone => patch({ clientPhone })} />
+            </Field>
+          </FormSection>
+        )}
 
-        <TechnicianAvailabilityAlert />
+        {step === 2 && (
+          <FormSection title="Serviço" description="O que será feito e como será cobrado.">
+            <ChoiceField label="Tipo de serviço" error={errors.serviceType} className="sm:col-span-2">
+              <SegmentedControl<ServiceType> aria-label="Tipo de serviço" value={values.serviceType} onChange={serviceType => patch({ serviceType })} options={SERVICE_OPTIONS} />
+            </ChoiceField>
+            <Field label="Tipo de dispositivo" required className="sm:col-span-2">
+              <Select value={values.deviceType} onChange={deviceType => patch({ deviceType })} placeholder="Selecione o dispositivo" options={DEVICE_OPTIONS} error={errors.deviceType} />
+            </Field>
+            <ChoiceField label="Vistoria necessária?" error={errors.needsInspection}>
+              <SegmentedControl aria-label="Vistoria necessária" value={triState(values.needsInspection)} onChange={v => patch({ needsInspection: v === 'sim' })} options={YES_NO} />
+            </ChoiceField>
+            <ChoiceField label="Pagamento no local?" error={errors.paymentOnSite}>
+              <SegmentedControl aria-label="Pagamento no local" value={triState(values.paymentOnSite)} onChange={v => patch({ paymentOnSite: v === 'sim' })} options={YES_NO} />
+            </ChoiceField>
+          </FormSection>
+        )}
 
-        <form onSubmit={handleSubmit} className="space-y-6 md:space-y-8">
-            {/* DADOS DO SOLICITANTE */}
-            <div className="bg-white dark:bg-zinc-900 p-5 md:p-8 rounded-[32px] border border-zinc-200 dark:border-zinc-800 shadow-sm space-y-6">
-                <div className="flex items-center gap-3 text-zinc-500 border-b border-zinc-100 dark:border-zinc-800 pb-4">
-                    <UserIcon size={20} />
-                    <h3 className="font-black uppercase tracking-widest text-xs">Dados do Solicitante (Operador)</h3>
+        {step === 3 && (
+          <FormSection title="Data e local" description="Quando e onde o técnico atende.">
+            <Field label="Data" required error={errors.preferredDate}>
+              <Input type="date" min={isEditing ? undefined : today} value={values.preferredDate} onChange={e => patch({ preferredDate: e.target.value })} />
+            </Field>
+            <Field label="Horário" required error={errors.preferredTime}>
+              <Input type="time" value={values.preferredTime} onChange={e => patch({ preferredTime: e.target.value })} />
+            </Field>
+            <ChoiceField label="Local de atendimento" error={errors.place} className="sm:col-span-2">
+              <SegmentedControl<'volante' | 'ponto_fixo'> aria-label="Local de atendimento" value={values.place ?? undefined} onChange={place => patch({ place, ...(place === 'volante' ? { technicianId: '' } : {}) })} options={[{ value: 'volante', label: 'Volante (endereço do cliente)' }, { value: 'ponto_fixo', label: 'Ponto fixo' }]} />
+            </ChoiceField>
+            {values.place === 'ponto_fixo' && (
+              <Field label="Técnico do ponto fixo" required className="sm:col-span-2" hint={fixedTechnicians.length === 0 ? 'Nenhum técnico ativo com ponto fixo. Cadastre um em Técnicos.' : undefined}>
+                <Select value={effective.technicianId || undefined} onChange={technicianId => patch({ technicianId })} placeholder="Selecione o técnico" options={fixedTechnicians.map(t => ({ value: t.id, label: t.name }))} error={errors.technicianId} />
+              </Field>
+            )}
+            {values.place === 'volante' && (
+              <div className="space-y-2 sm:col-span-2">
+                <span className="text-sm font-medium text-fg-1">Endereço do atendimento<span className="ml-1 text-danger" aria-hidden>*</span></span>
+                <LocationPicker
+                  onLocationSelect={(locationAddress, lat, lng) => { patch({ locationAddress }); setExtra(prev => ({ ...prev, locationLat: lat, locationLng: lng })); }}
+                  initialLat={extra.locationLat || -5.79448}
+                  initialLng={extra.locationLng || -35.211}
+                  tileProvider="google"
+                />
+                {values.locationAddress
+                  ? <p className="flex items-start gap-2 text-sm text-fg-1"><Check size={16} aria-hidden className="mt-0.5 shrink-0 text-success" />{values.locationAddress}</p>
+                  : <p className="text-caption text-fg-2">Busque o endereço ou toque no mapa para escolher o ponto.</p>}
+                {errors.locationAddress && <p role="alert" className="text-caption font-medium text-danger">{errors.locationAddress}</p>}
+              </div>
+            )}
+            <Field label="Observações" className="sm:col-span-2" hint="Detalhes úteis para o técnico.">
+              <Textarea rows={3} maxLength={500} value={extra.notes} onChange={e => setExtra(prev => ({ ...prev, notes: e.target.value }))} />
+            </Field>
+          </FormSection>
+        )}
+
+        {step === 4 && (
+          <div className="space-y-4">
+            {([
+              { title: 'Veículo e cliente', to: 1 as const, rows: [['Placa', values.vehiclePlate], ['Modelo', values.vehicleModel], ['Cliente', values.clientName || 'Não informado'], ['Telefone', values.clientPhone || 'Não informado']] },
+              { title: 'Serviço', to: 2 as const, rows: [['Serviço', values.serviceType], ['Dispositivo', values.deviceType ?? ''], ['Vistoria', values.needsInspection ? 'Sim' : 'Não'], ['Pagamento no local', values.paymentOnSite ? 'Sim' : 'Não']] },
+              { title: 'Data e local', to: 3 as const, rows: [['Data', formatBrDate(values.preferredDate)], ['Horário', values.preferredTime], ['Atendimento', values.place === 'ponto_fixo' ? `Ponto fixo${technicianName ? ` (${technicianName})` : ''}` : values.locationAddress || 'Não informado'], ['Observações', extra.notes || 'Nenhuma']] },
+            ]).map(section => (
+              <section key={section.title} className="rounded-2xl border border-line bg-surface p-5 shadow-sm">
+                <div className="flex items-center justify-between gap-3">
+                  <h3 className="font-display text-base font-semibold tracking-tight text-fg-1">{section.title}</h3>
+                  <Button type="button" variant="ghost" size="sm" onClick={() => goTo(section.to)} aria-label={`Editar ${section.title}`}><Pencil size={14} aria-hidden />Editar</Button>
                 </div>
-                <div>
-                    <label className="text-[10px] font-black uppercase text-zinc-500 tracking-wider">Nome do Operador <span className="text-red-500">*</span></label>
-                    <div className="relative mt-1">
-                        {(user?.role === 'admin' || user?.role === 'admin_tecnico') ? (
-                            <div className="relative">
-                                <input 
-                                    type="text" 
-                                    value={userSearch} 
-                                    onChange={(e) => { setUserSearch(e.target.value); setIsUserSelectOpen(true); }}
-                                    onFocus={() => { setIsUserSelectOpen(true); if (userSearch === formData.requesterName) setUserSearch(''); }}
-                                    className="w-full pl-4 pr-10 py-3.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-2xl font-bold text-sm outline-none text-zinc-900 dark:text-white focus:border-primary-500 focus:ring-4 focus:ring-primary-500/10 transition-all placeholder:text-zinc-400"
-                                    placeholder="Buscar operador..."
-                                />
-                                <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-zinc-400">
-                                    {isUserSelectOpen ? <Search size={16} /> : <ChevronDown size={16} />}
-                                </div>
-                                {isUserSelectOpen && (
-                                    <>
-                                        <div className="fixed inset-0 z-40" onClick={() => { setIsUserSelectOpen(false); if (!usersDb.some(u => u.name === userSearch)) setUserSearch(formData.requesterName || ''); }}></div>
-                                        <div className="absolute top-full left-0 right-0 mt-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl z-50 max-h-60 overflow-y-auto custom-scrollbar p-1 animate-in fade-in slide-in-from-top-2">
-                                            {filteredUsers.length === 0 ? <div className="p-4 text-center text-xs text-zinc-400 font-medium">Nenhum operador encontrado</div> : 
-                                                filteredUsers.map(u => (
-                                                    <div key={u.id} onClick={() => selectUser(u)} className={`flex items-center justify-between px-4 py-3 rounded-xl cursor-pointer transition-colors ${u.id === formData.requesterId ? 'bg-primary-500/10 text-primary-600 dark:text-primary-400' : 'hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300'}`}>
-                                                        <span className="text-sm font-bold truncate">{u.name}</span>
-                                                        {u.id === formData.requesterId && <Check size={14} className="shrink-0" />}
-                                                    </div>
-                                                ))
-                                            }
-                                        </div>
-                                    </>
-                                )}
-                            </div>
-                        ) : (
-                            <div className="relative">
-                                <input type="text" readOnly disabled value={formData.requesterName || ''} className="w-full px-4 py-3.5 bg-zinc-100 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-2xl font-bold text-sm outline-none text-zinc-500 cursor-not-allowed" />
-                                <Lock size={14} className="absolute right-4 top-1/2 mt-0.5 -translate-y-1/2 text-zinc-400"/>
-                            </div>
-                        )}
-                    </div>
-                </div>
-            </div>
-
-            {/* DADOS DO VEÍCULO */}
-            <div className="bg-white dark:bg-zinc-900 p-5 md:p-8 rounded-[32px] border border-zinc-200 dark:border-zinc-800 shadow-sm space-y-6">
-                <div className="flex items-center gap-3 text-primary-500 border-b border-zinc-100 dark:border-zinc-800 pb-4">
-                    <Car size={20} />
-                    <h3 className="font-black uppercase tracking-widest text-xs">Dados do Veículo & Cliente</h3>
-                </div>
-                
-                <div className="md:col-span-2">
-                    <label className="text-[10px] font-black uppercase text-zinc-500 tracking-wider">Empresa Responsável (Regional)</label>
-                    <div className="relative mt-1">
-                        <Building2 className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-400" size={16} />
-                        <select value={formData.companyId || ''} onChange={e => setFormData(prev => ({...prev, companyId: e.target.value}))} className="w-full pl-11 pr-4 py-3.5 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl font-bold text-xs outline-none">
-                            <option value="">-- Selecione a Regional --</option>
-                            {companies.map(c => (
-                                <option key={c.id} value={c.id}>{c.name}</option>
-                            ))}
-                        </select>
-                    </div>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-5 md:gap-6">
-                    <div>
-                        <label className="text-[10px] font-black uppercase text-zinc-500 tracking-wider">Placa <span className="text-red-500">*</span></label>
-                        <div className="flex gap-2 mt-1">
-                            <div className="relative flex-1">
-                                <input type="text" maxLength={7} required value={formData.vehiclePlate || ''} onChange={handlePlateChange} onBlur={handlePlateBlur} className="w-full pl-4 pr-10 py-3.5 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl font-black text-sm outline-none uppercase placeholder:text-zinc-300" placeholder="AAA0000" />
-                                <div className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400">
-                                    {searchingPlate ? <Loader2 size={16} className="animate-spin text-primary-500"/> : <Search size={16}/>}
-                                </div>
-                            </div>
-                            <button 
-                                type="button" 
-                                onClick={handleHinovaLookup} 
-                                disabled={hinovaStatus === 'loading' || requiresManualClientEntry} 
-                                title={requiresManualClientEntry ? "Integração SGA não disponível para esta empresa" : "Consultar SGA"}
-                                className={`px-4 rounded-xl font-black text-[10px] uppercase tracking-widest transition-all shadow-md flex items-center justify-center min-w-[70px] text-white ${
-                                    requiresManualClientEntry ? 'bg-zinc-300 dark:bg-zinc-700 cursor-not-allowed opacity-50' : 
-                                    hinovaStatus === 'success' ? 'bg-emerald-500 hover:bg-emerald-600' :
-                                    hinovaStatus === 'error' ? 'bg-red-500 hover:bg-red-600' :
-                                    'bg-[#006e82] hover:bg-[#008ba3]'
-                                }`}
-                            >
-                                {hinovaStatus === 'loading' ? <Loader2 className="animate-spin" size={16}/> : 
-                                 hinovaStatus === 'success' ? <Check size={16} strokeWidth={4} /> :
-                                 hinovaStatus === 'error' ? <X size={16} strokeWidth={4} /> :
-                                 'SGA'}
-                            </button>
-                        </div>
-                    </div>
-                    <div>
-                        <label className="text-[10px] font-black uppercase text-zinc-500 tracking-wider">Modelo do Veículo <span className="text-red-500">*</span></label>
-                        <input type="text" required value={formData.vehicleModel || ''} onChange={e => setFormData(prev => ({...prev, vehicleModel: e.target.value}))} className="w-full px-4 py-3.5 mt-1 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl font-bold text-sm outline-none placeholder:text-zinc-300" placeholder="Ex: Fiat Uno Way" />
-                    </div>
-                    <div>
-                        <label className="text-[10px] font-black uppercase text-zinc-500 tracking-wider">Valor FIPE (R$)</label>
-                        <div className="relative mt-1">
-                            <CreditCard className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-400" size={16} />
-                            <input type="text" value={formData.fipeValue || ''} onChange={e => setFormData(prev => ({...prev, fipeValue: e.target.value}))} className="w-full pl-11 pr-4 py-3.5 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl font-bold text-sm outline-none" placeholder="R$ 0,00 (Opcional)" />
-                        </div>
-                    </div>
-                    <div>
-                        <label className="text-[10px] font-black uppercase text-zinc-500 tracking-wider">Tipo de Dispositivo <span className="text-red-500">*</span></label>
-                        <div className="relative mt-1">
-                            <Tag className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-400" size={16} />
-                            <select value={formData.deviceType || ''} onChange={e => setFormData(prev => ({...prev, deviceType: e.target.value as DeviceType}))} className="w-full pl-11 pr-4 py-3.5 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl font-bold text-xs outline-none">
-                                <option value="" disabled>-- Selecione o Dispositivo --</option>
-                                <option value="Rastreador">Rastreador</option>
-                                <option value="Tag">Tag</option>
-                                <option value="Rastreador + Tag">Rastreador + Tag</option>
-                                <option value="Não precisa">Não precisa</option>
-                            </select>
-                        </div>
-                    </div>
-                </div>
-
-                {requiresManualClientEntry ? (
-                    <div className="bg-amber-50 dark:bg-amber-900/10 p-4 rounded-2xl border border-amber-100 dark:border-amber-900/20 animate-in fade-in slide-in-from-top-2">
-                        <div className="flex items-center gap-2 mb-3 text-amber-600 dark:text-amber-500">
-                            <UserIcon size={16} />
-                            <span className="text-[10px] font-black uppercase tracking-widest">Entrada Manual de Cliente</span>
-                        </div>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div>
-                                <label className="text-[9px] font-black uppercase text-zinc-500 tracking-wider">Nome do Cliente <span className="text-red-500">*</span></label>
-                                <input type="text" required value={formData.clientName || ''} onChange={e => setFormData(prev => ({...prev, clientName: e.target.value}))} className="w-full px-4 py-2 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl font-bold text-sm outline-none mt-1" />
-                            </div>
-                            <div>
-                                <label className="text-[9px] font-black uppercase text-zinc-500 tracking-wider">Telefone</label>
-                                <BrazilianPhoneInput value={formData.clientPhone || ''} onValueChange={clientPhone => setFormData(prev => ({...prev, clientPhone}))} className="w-full px-4 py-2 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl font-bold text-sm outline-none mt-1" placeholder="(00) 00000-0000" />
-                            </div>
-                        </div>
-                    </div>
-                ) : (
-                    (formData.clientName || formData.clientPhone) && (
-                        <div className="p-4 bg-emerald-500/10 border border-emerald-500/20 rounded-2xl flex items-center gap-4 animate-in slide-in-from-top-2 mt-4">
-                            <div className="w-10 h-10 rounded-xl bg-emerald-500 text-white flex items-center justify-center shadow-lg"><UserIcon size={20}/></div>
-                            <div className="overflow-hidden">
-                                <p className="text-[10px] font-black uppercase text-emerald-600 dark:text-emerald-400 tracking-widest">Cliente Identificado (SGA)</p>
-                                <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-3 mt-0.5">
-                                    <span className="text-sm font-bold text-zinc-900 dark:text-white truncate">{formData.clientName || 'Nome não informado'}</span>
-                                    {formData.clientPhone && (
-                                        <span className="text-xs text-zinc-500 font-mono flex items-center gap-1"><Phone size={10}/> {formData.clientPhone}</span>
-                                    )}
-                                </div>
-                            </div>
-                        </div>
-                    )
-                )}
-            </div>
-
-            {/* AGENDAMENTO E LOCAL */}
-            <div className="bg-white dark:bg-zinc-900 p-5 md:p-8 rounded-[32px] border border-zinc-200 dark:border-zinc-800 shadow-sm space-y-6">
-                <div className="flex items-center gap-3 text-emerald-500 border-b border-zinc-100 dark:border-zinc-800 pb-4">
-                    <Clock size={20} />
-                    <h3 className="font-black uppercase tracking-widest text-xs">Agendamento & Local</h3>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-5 md:gap-6">
-                    <div>
-                        <label className="text-[10px] font-black uppercase text-zinc-500 tracking-wider">Tipo de Serviço <span className="text-red-500">*</span></label>
-                        <select value={formData.serviceType} onChange={e => setFormData(prev => ({...prev, serviceType: e.target.value as ServiceType}))} className="w-full px-4 py-3.5 mt-1 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl font-bold text-xs outline-none">
-                            <option value="Instalação">Instalação</option>
-                            <option value="Manutenção">Manutenção</option>
-                            <option value="Retirada">Retirada</option>
-                            <option value="Vistoria">Vistoria</option>
-                        </select>
-                    </div>
-                    <div className="grid grid-cols-2 gap-3 md:gap-4">
-                        <div className="relative">
-                            <label className="text-[10px] font-black uppercase text-zinc-500 tracking-wider mb-1 block">Data <span className="text-red-500">*</span></label>
-                            <div className="relative">
-                                <Calendar size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-primary-500 pointer-events-none" />
-                                <input type="date" required value={formData.preferredDate || ''} onChange={e => setFormData(prev => ({...prev, preferredDate: e.target.value}))} className="w-full pl-9 pr-2 py-3.5 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl font-bold text-sm outline-none dark:text-white" />
-                            </div>
-                        </div>
-                        <div className="relative">
-                            <label className="text-[10px] font-black uppercase text-zinc-500 tracking-wider mb-1 block">Hora <span className="text-red-500">*</span></label>
-                            <div className="relative">
-                                <Clock size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-primary-500 pointer-events-none" />
-                                <input type="time" required value={formData.preferredTime || ''} onChange={e => setFormData(prev => ({...prev, preferredTime: e.target.value}))} className="w-full pl-9 pr-2 py-3.5 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl font-bold text-sm outline-none dark:text-white" />
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-5 md:gap-6">
-                    <div className="space-y-1">
-                        <label className="text-[10px] font-black uppercase text-zinc-500 tracking-wider flex items-center gap-2"><ClipboardCheck size={14}/> Vistoria Necessária? <span className="text-red-500">*</span></label>
-                        <div className="bg-zinc-100 dark:bg-zinc-900 p-1 rounded-xl flex gap-1 border border-zinc-200 dark:border-zinc-800">
-                            <button type="button" onClick={() => setFormData(prev => ({...prev, needsInspection: true}))} className={`flex-1 py-2.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${formData.needsInspection === true ? 'bg-zinc-900 dark:bg-white text-white dark:text-black shadow-lg' : 'text-zinc-500'}`}>Sim</button>
-                            <button type="button" onClick={() => setFormData(prev => ({...prev, needsInspection: false}))} className={`flex-1 py-2.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${formData.needsInspection === false ? 'bg-zinc-900 dark:bg-zinc-700 text-white shadow-lg' : 'text-zinc-500'}`}>Não</button>
-                        </div>
-                    </div>
-                    <div className="space-y-1">
-                        <label className="text-[10px] font-black uppercase text-zinc-500 tracking-wider flex items-center gap-2"><Wallet size={14}/> Pagamento no Local? <span className="text-red-500">*</span></label>
-                        <div className="bg-zinc-100 dark:bg-zinc-900 p-1 rounded-xl flex gap-1 border border-zinc-200 dark:border-zinc-800">
-                            <button type="button" onClick={() => setFormData(prev => ({...prev, paymentOnSite: true}))} className={`flex-1 py-2.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${formData.paymentOnSite === true ? 'bg-emerald-500 text-white shadow-lg' : 'text-zinc-500'}`}>Sim</button>
-                            <button type="button" onClick={() => setFormData(prev => ({...prev, paymentOnSite: false}))} className={`flex-1 py-2.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${formData.paymentOnSite === false ? 'bg-zinc-900 dark:bg-zinc-700 text-white shadow-lg' : 'text-zinc-500'}`}>Não</button>
-                        </div>
-                    </div>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-5 md:gap-6">
-                    <div className="space-y-1">
-                        <label className="text-[10px] font-black uppercase text-zinc-500 tracking-wider flex items-center gap-2"><MapPin size={14}/> Local de Atendimento <span className="text-red-500">*</span></label>
-                        <div className="bg-zinc-100 dark:bg-zinc-900 p-1 rounded-xl flex gap-1 border border-zinc-200 dark:border-zinc-800">
-                            <button type="button" onClick={() => setIsPontoFixo(false)} className={`flex-1 py-2.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${isPontoFixo === false ? 'bg-primary-500 text-white shadow-lg' : 'text-zinc-500'}`}>Volante</button>
-                            <button type="button" onClick={() => setIsPontoFixo(true)} className={`flex-1 py-2.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${isPontoFixo === true ? 'bg-primary-500 text-white shadow-lg' : 'text-zinc-500'}`}>Ponto Fixo</button>
-                        </div>
-                    </div>
-                </div>
-
-                {isPontoFixo === true && (
-                    <div className="space-y-1 animate-in fade-in slide-in-from-top-2">
-                        <label className="text-[10px] font-black uppercase text-zinc-500 tracking-wider">Técnico (Ponto Fixo) <span className="text-red-500">*</span></label>
-                        <select 
-                            value={selectedTechnicianId} 
-                            onChange={e => setSelectedTechnicianId(e.target.value)} 
-                            className="w-full px-4 py-3.5 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl font-bold text-xs outline-none"
-                        >
-                            <option value="" disabled>-- Selecione um Técnico --</option>
-                            {availableTechnicians.map(t => (
-                                <option key={t.id} value={t.id}>{t.name}</option>
-                            ))}
-                        </select>
-                        {availableTechnicians.length === 0 && (
-                            <p className="text-xs text-red-500 mt-1">Nenhum técnico com ponto fixo disponível.</p>
-                        )}
-                    </div>
-                )}
-
-                {isPontoFixo === false && (
-                    <div className="animate-in fade-in slide-in-from-top-2">
-                        <LocationPicker 
-                            onLocationSelect={(addr, lat, lng) => setFormData(prev => ({...prev, locationAddress: addr, locationLat: lat, locationLng: lng}))}
-                            initialLat={-5.79448} 
-                            initialLng={-35.211}
-                            tileProvider="google"
-                        />
-                    </div>
-                )}
-
-                <div className="space-y-1">
-                    <label className="text-[10px] font-black uppercase text-zinc-500 tracking-wider">Observações Adicionais</label>
-                    <textarea 
-                        rows={3}
-                        value={formData.notes || ''}
-                        onChange={e => setFormData(prev => ({...prev, notes: e.target.value}))}
-                        className="w-full px-4 py-3 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl font-medium text-xs outline-none focus:border-emerald-500 transition-all resize-none"
-                        placeholder="Detalhes para o técnico..."
-                    />
-                </div>
-            </div>
-
-            <button 
-                type="submit" 
-                disabled={loading}
-                className="w-full py-6 bg-emerald-500 hover:bg-emerald-400 text-white rounded-[28px] font-black uppercase text-sm tracking-[0.2em] shadow-2xl shadow-emerald-500/30 active:scale-[0.98] transition-all flex items-center justify-center gap-4 disabled:opacity-70 disabled:grayscale"
-            >
-                {loading ? <Loader2 className="animate-spin" size={24}/> : <Send size={24}/>} 
-                {loading ? 'Processando...' : (editSchedule ? 'SALVAR EDIÇÃO' : 'ENVIAR SOLICITAÇÃO')}
-            </button>
-        </form>
-    </div>
+                <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {section.rows.map(([label, value]) => <Detail key={String(label)} label={String(label)} value={value} />)}
+                </dl>
+              </section>
+            ))}
+            {values.place === 'ponto_fixo' && <Alert tone="info">Em ponto fixo o agendamento já nasce confirmado, com o técnico escolhido.</Alert>}
+          </div>
+        )}
+      </div>
+    </FormPage>
   );
 };
