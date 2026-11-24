@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ManagedTracker, TrackerModel, TrackerServerConfig, TrackerStatusEntry, TrackerStatusResponse } from '@ktag/shared';
 import type { EquipmentSupplier, SimCard, Vehicle } from '../../../types';
 import { storage } from '../../../services/storage';
-import type { AvailableSim } from '../components/TrackerFormModal';
 import { buildRows, type TrackerRow } from '../utils/trackerList';
 import { trackersApi } from './trackersApi';
 
@@ -12,7 +11,6 @@ const STATUS_POLL_MS = 60_000;
 export function useTrackersData() {
   const [trackers, setTrackers] = useState<ManagedTracker[]>([]);
   const [models, setModels] = useState<TrackerModel[]>([]);
-  const [availableSims, setAvailableSims] = useState<AvailableSim[]>([]);
   const [sims, setSims] = useState<SimCard[]>([]);
   const [suppliers, setSuppliers] = useState<EquipmentSupplier[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
@@ -40,12 +38,12 @@ export function useTrackersData() {
 
   const load = useCallback(async () => {
     try {
-      const [rows, modelRows, chips, simRows, supplierRows, vehicleRows] = await Promise.all([
+      const [rows, modelRows, simRows, supplierRows, vehicleRows] = await Promise.all([
         trackersApi<ManagedTracker[]>('/api/trackers'), trackersApi<TrackerModel[]>('/api/trackers/models'),
-        trackersApi<AvailableSim[]>('/api/trackers/available-sim-cards'), storage.getSimCards(), storage.getEquipmentSuppliers(), storage.getVehicles(),
+        storage.getSimCards(), storage.getEquipmentSuppliers(), storage.getVehicles(),
       ]);
       if (!mounted.current) return;
-      setError(''); setTrackers(rows); setModels(modelRows); setAvailableSims(chips); setSims(simRows); setSuppliers(supplierRows); setVehicles(vehicleRows);
+      setError(''); setTrackers(rows); setModels(modelRows); setSims(simRows); setSuppliers(supplierRows); setVehicles(vehicleRows);
     } catch (err: any) { if (mounted.current) setError(err.message || 'Falha ao carregar os equipamentos.'); }
     finally { if (mounted.current) setLoading(false); }
     void refreshStatus();
@@ -66,5 +64,5 @@ export function useTrackersData() {
     suppliers,
   ), [trackers, statuses, vehicles, sims, suppliers]);
 
-  return { rows, trackers, models, availableSims, suppliers, vehicles, statuses, statusWarning, statusError, statusLoading, serverConfig, loading, error, setError, load, refreshStatus };
+  return { rows, trackers, models, suppliers, vehicles, statuses, statusWarning, statusError, statusLoading, serverConfig, loading, error, setError, load, refreshStatus };
 }

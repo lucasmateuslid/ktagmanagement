@@ -56,7 +56,11 @@ const ShipmentPrint = lazy(() => import('./pages/Shipments/ShipmentPrint').then(
 
 // Traccar GPS
 const TrackersPage = lazy(() => import('./pages/trackers/TrackersPage').then(m => ({ default: m.TrackersPage })));
-const AssetManagement = lazy(() => import('./pages/AssetManagement').then(m => ({ default: m.AssetManagement })));
+const TrackerFormPage = lazy(() => import('./pages/trackers/TrackerFormPage').then(m => ({ default: m.TrackerFormPage })));
+const TrackerBatchPage = lazy(() => import('./pages/trackers/TrackerBatchPage').then(m => ({ default: m.TrackerBatchPage })));
+const ChipsPage = lazy(() => import('./pages/chips/ChipsPage').then(m => ({ default: m.ChipsPage })));
+const ChipFormPage = lazy(() => import('./pages/chips/ChipFormPage').then(m => ({ default: m.ChipFormPage })));
+const ChipBatchPage = lazy(() => import('./pages/chips/ChipBatchPage').then(m => ({ default: m.ChipBatchPage })));
 
 import { hasPermission } from './utils/permissions';
 
@@ -179,7 +183,13 @@ const TenantRoutes = () => (
       <Route path="/audit" element={<RoleProtectedRoute permission="ROUTE_AUDIT"><AuditLogs /></RoleProtectedRoute>} />
       <Route path="/billing" element={<RoleProtectedRoute permission="ROUTE_BILLING"><Billing /></RoleProtectedRoute>} />
       <Route path="/trackers" element={<RoleProtectedRoute module="trackers" permission="ROUTE_ASSETS"><TrackersPage /></RoleProtectedRoute>} />
-      <Route path="/assets" element={<RoleProtectedRoute module="trackers" permission="ROUTE_ASSETS"><AssetManagement /></RoleProtectedRoute>} />
+      <Route path="/trackers/new" element={<RoleProtectedRoute module="trackers" permission="ROUTE_ASSETS"><TrackerFormPage /></RoleProtectedRoute>} />
+      <Route path="/trackers/batch" element={<RoleProtectedRoute module="trackers" permission="ROUTE_ASSETS"><TrackerBatchPage /></RoleProtectedRoute>} />
+      <Route path="/trackers/:id/edit" element={<RoleProtectedRoute module="trackers" permission="ROUTE_ASSETS"><TrackerFormPage /></RoleProtectedRoute>} />
+      <Route path="/assets" element={<RoleProtectedRoute module="trackers" permission="ROUTE_ASSETS"><ChipsPage /></RoleProtectedRoute>} />
+      <Route path="/assets/chips/new" element={<RoleProtectedRoute module="trackers" permission="ROUTE_ASSETS"><ChipFormPage /></RoleProtectedRoute>} />
+      <Route path="/assets/chips/batch" element={<RoleProtectedRoute module="trackers" permission="ROUTE_ASSETS"><ChipBatchPage /></RoleProtectedRoute>} />
+      <Route path="/assets/chips/:id/edit" element={<RoleProtectedRoute module="trackers" permission="ROUTE_ASSETS"><ChipFormPage /></RoleProtectedRoute>} />
     </Route>
   </Routes>
 );

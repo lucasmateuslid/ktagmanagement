@@ -6,7 +6,6 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useTenant } from '../../contexts/TenantContext';
 import { Alert, Button, ConfirmDialog, ConfirmStrongModal, EmptyState, ModuleHeader, Pagination, Select, Skeleton, useToast } from '../../components/ui';
 import { hasPermission, PERMISSIONS } from '../../utils/permissions';
-import { TrackerBatchModal, TrackerFormModal, emptyForm, type TrackerForm } from './components/TrackerFormModal';
 import { TrackerIntegrationModal } from './components/TrackerIntegrationModal';
 import { TrackerDetailsModal, type DetailsTab } from './components/TrackerDetailsModal';
 import { TrackerCards } from './components/TrackerCards';
@@ -37,57 +36,14 @@ export function TrackersPage() {
   const exporter = useTrackerExport(list.filtered, list.selection.selected);
 
   const [details, setDetails] = useState<{ id: string; tab: DetailsTab } | null>(null);
-  const [formOpen, setFormOpen] = useState(false);
-  const [editing, setEditing] = useState<ManagedTracker | null>(null);
-  const [form, setForm] = useState<TrackerForm>(emptyForm());
-  const [saving, setSaving] = useState(false);
-  const [batchOpen, setBatchOpen] = useState(false);
-  const [batchImeis, setBatchImeis] = useState('');
-  const [batchResult, setBatchResult] = useState('');
   const [configuring, setConfiguring] = useState<ManagedTracker | null>(null);
-  const [selectedVehicleId, setSelectedVehicleId] = useState('');
   const [deleting, setDeleting] = useState<TrackerRow | null>(null);
   const [toggling, setToggling] = useState<TrackerRow | null>(null);
   const [bulkOpen, setBulkOpen] = useState(false);
 
-  const defaultModelId = data.models[0]?.id || '';
-  const openCreate = () => { setEditing(null); setForm(emptyForm(defaultModelId)); setFormOpen(true); };
-  const openEdit = (row: TrackerRow) => {
-    const tracker = row.tracker;
-    setEditing(tracker);
-    setForm({
-      invertedLockOutput: tracker.invertedLockOutput === true, modelId: tracker.modelId, imei: tracker.imei, simCardId: tracker.simCardId || '', password: tracker.password || '',
-      minBatteryVoltage: tracker.minBatteryVoltage?.toString() || '', maxBatteryVoltage: tracker.maxBatteryVoltage?.toString() || '',
-      purchaseDate: tracker.purchaseDate || '', purchaseValue: tracker.purchaseValue?.toString() || '', supplierId: tracker.supplierId || '',
-      warrantyMonths: tracker.warrantyMonths?.toString() || '12', stockId: tracker.stockId || '', batch: tracker.batch || '', serialNumber: tracker.serialNumber || '', notes: tracker.notes || '',
-    });
-    setFormOpen(true);
-  };
-  const save = async () => {
-    setSaving(true); data.setError('');
-    try {
-      await trackersApi(editing ? `/api/trackers/${encodeURIComponent(editing.id)}` : '/api/trackers', jsonInit(editing ? 'PATCH' : 'POST', form));
-      setFormOpen(false); setEditing(null); await data.load();
-      toast.success(editing ? 'Equipamento atualizado' : 'Equipamento cadastrado');
-    } catch (err: any) { data.setError(err.message); }
-    finally { setSaving(false); }
-  };
-  const saveBatch = async () => {
-    const imeis = batchImeis.split(/[\n;,\t]+/).map(value => value.replace(/\D/g, '')).filter(Boolean);
-    if (!imeis.length) return setBatchResult('Informe ao menos um IMEI.');
-    setSaving(true); setBatchResult('');
-    try {
-      const result = await trackersApi<{ created: number; errors: Array<{ row: number; error: string }> }>('/api/trackers/batch', jsonInit('POST', { defaults: { ...form, imei: undefined, simCardId: undefined }, items: imeis.map(imei => ({ imei })) }));
-      setBatchResult(`${result.created} equipamento(s) cadastrado(s).${result.errors.length ? ` ${result.errors.length} linha(s) com erro.` : ''}`);
-      if (result.created) { setBatchImeis(''); await data.load(); }
-    } catch (err: any) { setBatchResult(err.message); }
-    finally { setSaving(false); }
-  };
   const configureAction = async (path: string, method: 'POST' | 'PUT' | 'DELETE' | 'PATCH', body?: object) => {
-    setSaving(true); data.setError('');
-    try { await trackersApi(path, jsonInit(method, body)); await data.load(); setConfiguring(null); }
-    catch (err: any) { data.setError(err.message); }
-    finally { setSaving(false); }
+    await trackersApi(path, jsonInit(method, body));
+    await data.load(); setConfiguring(null);
   };
   const remove = async () => {
     if (!deleting) return;
@@ -111,9 +67,9 @@ export function TrackersPage() {
 
   const mapTarget = (row: TrackerRow) => (row.vehicle?.tagId ? `/map?tagId=${encodeURIComponent(row.vehicle.tagId)}` : `/map?vehicleId=${encodeURIComponent(row.tracker.vehicleId || '')}`);
   const handlers: RowActionHandlers = {
-    onEdit: openEdit, onMap: row => navigate(mapTarget(row)), onLog: row => setDetails({ id: row.tracker.id, tab: 'logs' }), onCommand: row => setDetails({ id: row.tracker.id, tab: 'commands' }),
+    onEdit: row => navigate(`/trackers/${encodeURIComponent(row.tracker.id)}/edit`), onMap: row => navigate(mapTarget(row)), onLog: row => setDetails({ id: row.tracker.id, tab: 'logs' }), onCommand: row => setDetails({ id: row.tracker.id, tab: 'commands' }),
     onVehicleHistory: row => navigate(`/vehicles/${row.tracker.vehicleId}`), onDetails: row => setDetails({ id: row.tracker.id, tab: 'commands' }),
-    onIntegration: row => { setSelectedVehicleId(row.tracker.vehicleId || ''); setConfiguring(row.tracker); },
+    onIntegration: row => setConfiguring(row.tracker),
     onToggleActive: setToggling, onDelete: setDeleting,
   };
   const openDetails = useCallback((row: TrackerRow) => setDetails({ id: row.tracker.id, tab: 'commands' }), []);
@@ -123,7 +79,7 @@ export function TrackersPage() {
   return (
     <div className="space-y-5">
       <ModuleHeader title="Equipamentos rastreadores" subtitle="Estoque, lotes, chips, vínculos e comunicação dos rastreadores."
-        actions={<><Button type="button" variant="outline" onClick={() => { setForm(emptyForm(defaultModelId)); setBatchResult(''); setBatchOpen(true); }}><PackagePlus size={16} aria-hidden /> Importar lista</Button><Button type="button" onClick={openCreate}><Plus size={16} aria-hidden /> Adicionar</Button></>} />
+        actions={<><Button type="button" variant="outline" onClick={() => navigate('/trackers/batch')}><PackagePlus size={16} aria-hidden /> Cadastro em lote</Button><Button type="button" onClick={() => navigate('/trackers/new')}><Plus size={16} aria-hidden /> Adicionar</Button></>} />
       {data.error && <Alert tone="danger" title="Não foi possível concluir" onDismiss={() => data.setError('')}>{data.error}</Alert>}
       {(data.statusWarning || data.statusError) && <Alert tone="warning" title="Status em tempo real indisponível">{data.statusError ? `${data.statusError} As faixas usam os últimos dados conhecidos.` : data.statusWarning}</Alert>}
       <TrackerServerStrip config={data.serverConfig} />
@@ -135,7 +91,7 @@ export function TrackersPage() {
 
       <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-sm">
         {data.loading ? <div className="space-y-2 p-4">{Array.from({ length: 6 }, (_, index) => <Skeleton key={index} className="h-14 w-full" />)}</div>
-          : list.paged.total === 0 ? <EmptyState icon={<Satellite size={24} aria-hidden />} title="Nenhum equipamento encontrado" description="Ajuste a busca ou os filtros, ou cadastre um novo equipamento." action={<Button type="button" onClick={openCreate}><Plus size={16} aria-hidden /> Adicionar</Button>} />
+          : list.paged.total === 0 ? <EmptyState icon={<Satellite size={24} aria-hidden />} title="Nenhum equipamento encontrado" description="Ajuste a busca ou os filtros, ou cadastre um novo equipamento." action={<Button type="button" onClick={() => navigate('/trackers/new')}><Plus size={16} aria-hidden /> Adicionar</Button>} />
           : wide ? <TrackersTable rows={list.paged.items} columns={list.columns} sort={list.sort} onSort={list.toggleSort} selection={list.selection} handlers={handlers} onOpenDetails={openDetails} />
           : <TrackerCards rows={list.paged.items} selection={list.selection} handlers={handlers} onOpenDetails={openDetails} />}
       </div>
@@ -150,9 +106,7 @@ export function TrackersPage() {
       <p className="text-caption text-fg-2">Modelos baseados no <a className="font-medium text-fg-1 underline underline-offset-4" href="https://www.traccar.org/devices/" target="_blank" rel="noreferrer">catálogo oficial de dispositivos do Traccar</a>.</p>
 
       <TrackerDetailsModal row={detailsRow} tab={details?.tab ?? 'commands'} onTabChange={tab => setDetails(previous => (previous ? { ...previous, tab } : previous))} onClose={() => setDetails(null)} canCommand={canCommand} onSent={() => void data.refreshStatus(true)} />
-      <TrackerFormModal open={formOpen} onOpenChange={open => { setFormOpen(open); if (!open) setEditing(null); }} title={editing ? 'Editar equipamento' : 'Cadastrar equipamento'} form={form} setForm={setForm} models={data.models} simCards={data.availableSims} suppliers={data.suppliers} saving={saving} onSave={save} editing={!!editing} />
-      <TrackerBatchModal open={batchOpen} onOpenChange={setBatchOpen} form={form} setForm={setForm} models={data.models} suppliers={data.suppliers} saving={saving} batchImeis={batchImeis} setBatchImeis={setBatchImeis} batchResult={batchResult} onSave={saveBatch} />
-      <TrackerIntegrationModal configuring={configuring} onClose={() => setConfiguring(null)} saving={saving} vehicles={data.vehicles} selectedVehicleId={selectedVehicleId} setSelectedVehicleId={setSelectedVehicleId} tenantBlockingEnabled={!!tenant?.settings?.blockingEnabled} configureAction={configureAction} />
+      <TrackerIntegrationModal configuring={configuring} onClose={() => setConfiguring(null)} vehicles={data.vehicles} tenantBlockingEnabled={!!tenant?.settings?.blockingEnabled} configureAction={configureAction} />
       <ConfirmDialog open={!!deleting} onClose={() => setDeleting(null)} onConfirm={remove} tone="danger" title="Excluir equipamento" confirmLabel="Excluir"
         description={deleting ? `Tem certeza que deseja excluir o rastreador ${deleting.tracker.imei}? O chip vinculado será liberado para o estoque.` : ''} />
       <ConfirmDialog open={!!toggling} onClose={() => setToggling(null)} onConfirm={toggleActive} tone={toggling?.active ? 'warning' : 'info'} title={toggling?.active ? 'Desativar equipamento' : 'Ativar equipamento'} confirmLabel={toggling?.active ? 'Desativar' : 'Ativar'}

@@ -1210,6 +1210,11 @@ export const storage = {
     await setDoc(tenantDoc(COLLECTIONS.SIM_CARDS, item.id), cleanData(normalized));
     await storage.logAction(null, 'UPDATE', 'SimCard', `Linha salva: ${item.iccid}`, item.id);
   },
+  deleteSimCard: async (id: string, iccid?: string) => {
+    if (!db) return;
+    await deleteDoc(tenantDoc(COLLECTIONS.SIM_CARDS, id));
+    await storage.logAction(null, 'DELETE', 'SimCard', `Chip removido: ${iccid || id}`, id);
+  },
   saveEquipmentSupplier: async (item: EquipmentSupplier) => {
     if (!db) return;
     const normalized = normalizeSupplierContacts(item);

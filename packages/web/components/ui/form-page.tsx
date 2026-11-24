@@ -85,19 +85,21 @@ export function StickyFormFooter({
   isSaving,
   submitLabel = 'Salvar',
   savingLabel = 'Salvando…',
+  cancelLabel = 'Cancelar',
   disabled,
 }: {
   onCancel: () => void;
   isSaving?: boolean;
   submitLabel?: string;
   savingLabel?: string;
+  cancelLabel?: string;
   disabled?: boolean;
 }) {
   return (
     <div className="fixed inset-x-0 bottom-0 z-sticky border-t border-line bg-surface px-4 py-3 sm:px-8 lg:left-72">
       <div className="flex items-center justify-end gap-3">
         <Button type="button" variant="outline" onClick={onCancel} disabled={isSaving}>
-          Cancelar
+          {cancelLabel}
         </Button>
         <Button type="submit" disabled={isSaving || disabled} aria-busy={isSaving || undefined} className="min-w-40">
           {isSaving && <Spinner size={16} label={null} />}

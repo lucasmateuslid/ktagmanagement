@@ -49,7 +49,7 @@ const baseSections = (role?: string): MenuSection[] => [
       { label: 'Clientes', path: '/clients', icon: Users, perm: 'ROUTE_CLIENTS' },
       { label: 'Estoque de tags', path: '/tags', icon: Tags, perm: 'ROUTE_TAGS' },
       { label: 'Rastreadores', path: '/trackers', icon: Satellite, perm: 'ROUTE_ASSETS', module: 'trackers' },
-      { label: 'Ativos e chips', path: '/assets', icon: Boxes, perm: 'ROUTE_ASSETS', module: 'trackers' },
+      { label: 'Chips', path: '/assets', icon: Boxes, perm: 'ROUTE_ASSETS', module: 'trackers' },
     ],
   },
   {
