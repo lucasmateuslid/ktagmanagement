@@ -482,6 +482,9 @@ export interface TrackerModel {
   sourceUrl?: string;
 }
 
+/** Equipamento como a API devolve: sem senha, só `hasPassword`. */
+export type PublicTracker = Omit<ManagedTracker, 'password'> & { hasPassword: boolean };
+
 export interface ManagedTracker {
   id: string;
   imei: string;
@@ -499,7 +502,11 @@ export interface ManagedTracker {
   blockingProfileId?: string;
   simCardId?: string;
   invertedLockOutput?: boolean;
+  /** Nunca devolvido pela API: a senha fica em `tracker_secrets/{imei}` (só Admin SDK). */
   password?: string;
+  hasPassword?: boolean;
+  /** Marca comercial livre (opcional); o fabricante vem do modelo. */
+  brand?: string;
   minBatteryVoltage?: number;
   maxBatteryVoltage?: number;
   purchaseDate?: string;
@@ -525,3 +532,4 @@ export interface ManagedTracker {
 
 export * from './security';
 export * from './communication';
+export * from './chip';

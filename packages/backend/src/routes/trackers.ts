@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { FieldValue } from 'firebase-admin/firestore';
-import { formatPhone, normalizePhone, type ManagedTracker, type TrackerCommandRecord, type TrackerLogEntry, type TrackerModel } from '@ktag/shared';
+import { formatPhone, isValidIccid, isValidPhone, normalizeIccid, normalizePhone, type ManagedTracker, type TrackerCommandRecord, type TrackerLogEntry, type TrackerModel } from '@ktag/shared';
 import { requireAuth, requireInternalUser, requirePermission } from '../middleware/auth.js';
 import { adminDb } from '../services/firebaseAdmin.js';
 import { isValidTrackerImei, normalizeTrackerImei } from '../domain/tracker.js';
+import { hasLegacyPassword, presentTracker } from '../domain/trackerView.js';
 import { assertTrackerDevice, getBlockingProfile, releaseTrackerIdentifier, reserveTrackerIdentifier, syncManagedTracker } from '../services/managedTrackerService.js';
 import { traccarClient } from '../services/traccarClient.js';
 import { isSafeToBlock } from '../domain/blocking.js';
@@ -55,9 +56,23 @@ trackersRouter.get('/available-sim-cards', async (req, res) => {
   res.json({ ok: true, data: rows });
 });
 
+const secretRef = (tid: string, imei: string) => adminDb.doc(`tenants/${tid}/tracker_secrets/${imei}`);
+/** A senha nunca fica no documento do equipamento (legível pelo navegador): vive em `tracker_secrets`, só via Admin SDK. */
+async function migrateLegacyPasswords(tid: string, docs: FirebaseFirestore.QueryDocumentSnapshot[]) {
+  const legacy = docs.filter(doc => hasLegacyPassword(doc.data() as Partial<ManagedTracker>));
+  await Promise.all(legacy.map(async doc => {
+    try {
+      await secretRef(tid, doc.id).set({ password: String(doc.get('password')), updatedAt: Date.now() }, { merge: true });
+      await doc.ref.update({ password: FieldValue.delete(), hasPassword: true });
+    } catch (error) { console.error('Falha ao migrar a senha do equipamento para tracker_secrets:', doc.id, error); }
+  }));
+}
+
 trackersRouter.get('/', async (req, res) => {
-  const snap = await adminDb.collection(`tenants/${tenantId(req)}/trackers`).orderBy('createdAt', 'desc').get();
-  res.json({ ok: true, data: snap.docs.map(doc => ({ id: doc.id, ...doc.data() })) });
+  const tid = tenantId(req);
+  const snap = await adminDb.collection(`tenants/${tid}/trackers`).orderBy('createdAt', 'desc').get();
+  await migrateLegacyPasswords(tid, snap.docs);
+  res.json({ ok: true, data: snap.docs.map(doc => presentTracker({ id: doc.id, ...doc.data() } as ManagedTracker)) });
 });
 
 trackersRouter.get('/status', async (req, res) => {
@@ -222,7 +237,8 @@ async function createTracker(tid: string, body: any, userId: string): Promise<Ma
     id: imei, imei, modelId: model.id, modelName: model.name, manufacturer: model.manufacturer,
     status: 'disponível', simCardId: simCardId || undefined,
     invertedLockOutput: body?.invertedLockOutput === true,
-    password: body?.password ? String(body.password).trim().slice(0, 80) : undefined,
+    hasPassword: Boolean(body?.password && String(body.password).trim()),
+    brand: body?.brand ? String(body.brand).trim().slice(0, 60) : undefined,
     minBatteryVoltage: minVoltage, maxBatteryVoltage: maxVoltage,
     purchaseDate: body?.purchaseDate ? String(body.purchaseDate) : undefined,
     purchaseValue: body?.purchaseValue === '' || body?.purchaseValue == null ? undefined : Math.max(0, Number(body.purchaseValue) || 0),
@@ -239,8 +255,9 @@ async function createTracker(tid: string, body: any, userId: string): Promise<Ma
   try { await ref.create(Object.fromEntries(Object.entries({ ...tracker, blockingEnabled: false, integrationStatus: 'pending' }).filter(([, value]) => value !== undefined))); }
   catch (error) { await releaseTrackerIdentifier(tid, imei); throw error; }
   if (simRef) await simRef.update({ trackerId: imei, status: 'reserved', updatedAt: now });
+  if (tracker.hasPassword) await secretRef(tid, imei).set({ password: String(body.password).trim().slice(0, 80), updatedAt: now });
   await adminDb.collection(`tenants/${tid}/audit_logs`).add({ userId, tenantId: tid, event: 'tracker.created', action: 'CREATE', entity: 'Tracker', entityId: imei, timestamp: FieldValue.serverTimestamp() });
-  return syncManagedTracker(tid, imei);
+  return presentTracker(await syncManagedTracker(tid, imei)) as unknown as ManagedTracker;
 }
 
 trackersRouter.post('/', async (req, res) => {
@@ -250,20 +267,107 @@ trackersRouter.post('/', async (req, res) => {
   catch (error: any) { res.status(error.status || 500).json({ ok: false, error: error.message || 'Falha ao cadastrar rastreador.' }); }
 });
 
+type BatchChipOptions = { mode: 'create' | 'link'; provider?: string; supplierId?: string; monthlyCost?: unknown; dataMb?: unknown };
+const SIM_PROVIDERS = ['smartsim', 'allcom', 'algar', 'arqia', 'arya', 'smartgps', 'other'];
+const optionalNumber = (value: unknown): number | undefined => (value === '' || value == null ? undefined : Math.max(0, Number(value) || 0));
+
+/** Resolve o chip de uma linha do lote: cria (modo "create") ou localiza um livre pelo ICCID (modo "link"). Devolve o id e, se criado, o reverso para desfazer. */
+async function resolveBatchChip(tid: string, item: any, chip: BatchChipOptions): Promise<{ simCardId: string; created: boolean }> {
+  const iccid = normalizeIccid(item?.iccid);
+  if (!isValidIccid(iccid)) throw Object.assign(new Error(`ICCID inválido: ${item?.iccid || 'vazio'}.`), { status: 400 });
+  const phone = item?.phoneNumber ? String(item.phoneNumber) : '';
+  if (phone && !isValidPhone(phone)) throw Object.assign(new Error('Número da linha deve conter DDD e 10 ou 11 dígitos.'), { status: 400 });
+  const existing = await adminDb.collection(`tenants/${tid}/sim_cards`).where('iccid', '==', iccid).limit(1).get();
+  if (chip.mode === 'link') {
+    const doc = existing.docs[0];
+    if (!doc) throw Object.assign(new Error(`Chip ${iccid} não cadastrado.`), { status: 404 });
+    return { simCardId: doc.id, created: false };
+  }
+  if (!existing.empty) throw Object.assign(new Error(`Chip ${iccid} já cadastrado.`), { status: 409 });
+  const provider = SIM_PROVIDERS.includes(String(chip.provider)) ? String(chip.provider) : '';
+  if (!provider) throw Object.assign(new Error('Informe a operadora do chip.'), { status: 400 });
+  const now = Date.now(); const ref = adminDb.collection(`tenants/${tid}/sim_cards`).doc();
+  const data = { id: ref.id, iccid, phoneNumber: phone ? normalizePhone(phone) : undefined, provider, supplierId: chip.supplierId || undefined, monthlyCost: optionalNumber(chip.monthlyCost) ?? 0, dataMb: optionalNumber(chip.dataMb), status: 'in_stock', stockEnteredAt: now, createdAt: now, updatedAt: now };
+  await ref.create(Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined)));
+  return { simCardId: ref.id, created: true };
+}
+
 trackersRouter.post('/batch', async (req, res) => {
   const tid = tenantId(req);
   const items = Array.isArray(req.body?.items) ? req.body.items : [];
   if (!items.length || items.length > 500) return res.status(400).json({ ok: false, error: 'Informe entre 1 e 500 equipamentos.' });
+  const chip: BatchChipOptions | null = req.body?.chip && (req.body.chip.mode === 'create' || req.body.chip.mode === 'link') ? req.body.chip : null;
   const created: ManagedTracker[] = []; const errors: Array<{ row: number; error: string }> = [];
   for (let index = 0; index < items.length; index += 1) {
-    try { created.push(await createTracker(tid, { ...req.body.defaults, ...items[index], simCardId: undefined }, req.authUser!.uid)); }
-    catch (error: any) { errors.push({ row: index + 1, error: error.message }); }
+    let resolved: { simCardId: string; created: boolean } | null = null;
+    try {
+      if (chip && items[index]?.iccid) resolved = await resolveBatchChip(tid, items[index], chip);
+      created.push(await createTracker(tid, { ...req.body.defaults, ...items[index], simCardId: resolved?.simCardId }, req.authUser!.uid));
+    } catch (error: any) {
+      if (resolved?.created) await adminDb.doc(`tenants/${tid}/sim_cards/${resolved.simCardId}`).delete().catch(() => undefined);
+      errors.push({ row: index + 1, error: error.message });
+    }
   }
   res.status(created.length ? 201 : 200).json({ ok: true, data: { created: created.length, errors } });
 });
 
+/** Edição em lote: aplica só os campos informados a vários IMEIs. */
+const BATCH_EDIT_FIELDS = ['supplierId', 'purchaseDate', 'warrantyMonths', 'stockId', 'batch', 'brand'] as const;
+trackersRouter.post('/batch-update', async (req, res) => {
+  const tid = tenantId(req);
+  const imeis: unknown[] = Array.isArray(req.body?.imeis) ? req.body.imeis : [];
+  const changes = req.body?.changes || {};
+  if (!imeis.length || imeis.length > 500) return res.status(400).json({ ok: false, error: 'Informe entre 1 e 500 equipamentos.' });
+  const patch: Record<string, unknown> = {};
+  for (const field of BATCH_EDIT_FIELDS) {
+    const value = changes[field];
+    if (value === undefined || value === null || String(value).trim() === '') continue;
+    patch[field] = field === 'warrantyMonths' ? Math.max(0, Math.trunc(Number(value) || 0)) : String(value).trim().slice(0, 80);
+  }
+  let model: TrackerModel | undefined;
+  if (changes.modelId) {
+    const modelId = String(changes.modelId).trim();
+    const snap = await adminDb.collection('tracker_models').doc(modelId).get();
+    model = snap.exists ? ({ id: snap.id, ...snap.data() } as TrackerModel) : DEFAULT_MODELS.find(item => item.id === modelId);
+    if (!model?.active) return res.status(400).json({ ok: false, error: 'Modelo global inválido ou inativo.' });
+  }
+  if (!Object.keys(patch).length && !model) return res.status(400).json({ ok: false, error: 'Informe ao menos um campo para alterar.' });
+  let updated = 0; const errors: Array<{ row: number; error: string }> = [];
+  for (let index = 0; index < imeis.length; index += 1) {
+    try {
+      const imei = normalizeTrackerImei(imeis[index]);
+      const ref = adminDb.doc(`tenants/${tid}/trackers/${imei}`); const snap = await ref.get();
+      if (!snap.exists) throw new Error(`IMEI ${imei} não cadastrado.`);
+      if (model && snap.get('blockingEnabled') && snap.get('modelId') !== model.id) throw new Error(`IMEI ${imei}: desative o bloqueio antes de alterar o modelo.`);
+      await ref.update({ ...patch, ...(model ? { modelId: model.id, modelName: model.name, manufacturer: model.manufacturer } : {}), updatedAt: Date.now() });
+      updated += 1;
+    } catch (error: any) { errors.push({ row: index + 1, error: error.message }); }
+  }
+  if (updated) await adminDb.collection(`tenants/${tid}/audit_logs`).add({ userId: req.authUser!.uid, tenantId: tid, event: 'tracker.batch_updated', entity: 'Tracker', count: updated, timestamp: FieldValue.serverTimestamp() });
+  res.json({ ok: true, data: { updated, errors } });
+});
+
+/** Desassocia o chip do equipamento nos dois lados (SimCard.trackerId e ManagedTracker.simCardId). */
+trackersRouter.delete('/sim-cards/:simId/tracker', async (req, res) => {
+  try {
+    const tid = tenantId(req); const simRef = adminDb.doc(`tenants/${tid}/sim_cards/${req.params.simId}`);
+    await adminDb.runTransaction(async tx => {
+      const sim = await tx.get(simRef);
+      if (!sim.exists) throw Object.assign(new Error('Chip não encontrado.'), { status: 404 });
+      const trackerId = String(sim.get('trackerId') || '');
+      if (!trackerId) return;
+      const trackerRef = adminDb.doc(`tenants/${tid}/trackers/${trackerId}`); const tracker = await tx.get(trackerRef);
+      const now = Date.now();
+      if (tracker.exists && tracker.get('simCardId') === sim.id) tx.update(trackerRef, { simCardId: FieldValue.delete(), updatedAt: now });
+      tx.update(simRef, { trackerId: FieldValue.delete(), vehicleId: FieldValue.delete(), status: 'in_stock', updatedAt: now });
+    });
+    await adminDb.collection(`tenants/${tid}/audit_logs`).add({ userId: req.authUser!.uid, tenantId: tid, event: 'sim_card.unlinked', entity: 'SimCard', entityId: req.params.simId, timestamp: FieldValue.serverTimestamp() });
+    res.json({ ok: true });
+  } catch (error: any) { res.status(error.status || 500).json({ ok: false, error: error.message || 'Falha ao desassociar o chip.' }); }
+});
+
 trackersRouter.post('/:id/sync', async (req, res) => {
-  try { res.json({ ok: true, data: await syncManagedTracker(tenantId(req), normalizeTrackerImei(req.params.id)) }); }
+  try { res.json({ ok: true, data: presentTracker(await syncManagedTracker(tenantId(req), normalizeTrackerImei(req.params.id))) }); }
   catch (error: any) { res.status(error.status || 502).json({ ok: false, error: error.message || 'Falha ao sincronizar.' }); }
 });
 
@@ -286,7 +390,7 @@ trackersRouter.patch('/:id/blocking', requirePermission('ACTION_TRACKER_BLOCK', 
       }
       await adminDb.collection(`tenants/${tid}/audit_logs`).add({ userId: req.authUser!.uid, tenantId: tid, event: 'tracker.blocking.changed', entityId: tracker.id, enabled: false, timestamp: FieldValue.serverTimestamp() });
       const updated = await ref.get();
-      return res.json({ ok: true, data: { id: updated.id, ...updated.data() } });
+      return res.json({ ok: true, data: presentTracker({ id: updated.id, ...updated.data() } as ManagedTracker) });
     }
     const profile = enabled ? await getBlockingProfile(tracker.modelId) : null;
     if (enabled && !profile) return res.status(409).json({ ok: false, error: 'Modelo ainda não homologado para bloqueio.' });
@@ -298,7 +402,7 @@ trackersRouter.patch('/:id/blocking', requirePermission('ACTION_TRACKER_BLOCK', 
     await traccarClient.updateDevice(device.id, { ...device, attributes: { ...(device.attributes || {}), ktagBlockingEnabled: enabled } });
     await ref.update({ blockingEnabled: enabled, blockingProfileId: enabled ? tracker.modelId : null, updatedAt: Date.now() });
     await adminDb.collection(`tenants/${tid}/audit_logs`).add({ userId: req.authUser!.uid, tenantId: tid, event: 'tracker.blocking.changed', entityId: tracker.id, enabled, timestamp: FieldValue.serverTimestamp() });
-    const updated = await ref.get(); res.json({ ok: true, data: { id: updated.id, ...updated.data() } });
+    const updated = await ref.get(); res.json({ ok: true, data: presentTracker({ id: updated.id, ...updated.data() } as ManagedTracker) });
   } catch (error: any) { res.status(error.status || 502).json({ ok: false, error: error.message || 'Falha ao alterar bloqueio.' }); }
 });
 
@@ -369,6 +473,8 @@ trackersRouter.patch('/:id', async (req, res) => {
     const stockId = String(req.body?.stockId || '').trim().slice(0, 80);
     if (!stockId) return res.status(400).json({ ok: false, error: 'Estoque é obrigatório.' });
 
+    // Senha: vazio = manter; `clearPassword: true` remove. Nunca volta nas respostas.
+    const newPassword = req.body?.password ? String(req.body.password).trim().slice(0, 80) : '';
     const nextSimId = req.body?.simCardId ? String(req.body.simCardId) : '';
     const previousSimId = current.simCardId || '';
     const now = Date.now();
@@ -383,7 +489,8 @@ trackersRouter.patch('/:id', async (req, res) => {
         modelId: model.id, modelName: model.name, manufacturer: model.manufacturer,
         simCardId: nextSimId || FieldValue.delete(),
         invertedLockOutput: req.body?.invertedLockOutput === true,
-        password: req.body?.password ? String(req.body.password).trim().slice(0, 80) : FieldValue.delete(),
+        ...(newPassword ? { hasPassword: true } : req.body?.clearPassword === true ? { hasPassword: false } : {}),
+        ...(req.body?.brand !== undefined ? { brand: req.body.brand ? String(req.body.brand).trim().slice(0, 60) : FieldValue.delete() } : {}),
         minBatteryVoltage: minVoltage ?? FieldValue.delete(), maxBatteryVoltage: maxVoltage ?? FieldValue.delete(),
         purchaseDate: req.body?.purchaseDate ? String(req.body.purchaseDate) : FieldValue.delete(),
         purchaseValue: req.body?.purchaseValue === '' || req.body?.purchaseValue == null ? FieldValue.delete() : Math.max(0, Number(req.body.purchaseValue) || 0),
@@ -396,9 +503,11 @@ trackersRouter.patch('/:id', async (req, res) => {
       if (previousSimRef) transaction.update(previousSimRef, { trackerId: FieldValue.delete(), status: 'in_stock', updatedAt: now });
       if (nextSimRef && nextSimId !== previousSimId) transaction.update(nextSimRef, { trackerId: current.imei, status: 'reserved', updatedAt: now });
     });
+    if (newPassword) await secretRef(tid, String(req.params.id)).set({ password: newPassword, updatedAt: now });
+    else if (req.body?.clearPassword === true) await secretRef(tid, String(req.params.id)).delete();
     await adminDb.collection(`tenants/${tid}/audit_logs`).add({ userId: req.authUser!.uid, tenantId: tid, event: 'tracker.updated', action: 'UPDATE', entity: 'Tracker', entityId: req.params.id, timestamp: FieldValue.serverTimestamp() });
     const updated = await ref.get();
-    res.json({ ok: true, data: { id: updated.id, ...updated.data() } });
+    res.json({ ok: true, data: presentTracker({ id: updated.id, ...updated.data() } as ManagedTracker) });
   } catch (error: any) {
     res.status(error.status || 500).json({ ok: false, error: error.message || 'Falha ao editar rastreador.' });
   }
@@ -416,6 +525,7 @@ trackersRouter.delete('/:id', async (req, res) => {
     transaction.delete(ref);
     if (simCardId) transaction.update(adminDb.doc(`tenants/${tid}/sim_cards/${simCardId}`), { trackerId: FieldValue.delete(), status: 'in_stock', updatedAt: now });
   });
+  await secretRef(tid, req.params.id).delete().catch(() => undefined);
   await releaseTrackerIdentifier(tid, req.params.id);
   await adminDb.collection(`tenants/${tid}/audit_logs`).add({ userId: req.authUser!.uid, tenantId: tid, event: 'tracker.deleted', action: 'DELETE', entity: 'Tracker', entityId: req.params.id, timestamp: FieldValue.serverTimestamp() });
   res.json({ ok: true, data: { id: req.params.id } });

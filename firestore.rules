@@ -242,6 +242,10 @@ service cloud.firestore {
                             && !(request.resource.data.type in ['XADTAG', 'H_TAG'])
                             && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['linkedEntityType', 'linkedEntityId', 'linkedEntityName', 'linkedAt', 'linkedBy', 'activeTrackingAssignmentId', 'lastPosition', 'imei', 'traccarUniqueId', 'traccarDeviceId', 'integrationStatus', 'communicationValidatedAt']);
     }
+    // Segredos de equipamento (senha): nunca pelo navegador; só Admin SDK.
+    match /tenants/{tenantId}/tracker_secrets/{docId} {
+      allow read, write: if false;
+    }
     match /tenants/{tenantId}/trackers/{docId} {
       allow read: if isInternalMember(tenantId);
       // Escrita somente pela API validada (Admin SDK).
