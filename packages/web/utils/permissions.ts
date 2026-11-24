@@ -8,6 +8,8 @@ export const PERMISSIONS = {
   DASHBOARD: 'ROUTE_DASHBOARD',
   MAP: 'ROUTE_MAP',
   SECURITY: 'ROUTE_SECURITY',
+  SECURITY_MANAGE: 'ACTION_SECURITY_MANAGE',
+  SECURITY_DELETE: 'ACTION_SECURITY_DELETE',
   VEHICLES: 'ROUTE_VEHICLES',
   VEHICLES_MANAGE: 'ACTION_VEHICLES_MANAGE',
   SHIPMENTS: 'ROUTE_SHIPMENTS',
@@ -77,6 +79,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, PermissionId[]> = {
     PERMISSIONS.DASHBOARD,
     PERMISSIONS.MAP,
     PERMISSIONS.SECURITY,
+    PERMISSIONS.SECURITY_MANAGE,
     PERMISSIONS.VEHICLES,
     PERMISSIONS.VEHICLES_MANAGE,
     PERMISSIONS.SHIPMENTS,
@@ -152,7 +155,8 @@ export const hasPermission = (
   // Permissões de ação foram adicionadas depois dos cargos de sistema já
   // persistidos em alguns tenants. Enquanto o seed é atualizado, o default do
   // cargo base é autoritativo para evitar regressão de admin/moderador.
-  if ((permission === PERMISSIONS.TAGS_MANAGE || permission === PERMISSIONS.VEHICLES_MANAGE)
+  if ((permission === PERMISSIONS.TAGS_MANAGE || permission === PERMISSIONS.VEHICLES_MANAGE
+      || permission === PERMISSIONS.SECURITY_MANAGE || permission === PERMISSIONS.SECURITY_DELETE)
       && (DEFAULT_ROLE_PERMISSIONS[user.role || ''] || []).includes(permission as PermissionId)) return true;
 
   if (user.role) {
