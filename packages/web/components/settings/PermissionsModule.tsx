@@ -55,6 +55,9 @@ const PERMISSION_GROUPS: Array<{
       { id: PERMISSIONS.SCHEDULES,    label: 'Central de Agenda' },
       { id: PERMISSIONS.CALENDAR,     label: 'Calendário' },
       { id: PERMISSIONS.TECHNICIANS,  label: 'Técnicos' },
+      { id: PERMISSIONS.OPERATIONAL_PLAN, label: 'Planejar a agenda', hint: 'Escalas dos técnicos, bloqueios de horário e plano de região' },
+      { id: PERMISSIONS.OPERATIONAL_CONFIG, label: 'Configurar a agenda', hint: 'Janelas de vagas, prazos, regiões e fuso da empresa' },
+      { id: PERMISSIONS.OPERATIONAL_CONFLICT_OVERRIDE, label: 'Autorizar conflito de agenda', hint: 'Confirmar um serviço mesmo com horário em conflito, com justificativa' },
     ],
   },
   {
