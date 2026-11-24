@@ -7,6 +7,7 @@ import { getDisplayDate, getDisplayTime } from '../../utils/scheduleTimeUtils';
 import { safeText } from '../../utils/scheduleDomain';
 import { ScheduleStatusBadge } from '../ScheduleStatusBadge';
 import { ScheduleTimer } from '../ScheduleTimer';
+import { ScheduleCompletionNotice } from '../ScheduleCompletionNotice';
 
 interface AdminScheduleCardProps {
   item: Schedule;
@@ -54,6 +55,8 @@ export const AdminScheduleCard: React.FC<AdminScheduleCardProps> = ({ item, tech
         <div className="flex items-start gap-2.5"><MapPin size={16} aria-hidden className="mt-0.5 shrink-0 text-fg-3" /><div className="min-w-0"><dt className="sr-only">Local</dt><dd className="line-clamp-2 text-fg-2">{item.locationAddress || 'Endereço não informado'}</dd></div></div>
         {analyst && <p className="text-caption text-fg-2">Em análise por <span className="text-fg-1">{analyst}</span></p>}
       </dl>
+
+      <ScheduleCompletionNotice schedule={item} />
 
       <div className="flex items-end justify-between gap-3 border-t border-line pt-3">
         <div className="min-w-0">

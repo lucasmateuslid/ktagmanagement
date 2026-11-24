@@ -342,12 +342,14 @@ export const Calendar: React.FC<CalendarProps> = ({ embedded, sourceSchedules, s
           options={[{ value: 'month', label: 'Mês' }, { value: 'week', label: 'Semana' }, { value: 'day', label: 'Dia' }, { value: 'team', label: 'Equipe' }]}
         />
         <div className="flex flex-wrap items-center gap-2">
-          <Select id="calendar-tech" className="w-52" value={techFilter} onChange={setTechFilter} options={[{ value: 'all', label: 'Todos os técnicos' }, { value: 'none', label: 'Sem técnico' }, ...technicians.filter(t => t.active).map(t => ({ value: t.id, label: t.name }))]} />
+          <Select id="calendar-tech" className="w-full sm:w-52" value={techFilter} onChange={setTechFilter} options={[{ value: 'all', label: 'Todos os técnicos' }, { value: 'none', label: 'Sem técnico' }, ...technicians.filter(t => t.active).map(t => ({ value: t.id, label: t.name }))]} />
+          <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
           <Button variant="outline" onClick={() => { const d = new Date(); d.setHours(12, 0, 0, 0); setCurrentDate(d); }}>Hoje</Button>
           <div className="flex min-w-0 flex-1 items-center gap-1 rounded-xl border border-line bg-surface p-1 xl:flex-none">
             <IconButton aria-label="Período anterior" icon={<ChevronLeft size={18} aria-hidden />} onClick={() => navigate(-1)} />
             <span className="min-w-0 flex-1 truncate px-2 text-center text-sm font-medium text-fg-1 first-letter:uppercase xl:w-60 xl:flex-none" aria-live="polite">{headerText}</span>
             <IconButton aria-label="Próximo período" icon={<ChevronRight size={18} aria-hidden />} onClick={() => navigate(1)} />
+          </div>
           </div>
         </div>
       </div>

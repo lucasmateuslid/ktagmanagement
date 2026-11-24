@@ -106,3 +106,15 @@ describe('calendário', () => {
     expect(map.size).toBe(1);
   });
 });
+
+import { completionMissing } from './scheduleDomain';
+
+describe('pendências de conclusão', () => {
+  it('lista o que falta só em serviços executados de instalação e manutenção', () => {
+    expect(completionMissing(base({ status: 'Concluída', deviceType: 'Rastreador + Tag' }))).toEqual(['rastreador vinculado', 'tag vinculada', 'assinatura da OS']);
+    expect(completionMissing(base({ status: 'Aguardando Vínculo', deviceType: 'Tag' }))).toEqual(['tag vinculada']);
+    expect(completionMissing(base({ status: 'Concluída', installedImei: '1', osSignature: 'x' }))).toEqual([]);
+    expect(completionMissing(base({ status: 'Concluída', serviceType: 'Retirada' }))).toEqual([]);
+    expect(completionMissing(base({ status: 'Confirmada' }))).toEqual([]);
+  });
+});

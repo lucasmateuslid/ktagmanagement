@@ -93,3 +93,17 @@ export const scheduleMatchesSearch = (s: Schedule, term: string): boolean => {
   return [s.vehiclePlate, s.vehicleModel, s.requesterName, s.clientName, s.locationAddress, s.osNumber, s.installedImei, s.installedTagImei]
     .some(v => safeText(v).toLowerCase().includes(lower)) || (phoneTerm.length > 0 && normalizePhone(s.clientPhone).includes(phoneTerm));
 };
+
+/**
+ * Pendências de conclusão: o que falta para fechar a ficha de um serviço já executado
+ * (equipamento vinculado e assinatura da OS). Só vale para instalação e manutenção.
+ */
+export const completionMissing = (s: Schedule): string[] => {
+  if (!['Aguardando Vínculo', 'Concluída'].includes(s.status)) return [];
+  if (!['Instalação', 'Manutenção'].includes(s.serviceType)) return [];
+  const missing: string[] = [];
+  if (['Rastreador', 'Rastreador + Tag'].includes(s.deviceType) && !s.installedImei && !s.assignedTrackerId) missing.push('rastreador vinculado');
+  if (['Tag', 'Rastreador + Tag'].includes(s.deviceType) && !s.installedTagImei && !s.assignedTagId) missing.push('tag vinculada');
+  if (s.status === 'Concluída' && !s.osSignature) missing.push('assinatura da OS');
+  return missing;
+};

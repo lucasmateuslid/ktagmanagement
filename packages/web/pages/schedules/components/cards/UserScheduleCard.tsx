@@ -6,6 +6,7 @@ import { getDisplayDate, getDisplayTime } from '../../utils/scheduleTimeUtils';
 import { safeText } from '../../utils/scheduleDomain';
 import { ScheduleStatusBadge } from '../ScheduleStatusBadge';
 import { ScheduleTimer } from '../ScheduleTimer';
+import { ScheduleCompletionNotice } from '../ScheduleCompletionNotice';
 
 const STEPS = ['Solicitado', 'Análise', 'Agendado', 'Vínculo', 'Concluído'];
 
@@ -77,6 +78,8 @@ export const UserScheduleCard: React.FC<UserScheduleCardProps> = ({ item, techni
         <div className="flex items-start gap-2.5"><MapPin size={16} aria-hidden className="mt-0.5 shrink-0 text-fg-3" /><div className="min-w-0"><dt className="text-caption text-fg-2">Local</dt><dd className="line-clamp-2 text-fg-1">{safeText(item.locationAddress) || 'Endereço não informado'}</dd></div></div>
         {responsible && <div className="sm:col-span-2 text-caption text-fg-2">Acompanhado por <span className="text-fg-1">{responsible}</span></div>}
       </dl>
+
+      <ScheduleCompletionNotice schedule={item} />
 
       {failed ? <p className="text-sm text-danger">{item.status}{item.cancellationReason ? `: ${item.cancellationReason}` : ''}</p> : <ScheduleProgress status={item.status} />}
     </article>
