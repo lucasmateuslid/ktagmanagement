@@ -729,3 +729,11 @@ button:active:not(:disabled) {
 .m-drawer-panel[data-side="left"][data-state="closed"] { animation: m-drawer-out-left var(--duration-quick) var(--ease-smooth-out) both; }
 .m-drawer-panel[data-side="right"][data-state="open"] { animation: m-drawer-in-right var(--duration-fast) var(--ease-smooth-out) both; }
 .m-drawer-panel[data-side="right"][data-state="closed"] { animation: m-drawer-out-right var(--duration-quick) var(--ease-smooth-out) both; }
+
+/* Login em duas etapas: a troca de etapa responde à ação do usuário (200 ms; reduced-motion global). */
+@keyframes login-step-in { from { opacity: 0; transform: translateX(var(--login-shift, 10px)); } to { opacity: 1; transform: none; } }
+.login-step { animation: login-step-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.login-step[data-dir='back'] { --login-shift: -10px; }
+/* Credencial recusada: tremor curto do cartão (feedback imediato da ação). */
+@keyframes login-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-6px); } 40% { transform: translateX(6px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(4px); } }
+.login-shake { animation: login-shake 280ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both; }

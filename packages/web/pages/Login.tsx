@@ -1,118 +1,66 @@
 import * as React from 'react';
-import { formatCPF, normalizeCPF, validateCPF } from '@ktag/shared';
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Moon, Sun } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useTenant } from '../contexts/TenantContext';
+import { useTheme } from '../contexts/ThemeContext';
 import { TenantSwitcher } from '../components/TenantSwitcher';
-import { useNavigate } from 'react-router-dom';
-import { AtSign, Eye, EyeOff, Fingerprint } from 'lucide-react';
-import { xssProtection } from '../services/xssProtection';
 import { Button } from '../components/ui/button';
-import { Input } from '../components/ui/input';
-import { Field } from '../components/ui/field';
-import { Alert } from '../components/ui/alert';
 import { IconButton } from '../components/ui/icon-button';
-import { Checkbox } from '../components/ui/checkbox';
+import { IdentifierFirstLogin, type LoginSubmit } from '../components/auth/IdentifierFirstLogin';
+import { xssProtection } from '../services/xssProtection';
 import { storage } from '../services/storage';
+import { pickBrandLogo } from '../utils/loginIdentifier';
 
 const REMEMBER_KEY = 'ktag_remember_login';
+const PLATFORM_NAME = 'Monitora 360';
 
 function readRememberedLogin(): string {
   try {
     const saved = localStorage.getItem(REMEMBER_KEY);
     return saved ? xssProtection.sanitizeText(saved) : '';
-  } catch (e) {
-    console.warn('Erro ao acessar LocalStorage', e);
+  } catch {
     return '';
   }
 }
 
+type Branding = { name?: string; light?: string; dark?: string };
+
 export const Login = () => {
   const { login, isAuthenticated, crossTenantOptions, logout } = useAuth();
-  const { tenantId } = useTenant();
+  const { tenantId, tenant } = useTenant();
+  const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
-
-  const [emailOrCpf, setEmailOrCpf] = useState(readRememberedLogin);
-  const [password, setPassword] = useState('');
-  const [rememberMe, setRememberMe] = useState(() => readRememberedLogin() !== '');
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
-  const [showForgot, setShowForgot] = useState(false);
-  const [appSettings, setAppSettings] = useState<{appName?: string, appLogo?: string} | null>(null);
-  const isCpfCandidate = !emailOrCpf.includes('@') && /^[\d.\s-]*$/.test(emailOrCpf) && normalizeCPF(emailOrCpf).length > 0;
-  const loginCpfValidation = isCpfCandidate ? validateCPF(emailOrCpf) : null;
-  const loginCpfError = loginCpfValidation?.complete && !loginCpfValidation.valid
-    ? loginCpfValidation.reason === 'repeated'
-      ? 'CPF não pode ter todos os dígitos iguais.'
-      : 'CPF inválido. Verifique os dígitos informados.'
-    : '';
+  const [remembered] = useState(readRememberedLogin);
+  const [branding, setBranding] = useState<Branding | null>(null);
 
   useEffect(() => {
-     // Lê o espelho público (sem auth) — antes usávamos getSettings, que exigia
-     // membership e gerava PERMISSION_DENIED em loop na tela de login.
-     storage.getPublicSettings().then(settings => {
-       setAppSettings({
-         appName: settings.customAppName,
-         appLogo: settings.customLogoBase64Dark
-                  || settings.customLogoBase64Light
-                  || settings.customLogoUrlDark
-                  || settings.customLogoUrlLight
-       });
-     }).catch(() => {});
+    // Espelho público (sem auth): getSettings exigiria vínculo com a empresa e falharia no login.
+    storage.getPublicSettings().then(settings => {
+      setBranding({
+        name: settings.customAppName,
+        light: settings.customLogoBase64Light || settings.customLogoUrlLight,
+        dark: settings.customLogoBase64Dark || settings.customLogoUrlDark,
+      });
+    }).catch(() => { /* sem personalização: usa o padrão da plataforma */ });
   }, []);
 
   useEffect(() => {
     if (isAuthenticated) navigate('/', { replace: true });
   }, [isAuthenticated, navigate]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
-    setLoading(true);
-
+  const handleSubmit = async ({ loginId, identifier, password, remember }: LoginSubmit): Promise<string | undefined> => {
+    const error = await login(loginId, password);
+    if (error) return xssProtection.sanitizeText(error);
     try {
-      let loginIdentifier = xssProtection.sanitizeText(emailOrCpf.trim());
-      const rawIdentifier = loginIdentifier;
-
-      // Aceita CPF com ou sem máscara. E-mails permanecem inalterados.
-      if (!loginIdentifier.includes('@') && /^[\d.\s-]+$/.test(loginIdentifier)) {
-        const validation = validateCPF(loginIdentifier);
-        if (!validation.complete) throw new Error('CPF deve conter exatamente 11 dígitos.');
-        if (!validation.valid) {
-          throw new Error(validation.reason === 'repeated'
-            ? 'CPF não pode ter todos os dígitos iguais.'
-            : 'CPF inválido. Verifique os dígitos informados.');
-        }
-        loginIdentifier = `${validation.digits}@client.ktag`;
-      }
-
-      const err = await login(loginIdentifier, password);
-      
-      if (err) {
-        const safeError = xssProtection.sanitizeText(err);
-        setError(safeError);
-      } else {
-        try {
-            if (rememberMe) {
-              localStorage.setItem(REMEMBER_KEY, rawIdentifier);
-            } else {
-              localStorage.removeItem(REMEMBER_KEY);
-            }
-        } catch (storageErr) {
-            console.warn("Falha ao salvar", storageErr);
-        }
-      }
-    } catch (e: any) {
-      const safeError = xssProtection.sanitizeText(e?.message || xssProtection.getSafeErrorMessage('SERVER_ERROR'));
-      setError(safeError);
-    } finally {
-      setLoading(false);
-    }
+      if (remember) localStorage.setItem(REMEMBER_KEY, identifier);
+      else localStorage.removeItem(REMEMBER_KEY);
+    } catch { /* armazenamento indisponível: o login segue sem lembrar */ }
+    return undefined;
   };
 
-  // Identidade unificada: o usuário autenticou mas não é membro DESTA empresa,
-  // tendo acesso a outras (ou sendo super admin). Mostra o seletor de empresa.
+  // Identidade unificada: autenticou, mas não é membro DESTA empresa. Mostra o seletor de ambiente.
   if (crossTenantOptions) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-app p-6 text-fg-1">
@@ -132,93 +80,34 @@ export const Login = () => {
     );
   }
 
-  const appName = appSettings?.appName || 'Monitora 360';
+  const name = branding?.name || tenant?.name || PLATFORM_NAME;
+  const logoUrl = pickBrandLogo(branding, theme, theme === 'dark' ? '/brand/logo-mark-dark.svg' : '/brand/logo-mark.svg');
+  const customBrand = name !== PLATFORM_NAME;
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-app p-6 text-fg-1">
-      <div className="w-full max-w-sm">
-        <div className="mb-8 flex items-center gap-3">
-          <img src={appSettings?.appLogo || '/brand/logo-mark.svg'} alt="" className="h-10 w-10 object-contain" />
-          <p className="text-lg font-semibold text-fg-1">{appName}</p>
-        </div>
-
-        <div className="rounded-2xl border border-line bg-surface p-6 shadow-sm sm:p-8">
-          <h1 className="font-display text-2xl font-semibold tracking-tight">Entrar</h1>
-          <p className="mt-1 text-sm text-fg-2">Acesse sua conta para continuar.</p>
-
-          <form className="mt-6 space-y-4" onSubmit={handleSubmit}>
-            {error && <Alert tone="danger">{error}</Alert>}
-
-            <Field label="E-mail ou CPF" htmlFor="login-identifier" error={loginCpfError || undefined}>
-              <Input
-                id="login-identifier"
-                type="text"
-                required
-                leadingIcon={<AtSign size={16} />}
-                value={emailOrCpf}
-                onChange={(e) => {
-                  const next = e.target.value;
-                  setEmailOrCpf(!next.includes('@') && /^[\d.\s-]*$/.test(next) ? formatCPF(next) : next);
-                }}
-                placeholder="E-mail ou CPF"
-                autoComplete="username"
-              />
-            </Field>
-
-            <Field label="Senha" htmlFor="login-password">
-              <div className="relative">
-                <Input
-                  id="login-password"
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  leadingIcon={<Fingerprint size={16} />}
-                  className="pr-12"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  autoComplete="current-password"
-                />
-                <IconButton
-                  aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
-                  aria-pressed={showPassword}
-                  icon={showPassword ? <EyeOff size={18} aria-hidden /> : <Eye size={18} aria-hidden />}
-                  onClick={() => setShowPassword((v) => !v)}
-                  className="absolute right-0.5 top-0.5 h-10 w-10"
-                />
-              </div>
-            </Field>
-
-            <div className="flex items-center justify-between gap-3">
-              <Checkbox checked={rememberMe} onChange={setRememberMe}>
-                <span className="text-sm text-fg-2">Lembrar de mim</span>
-              </Checkbox>
-              <Button
-                type="button"
-                variant="ghost"
-                className="underline underline-offset-4"
-                aria-expanded={showForgot}
-                aria-controls="login-forgot"
-                onClick={() => setShowForgot((v) => !v)}
-              >
-                Esqueci a senha
-              </Button>
-            </div>
-
-            {showForgot && (
-              <Alert id="login-forgot" tone="info">
-                Para redefinir sua senha, entre em contato com o administrador da sua empresa.
-              </Alert>
-            )}
-
-            <Button type="submit" loading={loading} size="lg" className="w-full">
-              Entrar
-            </Button>
-          </form>
-        </div>
-
-        <p className="mt-4 text-center text-caption text-fg-2">
-          Primeiro acesso? Use CPF + 6 primeiros dígitos.
-        </p>
-      </div>
+    <main className="relative flex min-h-screen items-center justify-center bg-app p-6 text-fg-1">
+      <IconButton
+        aria-label={theme === 'dark' ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
+        icon={theme === 'dark' ? <Sun size={20} aria-hidden /> : <Moon size={20} aria-hidden />}
+        onClick={toggleTheme}
+        className="absolute right-4 top-4"
+      />
+      <IdentifierFirstLogin
+        brand={{ name, logoUrl }}
+        allowCpf
+        defaultIdentifier={remembered}
+        defaultRemember={remembered !== ''}
+        forgotPasswordMessage="Para redefinir sua senha, entre em contato com o administrador da sua empresa."
+        cpfHint="CPF reconhecido. No primeiro acesso, a senha são os 6 primeiros dígitos do CPF."
+        onSubmit={handleSubmit}
+        footer={(
+          <div className="space-y-1.5">
+            <p>Primeiro acesso? Use CPF + 6 primeiros dígitos.</p>
+            <p>Ao continuar, você concorda com os Termos de Serviço e a Política de Privacidade.</p>
+            {customBrand && <p>Plataforma {PLATFORM_NAME}</p>}
+          </div>
+        )}
+      />
     </main>
   );
 };
