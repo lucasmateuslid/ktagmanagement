@@ -44,14 +44,15 @@ export function deriveTrackerStatus(input: StatusInputs): TrackerStatusEntry {
   }
   if (source === 'none' && input.simLastAt) { lastConnectionAt = input.simLastAt; source = 'sim'; }
   const band: CommunicationBand = source === 'none' ? (input.traccarFailed ? 'unknown' : 'never') : communicationBand(lastConnectionAt, now);
+  const cachedTelemetry = (tracker.lastTelemetry || {}) as Record<string, unknown>;
   const power = asNum(attrs.power) ?? asNum(attrs.externalPower);
   const charge = asBool(attrs.charge);
   return {
     id: tracker.id, band, lastConnectionAt, lastPositionAt, source,
-    ignition: source === 'traccar' ? asBool(attrs.ignition) : null,
+    ignition: source === 'traccar' ? asBool(attrs.ignition) : source === 'cache' ? asBool(cachedTelemetry.ignition) : null,
     blocked: asBool(attrs.blocked) ?? (typeof tracker.blockedState === 'boolean' ? tracker.blockedState : null),
-    charging: charge ?? (power !== null ? power > 6 : null),
-    batteryLevel: asNum(attrs.batteryLevel), powerVoltage: power,
+    charging: source === 'traccar' ? (charge ?? (power !== null ? power > 6 : null)) : source === 'cache' ? asBool(cachedTelemetry.charging) : null,
+    batteryLevel: asNum(attrs.batteryLevel), powerVoltage: source === 'traccar' ? power : source === 'cache' ? asNum(cachedTelemetry.powerVoltage) : null,
   };
 }
 
@@ -185,6 +186,7 @@ async function computeStatus(tenantId: string): Promise<TrackerStatusResponse> {
       batch.update(adminDb.doc(`tenants/${tenantId}/trackers/${item.id}`), {
         lastCommunicationAt: item.lastConnectionAt,
         ...(position ? { lastPosition: { lat: position.latitude, lon: position.longitude, timestamp: item.lastPositionAt || item.lastConnectionAt } } : {}),
+        lastTelemetry: { ignition: item.ignition, charging: item.charging, powerVoltage: item.powerVoltage },
       });
     });
     batch.commit().catch(error => console.error('Falha ao gravar cache de comunicação dos rastreadores:', error?.message || error));

@@ -68,3 +68,8 @@ test('describeAuditEvent traduz eventos conhecidos', () => {
   assert.equal(describeAuditEvent('tracker.command.sent', { label: 'Solicitar posição' }), 'Comando enviado: Solicitar posição');
   assert.equal(describeAuditEvent('outro'), 'Registro do equipamento');
 });
+
+test('telemetria em cache alimenta ignição e alimentação quando o Traccar não responde', () => {
+  const entry = deriveTrackerStatus({ tracker: { ...base, lastCommunicationAt: now - 600_000, lastTelemetry: { ignition: false, charging: true, powerVoltage: 12.1 } }, now });
+  assert.equal(entry.ignition, false); assert.equal(entry.charging, true); assert.equal(entry.powerVoltage, 12.1);
+});

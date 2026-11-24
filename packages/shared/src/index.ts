@@ -514,6 +514,8 @@ export interface ManagedTracker {
   /** Cache da última comunicação (ms), gravado de forma limitada pela rota de status. */
   lastCommunicationAt?: number;
   lastPosition?: { lat: number; lon: number; timestamp: number };
+  /** Última telemetria conhecida (cache gravado junto de lastCommunicationAt). */
+  lastTelemetry?: { ignition?: boolean | null; charging?: boolean | null; powerVoltage?: number | null };
   /** Último estado de bloqueio comandado por esta plataforma. */
   blockedState?: boolean;
   blockedStateAt?: number;
