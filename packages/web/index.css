@@ -146,6 +146,11 @@
     --accent-ring:  color-mix(in srgb, var(--accent) 30%, transparent);
     --accent-glow:  color-mix(in srgb, var(--accent) 10%, transparent);
 
+    /* Anel de foco único (teclado): acento, 2px, com respiro */
+    --focus-ring: var(--accent);
+    --focus-ring-width: 2px;
+    --focus-ring-offset: 2px;
+
     /* State */
     --success: var(--m360-emerald-500);
     --warning: var(--m360-primary-500);
@@ -349,9 +354,9 @@
   /* Anel de foco consistente para navegação por teclado (UI-010).
      :where() tem especificidade 0 — componentes com ring próprio continuam vencendo,
      mas todo elemento interativo sem estilo ganha um foco visível por padrão. */
-  :where(a, button, [role="button"], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])):focus-visible {
-    outline: 2px solid var(--ds-focus);
-    outline-offset: 2px;
+  :where(a, button, [role="button"], [role="tab"], [role="switch"], [role="menuitem"], [role="option"], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])):focus-visible {
+    outline: var(--focus-ring-width) solid var(--focus-ring);
+    outline-offset: var(--focus-ring-offset);
   }
 
   /* Reset de autofill do Chrome para não estragar o tema escuro */
