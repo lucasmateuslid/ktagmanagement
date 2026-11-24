@@ -1,6 +1,6 @@
 import React, { useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { BarChart3, Flame, Search, ShieldAlert, Siren, AlertTriangle } from 'lucide-react';
+import { Search, ShieldAlert, AlertTriangle } from 'lucide-react';
 import { Button, PageContainer, PageHeader, SegmentedControl } from '../components/ui';
 import { useAuth } from '../contexts/AuthContext';
 import { hasPermission, PERMISSIONS } from '../utils/permissions';
@@ -46,11 +46,6 @@ export const Security: React.FC = () => {
           </>
         ) : undefined}
       />
-
-      <p className="m-eyebrow m-eyebrow-accent -mt-4 flex items-center gap-2">
-        {tab === 'incidents' && <Siren size={12} aria-hidden />}{tab === 'stats' && <BarChart3 size={12} aria-hidden />}{tab === 'heatmap' && <Flame size={12} aria-hidden />}{tab === 'lookup' && <Search size={12} aria-hidden />}
-        {TABS.find(item => item.value === tab)?.label}
-      </p>
 
       <SegmentedControl<TabKey> aria-label="Seções do Centro de Segurança" value={tab} onChange={changeTab} options={TABS} className="lg:max-w-2xl" />
 

@@ -23,7 +23,7 @@ export const VehicleLookupTab: React.FC<{ canManage: boolean }> = ({ canManage }
           <Field label="Placa" error={error || undefined} className="sm:max-w-xs sm:flex-1">
             <Input
               value={plate} onChange={event => setPlate(normalizePlateInput(event.target.value))}
-              placeholder="ABC1D23" maxLength={7} autoComplete="off" inputMode="text" className="font-mono uppercase tracking-widest"
+              placeholder="ABC1D23" maxLength={7} autoComplete="off" inputMode="text" className="font-mono tracking-wide"
               leadingIcon={<Search size={16} aria-hidden />}
             />
           </Field>

@@ -77,13 +77,13 @@ export const StatsTab: React.FC<Props> = ({ incidents, companies, loading }) => 
       ) : (
         <>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <KpiCard className="p-6"><span className="m-eyebrow">Ocorrências</span><p className="mt-4 font-display text-4xl font-black text-fg-1">{summary.total}</p>
+            <KpiCard className="p-6"><span className="text-caption text-fg-2">Ocorrências</span><p className="mt-4 font-display text-4xl font-semibold text-fg-1">{summary.total}</p>
               <p className="mt-1 text-caption text-fg-2">{summary.byType[0].count} furtos · {summary.byType[1].count} roubos{summary.cancelled ? ` · ${summary.cancelled} cancelada(s) fora da conta` : ''}</p></KpiCard>
-            <KpiCard className="p-6"><span className="m-eyebrow">Taxa de recuperação</span><p className="mt-4 font-display text-4xl font-black text-fg-1">{formatPercent(kpis.recoveryRateByCount)}</p>
+            <KpiCard className="p-6"><span className="text-caption text-fg-2">Taxa de recuperação</span><p className="mt-4 font-display text-4xl font-semibold text-fg-1">{formatPercent(kpis.recoveryRateByCount)}</p>
               <p className="mt-1 text-caption text-fg-2">Por valor: {formatPercent(kpis.recoveryRateByValue)}</p></KpiCard>
-            <KpiCard className="p-6"><span className="m-eyebrow">Tempo médio de recuperação</span><p className="mt-4 font-display text-4xl font-black text-fg-1">{formatDuration(recovery.meanMs, unit)}</p>
+            <KpiCard className="p-6"><span className="text-caption text-fg-2">Tempo médio de recuperação</span><p className="mt-4 font-display text-4xl font-semibold text-fg-1">{formatDuration(recovery.meanMs, unit)}</p>
               <p className="mt-1 text-caption text-fg-2">Mediana {formatDuration(recovery.medianMs, unit)} · amostra {recovery.sample}{recovery.excluded ? ` (${recovery.excluded} sem data coerente)` : ''}</p></KpiCard>
-            <KpiCard className="p-6"><span className="m-eyebrow">Prejuízo consumado</span><p className="mt-4 font-display text-4xl font-black text-fg-1">{formatMoney(kpis.lost.value)}</p>
+            <KpiCard className="p-6"><span className="text-caption text-fg-2">Prejuízo consumado</span><p className="mt-4 font-display text-4xl font-semibold text-fg-1">{formatMoney(kpis.lost.value)}</p>
               <p className="mt-1 text-caption text-fg-2">{kpis.lost.count} perda(s) total · {formatMoney(kpis.recovered.value)} recuperados</p></KpiCard>
           </div>
 
