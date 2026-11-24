@@ -99,6 +99,9 @@ services:
       MELHOR_ENVIO_WEBHOOK_SECRET: ${MELHOR_ENVIO_WEBHOOK_SECRET:-}
       FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-}
       FIREBASE_SERVICE_ACCOUNT_JSON: ${FIREBASE_SERVICE_ACCOUNT_JSON:-}
+      DATABASE_URL: postgresql://ktag_user:${POSTGRES_PASSWORD}@postgres:5432/ktag
+      TAG_HISTORY_STORE: ${TAG_HISTORY_STORE:-firestore}
+      AUTHZ_STORE: ${AUTHZ_STORE:-firestore}
     depends_on:
       postgres:
         condition: service_healthy
@@ -129,6 +132,9 @@ services:
       GOOGLE_APPLICATION_CREDENTIALS: ${GOOGLE_APPLICATION_CREDENTIALS:-}
       FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-}
       FIREBASE_SERVICE_ACCOUNT_JSON: ${FIREBASE_SERVICE_ACCOUNT_JSON:-}
+      DATABASE_URL: postgresql://ktag_user:${POSTGRES_PASSWORD}@postgres:5432/ktag
+      TAG_HISTORY_STORE: ${TAG_HISTORY_STORE:-firestore}
+      AUTHZ_STORE: ${AUTHZ_STORE:-firestore}
     depends_on:
       postgres:
         condition: service_healthy
