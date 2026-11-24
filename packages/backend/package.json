@@ -9,6 +9,7 @@
     "worker": "tsx src/worker.ts",
     "db:migrate": "tsx src/cli/migrate.ts",
     "db:import-firestore": "tsx src/cli/importFirestore.ts",
+    "integrations:migrate-sga": "tsx src/cli/migrateSgaCredentials.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test src/**/*.test.ts",
     "docker:build": "docker build -t ktag-backend:local .",

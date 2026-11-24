@@ -27,6 +27,8 @@ import { tagsRouter } from "./routes/tags.js";
 import { securityRouter } from "./routes/security.js";
 import { publicTrackingRouter } from "./routes/publicTracking.js";
 import { sgaRouter } from "./routes/sga.js";
+import { integrationsRouter } from "./routes/integrations.js";
+import { assertVaultConfiguredForProduction } from "./services/integrations/secretVault.js";
 import { traccarRealtimeService } from "./services/traccarRealtimeService.js";
 import { getTraccarConfig, validateTraccarConfig } from "./config/traccar.js";
 import { setAddressFallback } from "./services/addressResolver.js";
@@ -693,6 +695,8 @@ async function startServer() {
   app.use('/api/tags', tagsRouter);
   app.use('/api/security', securityRouter);
   app.use('/api/sga', sgaRouter);
+  // Credenciais de integração por tenant (cofre no servidor, segredos mascarados nas respostas).
+  app.use('/api/integrations', integrationsRouter);
   // Público (sem login): resolve o tenant pelo próprio token do link.
   app.use('/api/public/tracking', publicTrackingRouter);
   app.use('/api/livemap/vehicles', vehiclesRouter);
@@ -1188,6 +1192,8 @@ async function startServer() {
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }
+
+  assertVaultConfiguredForProduction();
 
   const httpServer = createServer(app);
 

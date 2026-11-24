@@ -28,6 +28,7 @@ export const PERMISSIONS = {
   BILLING: 'ROUTE_BILLING',
   AUDIT: 'ROUTE_AUDIT',
   SETTINGS_MODULE_SYSTEM: 'ROUTE_SETTINGS_MODULE_SYSTEM',
+  INTEGRATIONS_MANAGE: 'ACTION_INTEGRATIONS_MANAGE',
   SETTINGS_MODULE_ROLES: 'ROUTE_SETTINGS_MODULE_ROLES',
   SETTINGS_MODULE_USERS: 'ROUTE_SETTINGS_MODULE_USERS',
   SETTINGS_MODULE_ANNOUNCEMENT: 'ROUTE_SETTINGS_MODULE_ANNOUNCEMENT',
@@ -156,7 +157,8 @@ export const hasPermission = (
   // persistidos em alguns tenants. Enquanto o seed é atualizado, o default do
   // cargo base é autoritativo para evitar regressão de admin/moderador.
   if ((permission === PERMISSIONS.TAGS_MANAGE || permission === PERMISSIONS.VEHICLES_MANAGE
-      || permission === PERMISSIONS.SECURITY_MANAGE || permission === PERMISSIONS.SECURITY_DELETE)
+      || permission === PERMISSIONS.SECURITY_MANAGE || permission === PERMISSIONS.SECURITY_DELETE
+      || permission === PERMISSIONS.INTEGRATIONS_MANAGE)
       && (DEFAULT_ROLE_PERMISSIONS[user.role || ''] || []).includes(permission as PermissionId)) return true;
 
   if (user.role) {

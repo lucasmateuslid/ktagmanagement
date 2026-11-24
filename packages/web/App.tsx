@@ -27,6 +27,8 @@ const VehicleFormPage = lazy(() => import('./pages/vehicles/VehicleFormPage').th
 const VehicleDetails = lazy(() => import('./pages/VehicleDetails').then(m => ({ default: m.VehicleDetails })));
 const LiveMap = lazy(() => import('./pages/LiveMap').then(m => ({ default: m.LiveMap })));
 const Settings = lazy(() => import('./pages/Settings').then(m => ({ default: m.Settings })));
+const IntegrationsPage = lazy(() => import('./pages/settings/integrations/IntegrationsPage').then(m => ({ default: m.IntegrationsPage })));
+const IntegrationFormPage = lazy(() => import('./pages/settings/integrations/IntegrationFormPage').then(m => ({ default: m.IntegrationFormPage })));
 const Security = lazy(() => import('./pages/Security').then(m => ({ default: m.Security })));
 const NewIncidentPage = lazy(() => import('./pages/security/NewIncidentPage').then(m => ({ default: m.NewIncidentPage })));
 const IncidentDetailPage = lazy(() => import('./pages/security/IncidentDetailPage').then(m => ({ default: m.IncidentDetailPage })));
@@ -150,6 +152,8 @@ const TenantRoutes = () => (
       {/* /settings é acessível por qualquer usuário autenticado — a tela
           interna gateia cards por hasPermission(). */}
       <Route path="/settings" element={<Settings />} />
+      <Route path="/settings/integrations" element={<RoleProtectedRoute permission="ACTION_INTEGRATIONS_MANAGE"><IntegrationsPage /></RoleProtectedRoute>} />
+      <Route path="/settings/integrations/:provider" element={<RoleProtectedRoute permission="ACTION_INTEGRATIONS_MANAGE"><IntegrationFormPage /></RoleProtectedRoute>} />
 
       {/* Agendamentos */}
       <Route path="/schedule/new" element={<RoleProtectedRoute module="scheduling" permission="ROUTE_SCHEDULE_NEW"><ScheduleRequest /></RoleProtectedRoute>} />

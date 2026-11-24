@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import {
   ShieldCheck, Users, ChevronLeft, ChevronRight,
-  UserCircle, Sliders, Bell, Lock
+  UserCircle, Sliders, Bell, Lock, PlugZap
 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { SystemApisModule } from '../components/settings/SystemApisModule';
 import { ProfileModule } from '../components/settings/ProfileModule';
@@ -12,7 +13,7 @@ import { Users as UsersModule } from './Users';
 import { motion } from 'framer-motion';
 import { hasPermission, PERMISSIONS } from '../utils/permissions';
 
-type ModuleId = 'profile' | 'system' | 'roles' | 'users' | 'announcement';
+type ModuleId = 'profile' | 'system' | 'roles' | 'users' | 'announcement' | 'integrations';
 
 // Catálogo de cards — pinta os submódulos da home de Preferências. Cada item
 // declara a permissão necessária e a microcopy explicando o que ali se faz.
@@ -43,6 +44,15 @@ const CARDS: CardSpec[] = [
     perm: PERMISSIONS.SETTINGS_MODULE_SYSTEM,
     accent: 'zinc',
     size: 'lg',
+  },
+  {
+    id: 'integrations',
+    title: 'Integrações',
+    description: 'Credenciais da sua empresa em SGA/Hinova e plataformas de rastreamento, guardadas cifradas no servidor.',
+    icon: PlugZap,
+    perm: PERMISSIONS.INTEGRATIONS_MANAGE,
+    accent: 'blue',
+    size: 'md',
   },
   {
     id: 'announcement',
@@ -92,6 +102,9 @@ const SIZE_CLASSES: Record<NonNullable<CardSpec['size']>, string> = {
 export const Settings = () => {
   const { user, customRoles } = useAuth();
   const [activeModule, setActiveModule] = useState<ModuleId | null>(null);
+  const navigate = useNavigate();
+  // Integrações tem rota própria (cadastro em página dedicada); os demais abrem inline.
+  const openModule = (id: ModuleId) => (id === 'integrations' ? navigate('/settings/integrations') : setActiveModule(id));
 
   const visibleCards = CARDS.filter(card => !card.perm || hasPermission(user, customRoles || [], card.perm));
 
@@ -152,7 +165,7 @@ export const Settings = () => {
               key={card.id}
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
-              onClick={() => setActiveModule(card.id)}
+              onClick={() => openModule(card.id)}
               className={`text-left ${accent.bg} ${accent.hoverBorder} border border-zinc-200 dark:border-zinc-800 rounded-[32px] p-8 shadow-sm cursor-pointer transition-all flex flex-col justify-between group ${SIZE_CLASSES[card.size || 'md']} min-h-[180px]`}
             >
               <div className="flex justify-between items-start mb-6">

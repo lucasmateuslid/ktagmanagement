@@ -7,8 +7,8 @@ import { PageContainer } from './page-container';
 import { RecordHeader } from './record';
 
 interface FormPageProps {
-  /** Micro-label de contexto (ex.: "Ficha do veículo"). */
-  eyebrow: string;
+  /** Obsoleto: a plataforma não usa eyebrow. Mantido só para telas ainda não migradas. */
+  eyebrow?: string;
   title: React.ReactNode;
   subtitle?: React.ReactNode;
   icon?: React.ReactNode;
