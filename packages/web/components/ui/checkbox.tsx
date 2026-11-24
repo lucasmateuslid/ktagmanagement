@@ -18,10 +18,12 @@ export interface CheckboxProps {
   name?: string;
   children?: React.ReactNode;
   className?: string;
+  /** Nome acessível quando não há texto (children). */
+  'aria-label'?: string;
 }
 
 export const Checkbox = React.forwardRef<HTMLButtonElement, CheckboxProps>(
-  ({ checked = false, onChange, disabled, indeterminate, id, name, children, className }, ref) => {
+  ({ checked = false, onChange, disabled, indeterminate, id, name, children, className, 'aria-label': ariaLabel }, ref) => {
     const state: RxCheckbox.CheckedState = indeterminate
       ? 'indeterminate'
       : checked;
@@ -39,6 +41,7 @@ export const Checkbox = React.forwardRef<HTMLButtonElement, CheckboxProps>(
           ref={ref}
           id={id}
           name={name}
+          aria-label={ariaLabel}
           checked={state}
           disabled={disabled}
           onCheckedChange={(v) => {

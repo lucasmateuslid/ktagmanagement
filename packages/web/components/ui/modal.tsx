@@ -96,6 +96,10 @@ export function Modal({
               onPointerDownOutside={(e) => {
                 if (disableOverlayClose) e.preventDefault();
               }}
+              // Select/DropdownMenu abrem em portal fora do diálogo: interagir com eles não fecha o modal.
+              onInteractOutside={(e) => {
+                if ((e.target as HTMLElement | null)?.closest?.('[data-ds-popover]')) e.preventDefault();
+              }}
               onEscapeKeyDown={(e) => {
                 if (disableOverlayClose) e.preventDefault();
               }}

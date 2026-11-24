@@ -134,7 +134,7 @@ export function DropdownMenu({ trigger, items, align = 'end', minWidth = 200 }: 
                 left: rect.left,
                 minWidth,
               }}
-              className="z-popover overflow-hidden rounded-xl border border-line bg-elevated py-1.5 shadow-float"
+              data-ds-popover className="pointer-events-auto z-popover overflow-hidden rounded-xl border border-line bg-elevated py-1.5 shadow-float"
             >
               {items.map((it, i) => (
                 <button

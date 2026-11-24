@@ -217,7 +217,7 @@ export function Select<V extends string = string>({
                 left: rect.left,
                 width: rect.width,
               }}
-              className="z-popover overflow-hidden rounded-xl border border-line bg-elevated shadow-float"
+              data-ds-popover className="pointer-events-auto z-popover overflow-hidden rounded-xl border border-line bg-elevated shadow-float"
             >
               <ul
                 role="listbox"

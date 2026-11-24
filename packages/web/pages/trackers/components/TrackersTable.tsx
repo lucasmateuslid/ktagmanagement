@@ -49,7 +49,7 @@ export function TrackersTable({ rows, columns, sort, onSort, selection, handlers
       <table className="w-full border-collapse text-left text-sm">
         <thead>
           <tr className="border-b border-line bg-surface-2">
-            <th scope="col" className="w-12 px-2">
+            <th scope="col" className="w-12 px-1">
               <Checkbox className="h-10 w-10 justify-center" aria-label="Selecionar todos desta página" checked={ids.length > 0 && selectedOnPage === ids.length} indeterminate={selectedOnPage > 0 && selectedOnPage < ids.length} onChange={checked => selection.togglePage(ids, checked)} />
             </th>
             <th scope="col" className="w-10 px-1"><span className="sr-only">Expandir</span></th>
@@ -57,7 +57,7 @@ export function TrackersTable({ rows, columns, sort, onSort, selection, handlers
               const key = SORTABLE[column.key];
               const active = key && sort.key === key;
               return (
-                <th key={column.key} scope="col" aria-sort={active ? (sort.direction === 'asc' ? 'ascending' : 'descending') : undefined} className="whitespace-nowrap px-2 py-1 text-caption font-medium text-fg-2">
+                <th key={column.key} scope="col" aria-sort={active ? (sort.direction === 'asc' ? 'ascending' : 'descending') : undefined} className="whitespace-nowrap px-1.5 py-1 text-caption font-medium text-fg-2">
                   {key ? (
                     <button type="button" onClick={() => onSort(key)} className="inline-flex min-h-10 min-w-10 items-center gap-1 rounded-md font-medium hover:text-fg-1">
                       {column.label}
@@ -67,7 +67,7 @@ export function TrackersTable({ rows, columns, sort, onSort, selection, handlers
                 </th>
               );
             })}
-            <th scope="col" className="w-14 px-2"><span className="sr-only">Ações</span></th>
+            <th scope="col" className="w-12 px-1"><span className="sr-only">Ações</span></th>
           </tr>
         </thead>
         <tbody>
@@ -77,13 +77,13 @@ export function TrackersTable({ rows, columns, sort, onSort, selection, handlers
             return (
               <React.Fragment key={id}>
                 <tr className={cn('border-b border-line transition-colors duration-quick hover:bg-surface-2', !row.active && 'text-fg-2')}>
-                  <td className="px-2"><Checkbox className="h-10 w-10 justify-center" aria-label={`Selecionar ${row.tracker.imei}`} checked={selection.selected.has(id)} onChange={() => selection.toggleSelected(id)} /></td>
+                  <td className="px-1"><Checkbox className="h-10 w-10 justify-center" aria-label={`Selecionar ${row.tracker.imei}`} checked={selection.selected.has(id)} onChange={() => selection.toggleSelected(id)} /></td>
                   <td className="px-1">
                     <IconButton aria-label={`${isOpen ? 'Recolher' : 'Expandir'} detalhes de ${row.tracker.imei}`} aria-expanded={isOpen} onClick={() => selection.toggleExpanded(id)}
                       icon={<ChevronRight size={18} aria-hidden className={cn('transition-transform duration-quick', isOpen && 'rotate-90')} />} />
                   </td>
                   {visible.map(column => (
-                    <td key={column.key} className="max-w-56 whitespace-nowrap px-2 py-2 align-middle">
+                    <td key={column.key} className="max-w-56 whitespace-nowrap px-1.5 py-2 align-middle">
                       {column.key === 'code' && <span className="font-mono text-caption">{row.code}</span>}
                       {column.key === 'model' && <Cells.Model row={row} />}
                       {column.key === 'imei' && <ImeiButton row={row} onOpen={onOpenDetails} />}
@@ -95,7 +95,7 @@ export function TrackersTable({ rows, columns, sort, onSort, selection, handlers
                       {column.key === 'status' && <TrackerStatusIcons row={row} />}
                     </td>
                   ))}
-                  <td className="px-2"><TrackerRowActions row={row} handlers={handlers} /></td>
+                  <td className="px-1"><TrackerRowActions row={row} handlers={handlers} /></td>
                 </tr>
                 {isOpen && <tr className="border-b border-line bg-surface-2"><td colSpan={span} className="px-6 py-4"><TrackerExpandedRow row={row} /></td></tr>}
               </React.Fragment>
