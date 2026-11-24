@@ -1,4 +1,5 @@
 import { ErrorBoundary } from './ui/error-boundary';
+import { useRememberAccountProfile } from '../hooks/useRememberAccountProfile';
 import React, { useState, useEffect } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
@@ -23,6 +24,7 @@ const DESKTOP_MIN = 1024;
 export const Layout = ({ children }: { children?: React.ReactNode }) => {
   const { user, customRoles, logout, isAdmin, memberships, isGlobalAdmin } = useAuth();
   const { tenantId, enabledModules } = useTenant();
+  useRememberAccountProfile(user, tenantId);
   const { theme, toggleTheme } = useTheme();
   const { criticalAlerts } = useNotification();
   const location = useLocation();

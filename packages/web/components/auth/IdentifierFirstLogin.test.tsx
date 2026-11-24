@@ -106,4 +106,25 @@ describe('IdentifierFirstLogin', () => {
     submit();
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
+
+  it('mostra o avatar e o nome de uma conta lembrada neste aparelho e permite esquecê-la', () => {
+    const onForget = vi.fn();
+    setup({ knownAccounts: [{ loginId: 'maria@acme.com', name: 'Maria Silva', avatarUrl: 'https://img.example/maria.svg' }], onForgetAccount: onForget });
+    expect(screen.queryByText('Lembrada neste aparelho')).toBeNull();
+    type(/e-mail ou cpf/i, 'Maria@Acme.com');
+    expect(screen.getByText('Olá, Maria')).toBeTruthy();
+    expect(document.querySelector('img[src="https://img.example/maria.svg"]')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Esquecer esta conta neste aparelho' }));
+    expect(onForget).toHaveBeenCalledWith('maria@acme.com');
+  });
+
+  it('não revela nada para um identificador que não foi lembrado e ignora avatar inseguro', () => {
+    setup({ knownAccounts: [{ loginId: 'maria@acme.com', name: 'Maria', avatarUrl: 'javascript:alert(1)' }] });
+    type(/e-mail ou cpf/i, 'outra@acme.com');
+    expect(screen.queryByText(/Olá/)).toBeNull();
+    type(/e-mail ou cpf/i, 'maria@acme.com');
+    expect(screen.getByText('Olá, Maria')).toBeTruthy();
+    expect(document.querySelector('img[src^="javascript"]')).toBeNull();
+    expect(document.querySelectorAll('img')).toHaveLength(1); // só o logo da empresa
+  });
 });

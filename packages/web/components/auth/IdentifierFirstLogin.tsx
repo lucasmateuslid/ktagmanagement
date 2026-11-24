@@ -7,6 +7,8 @@ import { Field } from '../ui/field';
 import { IconButton } from '../ui/icon-button';
 import { Input } from '../ui/input';
 import { formatIdentifierInput, identifierInitial, resolveIdentifier } from '../../utils/loginIdentifier';
+import { firstName, safeAvatarUrl } from '../../utils/knownAccounts';
+import { AccountAvatar } from './AccountAvatar';
 import { BrandMark } from './BrandMark';
 
 export interface LoginSubmit {
@@ -17,6 +19,8 @@ export interface LoginSubmit {
   password: string;
   remember: boolean;
 }
+
+export interface KnownLoginAccount { loginId: string; name?: string; avatarUrl?: string }
 
 export interface IdentifierFirstLoginProps {
   brand: { name: string; logoUrl?: string; caption?: string };
@@ -31,6 +35,9 @@ export interface IdentifierFirstLoginProps {
   forgotPasswordMessage?: string;
   /** Dica exibida quando o CPF é reconhecido (primeiro acesso). */
   cpfHint?: string;
+  /** Contas já lembradas NESTE aparelho; nunca uma lista vinda do servidor (revelaria quem existe). */
+  knownAccounts?: KnownLoginAccount[];
+  onForgetAccount?: (loginId: string) => void;
   /** Devolve a mensagem de erro, ou nada em caso de sucesso. */
   onSubmit: (input: LoginSubmit) => Promise<string | null | undefined | void>;
   footer?: React.ReactNode;
@@ -45,7 +52,7 @@ type Step = 'identifier' | 'password';
  */
 export function IdentifierFirstLogin({
   brand, title, description, allowCpf = true, defaultIdentifier = '', defaultRemember = false, showRemember = true,
-  forgotPasswordMessage, cpfHint, onSubmit, footer,
+  forgotPasswordMessage, cpfHint, knownAccounts, onForgetAccount, onSubmit, footer,
 }: IdentifierFirstLoginProps) {
   const uid = React.useId();
   const [step, setStep] = React.useState<Step>('identifier');
@@ -66,6 +73,8 @@ export function IdentifierFirstLogin({
 
   const resolved = React.useMemo(() => resolveIdentifier(identifier, { allowCpf }), [identifier, allowCpf]);
   const idLabel = allowCpf ? 'E-mail ou CPF' : 'E-mail';
+  const known = resolved.loginId ? knownAccounts?.find(item => item.loginId === resolved.loginId) : undefined;
+  const knownAvatar = safeAvatarUrl(known?.avatarUrl);
 
   // Gerencia o foco ao trocar de etapa (sem autoFocus).
   React.useEffect(() => {
@@ -128,12 +137,24 @@ export function IdentifierFirstLogin({
                   />
                 </Field>
                 {allowCpf && cpfHint && resolved.kind === 'cpf' && <p className="text-caption text-fg-2" role="status">{cpfHint}</p>}
+                {known && (
+                  <div className="flex items-center gap-3 rounded-xl border border-line bg-surface-2 p-2 pr-3" role="status">
+                    <AccountAvatar initial={identifierInitial(known.name || identifier)} avatarUrl={knownAvatar} size="lg" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium text-fg-1">{firstName(known.name) ? `Olá, ${firstName(known.name)}` : 'Conta reconhecida'}</span>
+                      <span className="block text-caption text-fg-2">Lembrada neste aparelho</span>
+                    </span>
+                    {onForgetAccount && (
+                      <Button type="button" variant="ghost" size="sm" aria-label="Esquecer esta conta neste aparelho" onClick={() => onForgetAccount(known.loginId)}>Esquecer</Button>
+                    )}
+                  </div>
+                )}
                 <Button type="submit" size="lg" className="group w-full">Continuar <ArrowRight size={16} aria-hidden className="transition-transform duration-quick group-hover:translate-x-0.5" /></Button>
               </div>
             ) : (
               <div className="mt-6 space-y-4">
                 <div className="flex items-center gap-3 rounded-xl border border-line bg-surface-2 p-2 pr-3">
-                  <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent-soft text-sm font-semibold text-fg-1">{identifierInitial(identifier)}</span>
+                  <AccountAvatar initial={identifierInitial(known?.name || identifier)} avatarUrl={knownAvatar} />
                   <span className="min-w-0 flex-1 truncate text-sm text-fg-1" title={identifier.trim()}>{identifier.trim()}</span>
                   <Button type="button" variant="ghost" size="sm" onClick={() => { setDirection('back'); setStep('identifier'); setError(''); setPassword(''); }}>Alterar</Button>
                 </div>

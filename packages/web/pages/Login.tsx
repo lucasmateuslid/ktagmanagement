@@ -12,8 +12,9 @@ import { IdentifierFirstLogin, type LoginSubmit } from '../components/auth/Ident
 import { xssProtection } from '../services/xssProtection';
 import { storage } from '../services/storage';
 import { pickBrandLogo } from '../utils/loginIdentifier';
+import { accountsForTenant, readKnownAccounts, removeKnownAccount, REMEMBER_LOGIN_KEY, writeKnownAccounts } from '../utils/knownAccounts';
 
-const REMEMBER_KEY = 'ktag_remember_login';
+const REMEMBER_KEY = REMEMBER_LOGIN_KEY;
 const PLATFORM_NAME = 'Monitora 360';
 
 function readRememberedLogin(): string {
@@ -34,6 +35,7 @@ export const Login = () => {
   const navigate = useNavigate();
   const [remembered] = useState(readRememberedLogin);
   const [branding, setBranding] = useState<Branding | null>(null);
+  const [known, setKnown] = useState(() => readKnownAccounts());
 
   useEffect(() => {
     // Espelho público (sem auth): getSettings exigiria vínculo com a empresa e falharia no login.
@@ -58,6 +60,13 @@ export const Login = () => {
       else localStorage.removeItem(REMEMBER_KEY);
     } catch { /* armazenamento indisponível: o login segue sem lembrar */ }
     return undefined;
+  };
+
+  const forgetAccount = (loginId: string) => {
+    const next = removeKnownAccount(known, tenantId, loginId);
+    writeKnownAccounts(next);
+    setKnown(next);
+    try { localStorage.removeItem(REMEMBER_KEY); } catch { /* sem armazenamento */ }
   };
 
   // Identidade unificada: autenticou, mas não é membro DESTA empresa. Mostra o seletor de ambiente.
@@ -98,6 +107,8 @@ export const Login = () => {
         defaultIdentifier={remembered}
         defaultRemember={remembered !== ''}
         forgotPasswordMessage="Para redefinir sua senha, entre em contato com o administrador da sua empresa."
+        knownAccounts={accountsForTenant(known, tenantId)}
+        onForgetAccount={forgetAccount}
         cpfHint="CPF reconhecido. No primeiro acesso, a senha são os 6 primeiros dígitos do CPF."
         onSubmit={handleSubmit}
         footer={(
