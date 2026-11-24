@@ -181,3 +181,6 @@ export function formatRelative(at: number | null | undefined, now = Date.now()):
   if (hours < 48) return `Há ${hours} h`;
   return `Há ${Math.round(hours / 24)} dias`;
 }
+
+const PROVIDER_LABEL: Record<string, string> = { smartsim: 'SmartSim', allcom: 'Allcom', algar: 'Algar', arqia: 'Arqia', arya: 'Arya', smartgps: 'SmartGPS', other: 'Outra operadora' };
+export const providerLabel = (provider?: string) => (provider ? PROVIDER_LABEL[provider] ?? provider : '');
