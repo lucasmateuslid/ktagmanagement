@@ -225,6 +225,7 @@ interface ScheduleSubscription {
   callbacks: Set<(schedules: Schedule[]) => void>;
   unsubscribe: () => void;
   latest?: Schedule[];
+  errorCallbacks: Set<(error: Error) => void>;
 }
 
 const scheduleSubscriptions = new Map<string, ScheduleSubscription>();
@@ -967,7 +968,7 @@ export const storage = {
     }
   },
 
-  subscribeToSchedules: (role: string, userId: string, onUpdate: (schedules: Schedule[]) => void) => {
+  subscribeToSchedules: (role: string, userId: string, onUpdate: (schedules: Schedule[]) => void, onError?: (error: Error) => void) => {
     if (!db) return () => {};
     let q: Query;
     if (role === 'user') {
@@ -981,16 +982,20 @@ export const storage = {
     let subscription = scheduleSubscriptions.get(key);
     if (!subscription) {
       const callbacks = new Set<(schedules: Schedule[]) => void>();
-      const created: ScheduleSubscription = { callbacks, unsubscribe: () => {} };
+      const created: ScheduleSubscription = { callbacks, unsubscribe: () => {}, errorCallbacks: new Set() };
       created.unsubscribe = onSnapshot(q, (snap) => {
         const schedules = snap.docs.map(d => presentScheduleContacts(d.data() as Schedule));
         created.latest = schedules;
         callbacks.forEach(callback => callback(schedules));
+      }, (error) => {
+        scheduleSubscriptions.delete(key);
+        created.errorCallbacks.forEach(callback => callback(error));
       });
       subscription = created;
       scheduleSubscriptions.set(key, subscription);
     }
     subscription.callbacks.add(onUpdate);
+    if (onError) subscription.errorCallbacks.add(onError);
     // Assinatura compartilhada: quem entra depois (ex.: a Central, com o aviso de notificações já ouvindo) recebe o último estado.
     if (subscription.latest) onUpdate(subscription.latest);
 
@@ -998,6 +1003,7 @@ export const storage = {
       const current = scheduleSubscriptions.get(key);
       if (!current) return;
       current.callbacks.delete(onUpdate);
+      if (onError) current.errorCallbacks.delete(onError);
       if (current.callbacks.size === 0) {
         current.unsubscribe();
         scheduleSubscriptions.delete(key);

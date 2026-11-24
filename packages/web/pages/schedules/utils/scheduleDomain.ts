@@ -11,7 +11,7 @@ export const IN_SERVICE_STATUSES: ScheduleStatus[] = ['Técnico no local', 'Clie
 
 export const isFinalStatus = (status: string) => (FINAL_STATUSES as string[]).includes(status);
 
-export type StatusTone = 'neutral' | 'accent' | 'emerald' | 'red' | 'blue' | 'purple';
+export type StatusTone = 'neutral' | 'emerald' | 'red' | 'blue' | 'purple';
 
 /** Cor do selo por status; estado nunca depende só da cor (o selo sempre traz o texto). */
 export const statusTone = (status: string): StatusTone => {
@@ -20,7 +20,6 @@ export const statusTone = (status: string): StatusTone => {
     case 'Cancelada': case 'Frustrada': return 'red';
     case 'Confirmada': case 'Reagendada': case 'Técnico no local': case 'Cliente no local': case 'Em andamento': return 'blue';
     case 'Aguardando Vínculo': return 'purple';
-    case 'Em análise': case 'Em orçamento': return 'accent';
     default: return 'neutral';
   }
 };

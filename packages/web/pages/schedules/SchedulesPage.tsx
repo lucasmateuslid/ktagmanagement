@@ -88,6 +88,7 @@ export const SchedulesPage = () => {
           (isAdmin || user.role === 'moderator') ? 'admin' : (user.role === 'client' ? 'user' : (user.role === 'technician' ? 'technician' : 'user')),
           queryId,
           data => { if (!cancelled) { setSchedules([...data].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))); setLoading(false); } },
+          () => { if (!cancelled) { setLoadError('Sem permissão ou sem conexão para ler os agendamentos. Tente de novo ou fale com o administrador.'); setLoading(false); } },
         );
       } catch {
         if (!cancelled) { setLoadError('Não foi possível carregar os agendamentos. Verifique a conexão e tente de novo.'); setLoading(false); }
@@ -116,11 +117,13 @@ export const SchedulesPage = () => {
     [schedules, searchTerm, filterTech, technicians],
   );
   const userStats = useMemo(() => {
-    const total = schedules.length;
-    const completed = schedules.filter(s => s.status === 'Concluída').length;
-    const canceled = schedules.filter(s => s.status === 'Cancelada').length;
+    // Na visão "Minhas solicitações" de um administrador, só as que ele pediu ou tocou.
+    const mine = isPrivileged ? schedules.filter(s => s.requesterId === user?.id || (s.history || []).some(h => h.actionBy === user?.name)) : schedules;
+    const total = mine.length;
+    const completed = mine.filter(s => s.status === 'Concluída').length;
+    const canceled = mine.filter(s => s.status === 'Cancelada').length;
     return { total, completed, canceled, pending: total - completed - canceled };
-  }, [schedules]);
+  }, [schedules, isPrivileged, user]);
 
   // O limite de "Mostrar mais" volta ao padrão quando qualquer filtro muda.
   const filterKey = [adminTab, statusFilter, searchTerm, filterTech, filterService, filterStatusDropdown, filterDevice, filterDate, filterOverdue, showMyRequests, queueOrder, view].join('|');
