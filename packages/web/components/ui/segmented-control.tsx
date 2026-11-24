@@ -4,7 +4,7 @@ import { cn } from '../../lib/utils';
 export interface SegmentedOption<V extends string = string> {
   value: V;
   label: string;
-  /** Classes aplicadas quando selecionado (ex.: bg-success text-white). */
+  /** Classes aplicadas quando selecionado (ex.: bg-success text-fg-inverse). */
   activeClassName?: string;
 }
 
@@ -36,8 +36,7 @@ export function SegmentedControl<V extends string = string>({
             aria-checked={active}
             onClick={() => onChange(option.value)}
             className={cn(
-              'h-10 flex-1 rounded-lg px-2 text-2xs font-black uppercase tracking-widest transition-colors active:scale-[0.97]',
-              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500',
+              'h-10 flex-1 rounded-md px-3 text-sm font-medium transition-colors duration-quick ease-smooth-out active:scale-[0.98]',
               active ? (option.activeClassName ?? 'bg-accent text-fg-on-accent shadow-sm') : 'text-fg-2 hover:text-fg-1',
             )}
           >

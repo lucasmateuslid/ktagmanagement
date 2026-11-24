@@ -39,29 +39,21 @@ interface ResponsiveModalProps {
   closeOnBackdrop?: boolean;
   /** Mostrar botão X. Default true. */
   showClose?: boolean;
-  /** Cor sutil de destaque no topo (ex.: red para destrutivo). */
+  /** @deprecated Barra de destaque no topo é enfeite e foi removida; a prop é ignorada. */
   accent?: 'primary' | 'red' | 'emerald' | 'blue' | 'amber' | 'none';
   /** z-index override (default 'z-modal'). */
   zIndexClass?: string;
 }
-
-const accentClass = (a: ResponsiveModalProps['accent']) => {
-  switch (a) {
-    case 'red': return 'bg-red-500';
-    case 'emerald': return 'bg-emerald-500';
-    case 'blue': return 'bg-blue-500';
-    case 'amber': return 'bg-amber-500';
-    case 'primary': return 'bg-primary-500';
-    default: return null;
-  }
-};
 
 /**
  * Modal responsivo padronizado do app.
  * - Em mobile: ocupa quase a viewport inteira com mx-3 e max-h dinâmico.
  * - Em desktop: respeita `size` (sm..3xl, full).
  * - Header sticky, body com scroll, footer opcional sticky.
- * - Mantém identidade visual: rounded-[24px] sm:rounded-[32px], shadow-2xl, border zinc.
+ * - Tokens: rounded-2xl, shadow-float, border-line. Motion 250 ms abrir / 150 ms fechar, sem mola.
+ * - A11y: role=dialog + aria-modal + título associado; foco entra no painel e volta ao gatilho.
+ * - Não usa Radix Dialog de propósito: Select/Combobox/DropdownMenu abrem em portal e precisam
+ *   continuar clicáveis dentro do modal (o Radix os trataria como "fora" e fecharia o modal).
  */
 export const ResponsiveModal: React.FC<ResponsiveModalProps> = ({
   open,
@@ -75,7 +67,6 @@ export const ResponsiveModal: React.FC<ResponsiveModalProps> = ({
   bodyClassName,
   closeOnBackdrop = true,
   showClose = true,
-  accent = 'none',
   zIndexClass = 'z-modal',
 }) => {
   React.useEffect(() => {
@@ -90,9 +81,18 @@ export const ResponsiveModal: React.FC<ResponsiveModalProps> = ({
     };
   }, [open, onClose]);
 
-  if (typeof window === 'undefined') return null;
+  const panelRef = React.useRef<HTMLDivElement>(null);
+  const titleId = React.useId();
 
-  const accentBar = accentClass(accent);
+  // Foco: entra no painel ao abrir e volta ao elemento que abriu o modal ao fechar.
+  React.useEffect(() => {
+    if (!open) return;
+    const previous = document.activeElement as HTMLElement | null;
+    const t = window.setTimeout(() => panelRef.current?.focus({ preventScroll: true }), 0);
+    return () => { window.clearTimeout(t); previous?.focus?.({ preventScroll: true }); };
+  }, [open]);
+
+  if (typeof window === 'undefined') return null;
 
   return createPortal(
     <AnimatePresence>
@@ -102,48 +102,53 @@ export const ResponsiveModal: React.FC<ResponsiveModalProps> = ({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
             onClick={() => closeOnBackdrop && onClose()}
-            className="absolute inset-0 bg-black/70 backdrop-blur-sm"
+            className="absolute inset-0 bg-black/50"
           />
 
           <MotionDiv
-            initial={{ opacity: 0, scale: 0.96, y: 20 }}
+            ref={panelRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={title ? titleId : undefined}
+            aria-label={title ? undefined : 'Janela'}
+            tabIndex={-1}
+            initial={{ opacity: 0, scale: 0.97, y: 8 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 20 }}
-            transition={{ type: 'spring', damping: 28, stiffness: 320 }}
+            exit={{ opacity: 0, scale: 0.98, y: 4, transition: { duration: 0.15 } }}
+            transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
             className={cn(
-              'relative w-full bg-white dark:bg-zinc-900 shadow-2xl border border-zinc-200 dark:border-zinc-800',
-              'rounded-t-[24px] sm:rounded-[28px] md:rounded-[32px]',
+              'relative w-full bg-surface shadow-float border border-line',
+              'rounded-2xl',
               'flex flex-col overflow-hidden',
               'max-h-[calc(100svh-1rem)] sm:max-h-[calc(100vh-2rem)]',
               sizeMap[size],
               className,
             )}
           >
-            {accentBar && <div className={cn('absolute top-0 left-0 right-0 h-1 sm:h-1.5', accentBar)} />}
-
             {(title || showClose) && (
-              <div className="flex items-start justify-between gap-3 p-5 sm:p-6 md:p-7 border-b border-zinc-100 dark:border-zinc-800 shrink-0">
+              <div className="flex items-start justify-between gap-3 p-5 sm:p-6 border-b border-line shrink-0">
                 <div className="flex-1 min-w-0 pr-2">
                   {title && (
-                    <h3 className="text-base sm:text-lg md:text-xl font-display font-black text-zinc-900 dark:text-white uppercase tracking-tight leading-tight">
+                    <h3 id={titleId} className="text-lg font-display font-semibold text-fg-1 tracking-tight leading-tight">
                       {title}
                     </h3>
                   )}
                   {subtitle && (
-                    <div className="mt-1 text-[10px] sm:text-xs font-bold text-zinc-500 uppercase tracking-widest leading-snug">
+                    <div className="mt-1 text-sm text-fg-2 leading-snug">
                       {subtitle}
                     </div>
                   )}
                 </div>
                 {showClose && (
                   <button
+                    type="button"
                     onClick={onClose}
                     aria-label="Fechar"
-                    className="shrink-0 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors"
+                    className="shrink-0 w-10 h-10 rounded-full bg-surface-2 flex items-center justify-center text-fg-2 hover:text-fg-1 transition-colors duration-quick"
                   >
-                    <X size={20} />
+                    <X size={18} aria-hidden />
                   </button>
                 )}
               </div>
@@ -154,7 +159,7 @@ export const ResponsiveModal: React.FC<ResponsiveModalProps> = ({
             </div>
 
             {footer && (
-              <div className="shrink-0 border-t border-zinc-100 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-5 sm:px-6 md:px-7 py-4 pb-safe-or-6 sm:pb-4">
+              <div className="shrink-0 border-t border-line bg-surface px-5 sm:px-6 py-4 pb-safe-or-6 sm:pb-4">
                 {footer}
               </div>
             )}
@@ -170,7 +175,7 @@ export const ResponsiveModal: React.FC<ResponsiveModalProps> = ({
  * Helper para conteúdo padrão (padding consistente).
  */
 export const ModalSection: React.FC<{ className?: string; children: React.ReactNode }> = ({ className, children }) => (
-  <div className={cn('p-5 sm:p-6 md:p-7', className)}>{children}</div>
+  <div className={cn('p-5 sm:p-6', className)}>{children}</div>
 );
 
 /**

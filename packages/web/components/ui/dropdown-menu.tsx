@@ -28,12 +28,18 @@ interface MenuRect {
   openUpward: boolean;
 }
 
+function assignRef<T>(ref: React.Ref<T> | undefined, node: T) {
+  if (typeof ref === 'function') ref(node);
+  else if (ref && typeof ref === 'object') (ref as React.MutableRefObject<T>).current = node;
+}
+
 export function DropdownMenu({ trigger, items, align = 'end', minWidth = 200 }: DropdownMenuProps) {
   const triggerRef = React.useRef<HTMLElement | null>(null);
   const menuRef = React.useRef<HTMLDivElement | null>(null);
   const [open, setOpen] = React.useState(false);
   const [rect, setRect] = React.useState<MenuRect | null>(null);
   const [activeIndex, setActiveIndex] = React.useState<number>(-1);
+  const itemRefs = React.useRef<Array<HTMLButtonElement | null>>([]);
 
   const computeRect = React.useCallback((): MenuRect | null => {
     const el = triggerRef.current;
@@ -47,10 +53,16 @@ export function DropdownMenu({ trigger, items, align = 'end', minWidth = 200 }: 
     return { top, left: Math.max(8, left), openUpward };
   }, [align, items.length, minWidth]);
 
-  const close = React.useCallback(() => {
+  const close = React.useCallback((restoreFocus = false) => {
     setOpen(false);
     setActiveIndex(-1);
+    if (restoreFocus) triggerRef.current?.focus?.();
   }, []);
+
+  // Foco real acompanha o item ativo (setas), para leitores de tela e teclado.
+  React.useEffect(() => {
+    if (open && activeIndex >= 0) itemRefs.current[activeIndex]?.focus({ preventScroll: true });
+  }, [open, activeIndex]);
 
   React.useEffect(() => {
     if (!open) return;
@@ -61,7 +73,7 @@ export function DropdownMenu({ trigger, items, align = 'end', minWidth = 200 }: 
       }
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close();
+      if (e.key === 'Escape') close(true);
       else if (e.key === 'ArrowDown') {
         e.preventDefault();
         setActiveIndex(i => Math.min(items.length - 1, i + 1));
@@ -70,7 +82,7 @@ export function DropdownMenu({ trigger, items, align = 'end', minWidth = 200 }: 
         setActiveIndex(i => Math.max(0, i - 1));
       } else if (e.key === 'Enter' && activeIndex >= 0) {
         const it = items[activeIndex];
-        if (it && !it.disabled) { it.onSelect(); close(); }
+        if (it && !it.disabled) { it.onSelect(); close(true); }
       }
     };
     window.addEventListener('scroll', onScroll, true);
@@ -88,9 +100,7 @@ export function DropdownMenu({ trigger, items, align = 'end', minWidth = 200 }: 
   const triggerWithProps = React.cloneElement(trigger as React.ReactElement<any>, {
     ref: (node: HTMLElement) => {
       triggerRef.current = node;
-      const r = (trigger as any).ref;
-      if (typeof r === 'function') r(node);
-      else if (r && typeof r === 'object') r.current = node;
+      assignRef((trigger as any).ref, node);
     },
     onClick: (e: React.MouseEvent) => {
       e.stopPropagation();
@@ -115,23 +125,23 @@ export function DropdownMenu({ trigger, items, align = 'end', minWidth = 200 }: 
               ref={menuRef}
               role="menu"
               initial={{ opacity: 0, y: rect.openUpward ? 4 : -4, scale: 0.97 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: rect.openUpward ? 4 : -4, scale: 0.97 }}
-              transition={{ duration: 0.13, ease: [0.16, 1, 0.3, 1] }}
+              animate={{ opacity: 1, y: 0, scale: 1, transition: { duration: 0.2, ease: [0.22, 1, 0.36, 1] } }}
+              exit={{ opacity: 0, scale: 0.99, transition: { duration: 0.15 } }}
               style={{
                 position: 'fixed',
                 top: rect.openUpward ? undefined : rect.top,
                 bottom: rect.openUpward ? window.innerHeight - rect.top : undefined,
                 left: rect.left,
                 minWidth,
-                zIndex: 100,
               }}
-              className="rounded-xl border border-white/10 bg-zinc-950/95 backdrop-blur-xl shadow-2xl shadow-black/60 overflow-hidden py-1.5"
+              className="z-popover overflow-hidden rounded-xl border border-line bg-elevated py-1.5 shadow-float"
             >
               {items.map((it, i) => (
                 <button
                   key={it.key}
+                  ref={(el) => { itemRefs.current[i] = el; }}
                   role="menuitem"
+                  tabIndex={activeIndex === i ? 0 : -1}
                   type="button"
                   disabled={it.disabled || it.loading}
                   onMouseEnter={() => setActiveIndex(i)}
@@ -142,12 +152,11 @@ export function DropdownMenu({ trigger, items, align = 'end', minWidth = 200 }: 
                     close();
                   }}
                   className={cn(
-                    'group w-full flex items-center gap-2.5 px-3 py-2 text-sm transition-colors text-left',
-                    'disabled:opacity-40 disabled:cursor-not-allowed',
-                    activeIndex === i && !it.destructive && 'bg-amber-500/10 text-amber-300',
-                    activeIndex === i && it.destructive && 'bg-red-500/10 text-red-300',
-                    activeIndex !== i && it.destructive && 'text-red-400 hover:bg-red-500/10',
-                    activeIndex !== i && !it.destructive && 'text-zinc-200 hover:bg-white/[0.04]',
+                    'group flex min-h-10 w-full items-center gap-2.5 px-3 py-2 text-left text-sm transition-colors duration-quick',
+                    'disabled:cursor-not-allowed disabled:opacity-40',
+                    // O foco de teclado usa o anel global; hover/ativo só pintam o fundo.
+                    it.destructive ? 'text-danger hover:bg-danger-soft' : 'text-fg-1 hover:bg-surface-2',
+                    activeIndex === i && (it.destructive ? 'bg-danger-soft' : 'bg-surface-2'),
                   )}
                 >
                   {it.icon && (
@@ -158,7 +167,7 @@ export function DropdownMenu({ trigger, items, align = 'end', minWidth = 200 }: 
                   <div className="flex-1 min-w-0">
                     <div className="font-medium truncate">{it.label}</div>
                     {it.description && (
-                      <div className="text-[10px] text-zinc-500 truncate mt-0.5">{it.description}</div>
+                      <div className="mt-0.5 truncate text-caption text-fg-2">{it.description}</div>
                     )}
                   </div>
                 </button>

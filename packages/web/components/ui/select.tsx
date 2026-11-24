@@ -128,10 +128,15 @@ export function Select<V extends string = string>({
 
   const onTriggerKey = (e: React.KeyboardEvent) => {
     if (disabled) return;
-    if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') {
+    if (e.key === 'ArrowDown') {
       e.preventDefault();
       if (!open) openMenu();
       else moveActive(1);
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      // Aberto: confirma a opção ativa; fechado: abre.
+      e.preventDefault();
+      if (!open) openMenu();
+      else commitIndex(activeIndex);
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       if (!open) openMenu();
@@ -147,9 +152,6 @@ export function Select<V extends string = string>({
       typeBufferRef.current = { text, resetAt: now };
       const i = options.findIndex(o => !o.disabled && o.label.toLowerCase().startsWith(text));
       if (i >= 0) setActiveIndex(i);
-    } else if (open && e.key === 'Enter') {
-      e.preventDefault();
-      commitIndex(activeIndex);
     }
   };
 
@@ -162,9 +164,9 @@ export function Select<V extends string = string>({
   }, [activeIndex, open]);
 
   const triggerClasses = cn(
-    'group flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors',
+    'group flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors',
     'min-h-11 bg-surface-2 border border-line hover:border-fg-3 text-fg-1',
-    'focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-primary-500/30',
+    'outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-primary-500/30',
     open && 'border-accent',
     disabled && 'opacity-50 cursor-not-allowed',
     error && 'border-danger focus-visible:border-danger',
@@ -183,7 +185,6 @@ export function Select<V extends string = string>({
         onKeyDown={onTriggerKey}
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-invalid={!!error || undefined}
         className={triggerClasses}
       >
         {leftIcon && <span className="shrink-0 text-fg-3">{leftIcon}</span>}
@@ -197,7 +198,7 @@ export function Select<V extends string = string>({
         />
       </button>
       {error && (
-        <p className="mt-1 text-caption font-bold text-danger">{error}</p>
+        <p role="alert" className="mt-1 text-caption font-medium text-danger">{error}</p>
       )}
 
       {typeof window !== 'undefined' && createPortal(
@@ -207,26 +208,25 @@ export function Select<V extends string = string>({
               ref={menuRef}
               role="presentation"
               initial={{ opacity: 0, y: rect.openUpward ? 6 : -6, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: rect.openUpward ? 6 : -6, scale: 0.98 }}
-              transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
+              animate={{ opacity: 1, y: 0, scale: 1, transition: { duration: 0.2, ease: [0.22, 1, 0.36, 1] } }}
+              exit={{ opacity: 0, scale: 0.99, transition: { duration: 0.15 } }}
               style={{
                 position: 'fixed',
                 top: rect.openUpward ? undefined : rect.top,
                 bottom: rect.openUpward ? window.innerHeight - rect.top : undefined,
                 left: rect.left,
                 width: rect.width,
-                zIndex: 4300, /* z-popover — acima de modais (z-modal=4100) p/ não sumir atrás deles */
               }}
-              className="rounded-xl border border-line bg-surface shadow-2xl overflow-hidden"
+              className="z-popover overflow-hidden rounded-xl border border-line bg-elevated shadow-float"
             >
               <ul
                 role="listbox"
+                tabIndex={-1}
                 aria-activedescendant={activeIndex >= 0 ? `${id || 'select'}-opt-${activeIndex}` : undefined}
                 className="max-h-80 overflow-y-auto py-1.5"
               >
                 {options.length === 0 && (
-                  <li className="px-3 py-2 text-label-xs text-fg-3 uppercase">Sem opções</li>
+                  <li className="px-3 py-2 text-sm text-fg-2">Sem opções</li>
                 )}
                 {options.map((opt, i) => {
                   const isSelected = opt.value === value;
@@ -241,7 +241,7 @@ export function Select<V extends string = string>({
                       onMouseEnter={() => setActiveIndex(i)}
                       onMouseDown={(e) => { e.preventDefault(); commitIndex(i); }}
                       className={cn(
-                        'mx-1.5 flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors',
+                        'mx-1.5 flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors',
                         opt.disabled && 'opacity-40 cursor-not-allowed',
                         !opt.disabled && isActive && 'bg-primary-500/10 text-accent',
                         !opt.disabled && !isActive && 'text-fg-1 hover:bg-surface-2',

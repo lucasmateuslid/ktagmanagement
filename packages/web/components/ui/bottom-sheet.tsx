@@ -54,17 +54,20 @@ export function BottomSheet({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.18 }}
+          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
         >
           <motion.div
-            className="absolute inset-0 bg-black/70 backdrop-blur-sm"
+            className="absolute inset-0 bg-black/50"
             onMouseDown={() => closeOnOverlay && onClose()}
           />
           <motion.div
             initial={{ y: '100%' }}
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
-            transition={{ type: 'spring', damping: 30, stiffness: 320 }}
+            transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+            role="dialog"
+            aria-modal="true"
+            aria-label={typeof title === 'string' ? title : 'Painel'}
             drag={draggable ? 'y' : false}
             dragControls={dragControls}
             dragListener={false}
@@ -73,8 +76,8 @@ export function BottomSheet({
             onDragEnd={handleDragEnd}
             style={{ maxHeight }}
             className={cn(
-              'relative w-full sm:w-[480px] bg-zinc-950/95 backdrop-blur-xl border border-white/10',
-              'rounded-t-3xl sm:rounded-3xl shadow-2xl shadow-black/50 overflow-hidden',
+              'relative w-full sm:w-[480px] bg-surface border border-line',
+              'rounded-t-2xl sm:rounded-2xl shadow-float overflow-hidden',
               'flex flex-col',
               className,
             )}
@@ -84,19 +87,19 @@ export function BottomSheet({
                 className="pt-2 pb-1 flex justify-center cursor-grab active:cursor-grabbing touch-none"
                 onPointerDown={(e) => dragControls.start(e)}
               >
-                <div className="w-10 h-1 rounded-full bg-white/15" />
+                <div className="w-10 h-1 rounded-full bg-line-strong" />
               </div>
             )}
 
             {title && (
               <header
                 className={cn(
-                  'flex items-center justify-between gap-3 px-5 py-3 border-b border-white/5',
+                  'flex items-center justify-between gap-3 px-5 py-3 border-b border-line',
                   draggable && 'cursor-grab active:cursor-grabbing touch-none',
                 )}
                 onPointerDown={(e) => draggable && dragControls.start(e)}
               >
-                <div className="font-display font-black text-sm uppercase tracking-widest text-white">
+                <div className="font-display text-base font-semibold tracking-tight text-fg-1">
                   {title}
                 </div>
               </header>

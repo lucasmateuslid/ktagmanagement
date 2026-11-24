@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
-import { ChevronUp, ChevronDown, Search, Filter } from "lucide-react";
+import { ChevronUp, ChevronDown, Search, Filter, Inbox, X } from "lucide-react";
 import { cn } from "../../lib/utils";
 
 export type DataTableColumn<T> = {
@@ -139,28 +139,25 @@ export function DataTable<T extends Record<string, any>>({
   };
   if (loading) {
     return (
-      <div className={cn("w-full bg-surface rounded-2xl ", className)}>
+      <div className={cn("w-full rounded-2xl border border-line bg-surface", className)} aria-busy="true">
         <div className="animate-pulse p-6">
           {/* Search skeleton */}
-          {searchable && <div className="mb-6 h-11 bg-muted rounded-2xl"></div>}
+          {searchable && <div className="mb-6 h-11 rounded-xl bg-surface-2" />}
           {/* Table skeleton */}
-          <div className="border border-line  overflow-hidden">
-            <div className="bg-muted/30 h-14"></div>
+          <div className="overflow-hidden rounded-xl border border-line">
+            <div className="h-14 bg-surface-2" />
             {Array.from({ length: 5 }).map((_, i) => (
-              <div
-                key={i}
-                className="h-14 border-t border-line bg-surface"
-              ></div>
+              <div key={i} className="h-14 border-t border-line bg-surface" />
             ))}
           </div>
           {/* Pagination skeleton */}
-          <div className="mt-6 flex justify-between items-center">
-            <div className="h-4 bg-muted rounded w-48"></div>
+          <div className="mt-6 flex items-center justify-between">
+            <div className="h-4 w-48 rounded bg-surface-2" />
             <div className="flex gap-2">
-              <div className="h-9 w-20 bg-muted rounded-2xl"></div>
-              <div className="h-9 w-9 bg-muted rounded-2xl"></div>
-              <div className="h-9 w-9 bg-muted rounded-2xl"></div>
-              <div className="h-9 w-16 bg-muted rounded-2xl"></div>
+              <div className="h-10 w-20 rounded-md bg-surface-2" />
+              <div className="h-10 w-10 rounded-md bg-surface-2" />
+              <div className="h-10 w-10 rounded-md bg-surface-2" />
+              <div className="h-10 w-16 rounded-md bg-surface-2" />
             </div>
           </div>
         </div>
@@ -168,133 +165,111 @@ export function DataTable<T extends Record<string, any>>({
     );
   }
 
+  const pageButton =
+    "inline-flex h-10 items-center justify-center rounded-md border border-line bg-surface-2 px-4 text-sm font-medium text-fg-1 transition-colors duration-quick hover:border-line-strong disabled:cursor-not-allowed disabled:opacity-50";
+
   return (
     <div
       className={cn(
-        "w-full bg-white dark:bg-zinc-900 rounded-[32px] overflow-hidden shadow-sm",
-        bordered && "border border-zinc-200 dark:border-zinc-800",
+        "w-full overflow-hidden rounded-2xl bg-surface shadow-sm",
+        bordered && "border border-line",
         className,
       )}
     >
       {/* Search and Filters */}
       {searchable && (
-        <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 p-4 lg:px-8 lg:py-5 border-b border-zinc-200 dark:border-zinc-800">
-          <div className="relative w-full sm:w-auto sm:flex-1 sm:max-w-sm">
-            <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 h-4 w-4 text-zinc-400 dark:text-zinc-500" />
+        <div className="flex flex-col items-start gap-4 border-b border-line p-4 sm:flex-row sm:items-center lg:px-6 lg:py-4">
+          <div className="relative w-full sm:w-auto sm:max-w-sm sm:flex-1">
+            <Search aria-hidden className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-3" />
             <input
               type="text"
+              aria-label={searchPlaceholder}
               placeholder={searchPlaceholder}
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
                 setCurrentPage(1);
               }}
-              className="w-full pl-12 pr-4 py-3 border border-zinc-200 dark:border-zinc-800 rounded-2xl bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-zinc-300 dark:focus:border-zinc-700 transition-all font-medium placeholder:text-zinc-400 dark:placeholder:text-zinc-500"
+              className="h-10 w-full rounded-md border border-line bg-surface-2 pl-10 pr-4 text-sm text-fg-1 outline-none transition-[border-color,box-shadow] duration-quick placeholder:text-fg-3 focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-primary-500/30"
             />
           </div>
         </div>
       )}
       {/* Table */}
-      <div
-        className={cn(
-          "overflow-hidden overflow-x-auto",
-        )}
-      >
-        <div className="min-w-full inline-block align-middle">
+      <div className="overflow-x-auto">
+        <div className="inline-block min-w-full align-middle">
           <table className="w-full min-w-full">
-            <thead className="">
+            <thead>
               <tr>
-                {columns.map((column) => (
-                  <th
-                    key={String(column.key)}
-                    className={cn(
-                      "text-left font-black tracking-widest uppercase text-[10px] text-zinc-500 dark:text-zinc-400 bg-zinc-50/50 dark:bg-zinc-950/30",
-                      compact ? "px-4 py-3" : "px-8 py-5",
-                      column.sortable &&
-                        "cursor-pointer hover:bg-zinc-100 dark:hover:bg-zinc-800/50 transition-colors",
-                      column.width && `w-[${column.width}]`,
-                    )}
-                    onClick={() => column.sortable && handleSort(column.key)}
-                    style={column.width ? { width: column.width } : undefined}
-                  >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <span>{column.header}</span>
-                        {column.sortable && (
-                          <div className="flex flex-col">
-                            <ChevronUp
-                              className={cn(
-                                "h-3 w-3",
-                                sortConfig.key === column.key &&
-                                  sortConfig.direction === "asc"
-                                  ? "text-primary-500"
-                                  : "text-zinc-400 dark:text-zinc-600",
-                              )}
-                            />
-                            <ChevronDown
-                              className={cn(
-                                "h-3 w-3 -mt-1",
-                                sortConfig.key === column.key &&
-                                  sortConfig.direction === "desc"
-                                  ? "text-primary-500"
-                                  : "text-zinc-400 dark:text-zinc-600",
-                              )}
-                            />
-                          </div>
+                {columns.map((column) => {
+                  const isSorted = sortConfig.key === column.key;
+                  return (
+                    <th
+                      key={String(column.key)}
+                      scope="col"
+                      aria-sort={column.sortable ? (isSorted ? (sortConfig.direction === "asc" ? "ascending" : "descending") : "none") : undefined}
+                      className={cn(
+                        "bg-surface-2 text-left text-caption font-medium text-fg-2",
+                        compact ? "px-4 py-3" : "px-6 py-4",
+                      )}
+                      style={column.width ? { width: column.width } : undefined}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        {column.sortable ? (
+                          <button
+                            type="button"
+                            onClick={() => handleSort(column.key)}
+                            className="-mx-2 inline-flex min-h-10 items-center gap-2 rounded-md px-2 text-left transition-colors duration-quick hover:text-fg-1"
+                          >
+                            <span>{column.header}</span>
+                            <span aria-hidden className="flex flex-col">
+                              <ChevronUp className={cn("h-3 w-3", isSorted && sortConfig.direction === "asc" ? "text-accent" : "text-fg-3")} />
+                              <ChevronDown className={cn("-mt-1 h-3 w-3", isSorted && sortConfig.direction === "desc" ? "text-accent" : "text-fg-3")} />
+                            </span>
+                          </button>
+                        ) : (
+                          <span>{column.header}</span>
                         )}
+                        {column.filterable && <Filter aria-hidden className="h-3 w-3 text-fg-3" />}
                       </div>
+                      {/* Column Filter */}
                       {column.filterable && (
-                        <div className="relative">
-                          <Filter className="h-3 w-3 text-zinc-400 dark:text-zinc-600" />
+                        <div className="relative mt-3">
+                          <input
+                            type="text"
+                            aria-label={`Filtrar ${column.header}`}
+                            placeholder="Filtro..."
+                            value={columnFilters[String(column.key)] || ""}
+                            onChange={(e) => handleColumnFilter(String(column.key), e.target.value)}
+                            className="h-10 w-full rounded-md border border-line bg-surface px-3 pr-9 text-sm font-normal text-fg-1 outline-none transition-[border-color,box-shadow] duration-quick placeholder:text-fg-3 focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-primary-500/30"
+                          />
+                          {columnFilters[String(column.key)] && (
+                            <button
+                              type="button"
+                              aria-label={`Limpar filtro de ${column.header}`}
+                              onClick={() => clearColumnFilter(String(column.key))}
+                              className="absolute right-1 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-fg-3 transition-colors duration-quick hover:text-fg-1"
+                            >
+                              <X aria-hidden className="h-4 w-4" />
+                            </button>
+                          )}
                         </div>
                       )}
-                    </div>
-                    {/* Column Filter */}
-                    {column.filterable && (
-                      <div className="mt-3">
-                        <input
-                          type="text"
-                          placeholder="Filtro..."
-                          value={columnFilters[String(column.key)] || ""}
-                          onChange={(e) =>
-                            handleColumnFilter(
-                              String(column.key),
-                              e.target.value,
-                            )
-                          }
-                          onClick={(e) => e.stopPropagation()}
-                          className="w-full px-3 py-1.5 text-xs text-zinc-900 dark:text-white border border-zinc-200 dark:border-zinc-800 rounded-lg bg-zinc-50 dark:bg-zinc-950 focus:outline-none focus:ring-1 focus:ring-primary-500/20 transition-all font-medium"
-                        />
-                        {columnFilters[String(column.key)] && (
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              clearColumnFilter(String(column.key));
-                            }}
-                            className="absolute right-2 top-1 text-xs text-zinc-400 dark:text-zinc-500 hover:text-zinc-900 dark:hover:text-white transition-colors"
-                          >
-                            ✕
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </th>
-                ))}
+                    </th>
+                  );
+                })}
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/50">
+            <tbody className="divide-y divide-line">
               {paginatedData.length === 0 ? (
                 <tr>
                   <td
                     colSpan={columns.length}
-                    className={cn(
-                      "text-center text-zinc-500",
-                      compact ? "px-4 py-12" : "px-6 py-16",
-                    )}
+                    className={cn("text-center text-fg-2", compact ? "px-4 py-12" : "px-6 py-16")}
                   >
-                    <div className="flex flex-col items-center space-y-2">
-                      <div className="text-4xl">📊</div>
-                      <div className="font-medium">{emptyMessage}</div>
+                    <div className="flex flex-col items-center gap-2">
+                      <Inbox aria-hidden className="h-8 w-8 text-fg-3" />
+                      <div className="text-sm font-medium">{emptyMessage}</div>
                     </div>
                   </td>
                 </tr>
@@ -302,10 +277,14 @@ export function DataTable<T extends Record<string, any>>({
                 paginatedData.map((row, index) => (
                   <tr
                     key={index}
+                    tabIndex={onRowClick ? 0 : undefined}
+                    onKeyDown={onRowClick ? (e) => {
+                      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onRowClick(row, index); }
+                    } : undefined}
                     className={cn(
-                      "transition-colors group",
-                      striped && index % 2 === 0 && "bg-zinc-50 dark:bg-zinc-950/20",
-                      hoverable && "hover:bg-zinc-50 dark:hover:bg-white/5",
+                      "transition-colors duration-quick",
+                      striped && index % 2 === 0 && "bg-surface-2/60",
+                      hoverable && "hover:bg-surface-2",
                       onRowClick && "cursor-pointer",
                     )}
                     onClick={() => onRowClick?.(row, index)}
@@ -313,10 +292,7 @@ export function DataTable<T extends Record<string, any>>({
                     {columns.map((column) => (
                       <td
                         key={String(column.key)}
-                        className={cn(
-                          "text-sm text-zinc-700 dark:text-zinc-300",
-                          compact ? "px-4 py-3" : "px-8 py-5",
-                        )}
+                        className={cn("text-sm text-fg-1", compact ? "px-4 py-3" : "px-6 py-4")}
                       >
                         {column.render
                           ? column.render(row[column.key], row)
@@ -332,21 +308,22 @@ export function DataTable<T extends Record<string, any>>({
       </div>
       {/* Pagination */}
       {showPagination && totalPages > 1 && (
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 lg:px-8 lg:py-5 border-t border-zinc-200 dark:border-zinc-800">
-          <div className="text-xs font-bold uppercase tracking-widest text-zinc-500 order-2 sm:order-1">
+        <div className="flex flex-col items-center justify-between gap-4 border-t border-line p-4 sm:flex-row lg:px-6 lg:py-4">
+          <div className="order-2 text-caption text-fg-2 sm:order-1">
             Mostrando {(currentPage - 1) * itemsPerPage + 1} a{" "}
             {Math.min(currentPage * itemsPerPage, sortedData.length)} de{" "}
             {sortedData.length} resultados
           </div>
-          <div className="flex items-center gap-2 order-1 sm:order-2">
+          <nav aria-label="Paginação" className="order-1 flex items-center gap-2 sm:order-2">
             <button
+              type="button"
               onClick={() => setCurrentPage((prev) => Math.max(prev - 1, 1))}
               disabled={currentPage === 1}
-              className="px-4 py-2 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-900 dark:text-white rounded-xl font-bold uppercase tracking-widest text-[9px] transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+              className={pageButton}
             >
               Anterior
             </button>
-            <div className="hidden sm:flex items-center gap-1">
+            <div className="hidden items-center gap-1 sm:flex">
               {Array.from({ length: Math.min(totalPages, 5) }).map((_, i) => {
                 const pageNumber =
                   currentPage <= 3
@@ -360,12 +337,15 @@ export function DataTable<T extends Record<string, any>>({
                 return (
                   <button
                     key={pageNumber}
+                    type="button"
+                    aria-label={`Página ${pageNumber}`}
+                    aria-current={currentPage === pageNumber ? "page" : undefined}
                     onClick={() => setCurrentPage(pageNumber)}
                     className={cn(
-                      "w-8 h-8 flex items-center justify-center rounded-xl font-bold text-xs transition-all",
+                      "flex h-10 w-10 items-center justify-center rounded-md text-sm font-medium transition-colors duration-quick",
                       currentPage === pageNumber
-                        ? "bg-primary-500 text-white shadow-lg shadow-primary-500/20"
-                        : "text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white"
+                        ? "bg-accent text-fg-on-accent"
+                        : "text-fg-2 hover:bg-surface-2 hover:text-fg-1",
                     )}
                   >
                     {pageNumber}
@@ -374,15 +354,14 @@ export function DataTable<T extends Record<string, any>>({
               })}
             </div>
             <button
-              onClick={() =>
-                setCurrentPage((prev) => Math.min(prev + 1, totalPages))
-              }
+              type="button"
+              onClick={() => setCurrentPage((prev) => Math.min(prev + 1, totalPages))}
               disabled={currentPage === totalPages}
-              className="px-4 py-2 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-900 dark:text-white rounded-xl font-bold uppercase tracking-widest text-[9px] transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+              className={pageButton}
             >
               Próximo
             </button>
-          </div>
+          </nav>
         </div>
       )}
     </div>

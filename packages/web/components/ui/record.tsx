@@ -7,8 +7,8 @@ interface RecordHeaderProps {
   /** Link "← Voltar …" acima do título. */
   backLabel: string;
   onBack: () => void;
-  /** Micro-label de contexto (ex.: "Ficha do veículo"). */
-  eyebrow: string;
+  /** @deprecated Eyebrow foi removido da plataforma; a prop é ignorada. */
+  eyebrow?: string;
   title: React.ReactNode;
   subtitle?: React.ReactNode;
   icon?: React.ReactNode;
@@ -23,9 +23,9 @@ interface RecordHeaderProps {
   className?: string;
 }
 
-/** Cabeçalho de ficha/registro: voltar · eyebrow · título · subtítulo · badges | ações. */
+/** Cabeçalho de ficha/registro: voltar · título · subtítulo · badges | ações. */
 export function RecordHeader({
-  backLabel, onBack, eyebrow, title, subtitle, icon, badges, actions, onClose, divider, className,
+  backLabel, onBack, title, subtitle, icon, badges, actions, onClose, divider, className,
 }: RecordHeaderProps) {
   return (
     <header className={cn('flex items-start gap-4', divider && 'border-b border-line pb-6', className)}>
@@ -34,15 +34,14 @@ export function RecordHeader({
         <button
           type="button"
           onClick={onBack}
-          className="-ml-1 inline-flex min-h-10 items-center gap-1.5 rounded-md px-1 text-caption font-semibold text-fg-2 transition-colors hover:text-fg-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+          className="-ml-1 inline-flex min-h-10 items-center gap-1.5 rounded-md px-1 text-caption font-medium text-fg-2 transition-colors duration-quick hover:text-fg-1"
         >
           <ArrowLeft size={14} aria-hidden /> {backLabel}
         </button>
-        <p className="m-eyebrow m-eyebrow-accent">{eyebrow}</p>
-        <h1 className="mt-2 break-words font-display text-2xl font-black uppercase tracking-tight text-fg-1 sm:text-3xl">
+        <h1 className="mt-2 break-words font-display text-2xl font-semibold tracking-tight text-fg-1 sm:text-3xl">
           {title}
         </h1>
-        {subtitle && <p className="mt-1 text-sm font-medium uppercase text-fg-2">{subtitle}</p>}
+        {subtitle && <p className="mt-1 text-sm text-fg-2">{subtitle}</p>}
         {badges && <div className="mt-3 flex flex-wrap items-center gap-2">{badges}</div>}
       </div>
       {(actions || onClose) && (
@@ -53,7 +52,7 @@ export function RecordHeader({
               type="button"
               aria-label="Fechar"
               onClick={onClose}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-md text-fg-3 transition-colors duration-quick hover:bg-surface-2 hover:text-fg-1"
             >
               <X size={18} aria-hidden />
             </button>
@@ -74,13 +73,13 @@ interface InfoCardProps {
   children: React.ReactNode;
 }
 
-/** Card de informação das fichas (raio 24): título em caixa alta + conteúdo. */
+/** Card de informação das fichas (rounded-2xl): título + conteúdo. */
 export function InfoCard({ title, icon, description, aside, className, children }: InfoCardProps) {
   return (
     <section className={cn('rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-6', className)}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="flex items-center gap-2 text-sm font-black uppercase tracking-wide text-fg-1">
+          <h2 className="flex items-center gap-2 text-base font-semibold tracking-tight text-fg-1">
             {icon && <span className="text-accent" aria-hidden>{icon}</span>}
             {title}
           </h2>

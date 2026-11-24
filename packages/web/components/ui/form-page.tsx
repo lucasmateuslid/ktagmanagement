@@ -5,10 +5,11 @@ import { Button } from './button';
 import { EmptyState } from './empty-state';
 import { PageContainer } from './page-container';
 import { RecordHeader } from './record';
+import { Spinner } from './spinner';
 
 interface FormPageProps {
-  /** Micro-label de contexto (ex.: "Ficha do veículo"). */
-  eyebrow: string;
+  /** @deprecated Eyebrow foi removido da plataforma; a prop é ignorada. */
+  eyebrow?: string;
   title: React.ReactNode;
   subtitle?: React.ReactNode;
   icon?: React.ReactNode;
@@ -25,12 +26,11 @@ interface FormPageProps {
 
 /** Página dedicada de cadastro/edição: cabeçalho de ficha + <form> em colunas + rodapé fixo. */
 export function FormPage({
-  eyebrow, title, subtitle, icon, backLabel, onBack, onSubmit, footer, columns = true, children,
+  title, subtitle, icon, backLabel, onBack, onSubmit, footer, columns = true, children,
 }: FormPageProps) {
   return (
     <PageContainer size="full" withBottomNav className="space-y-6">
       <RecordHeader
-        eyebrow={eyebrow}
         title={title}
         subtitle={subtitle}
         icon={icon}
@@ -51,7 +51,7 @@ export function FormPage({
   );
 }
 
-/** Seção do formulário: card (raio 24) com título, descrição e grade de campos. */
+/** Seção do formulário: card (rounded-2xl) com título, descrição e grade de campos. */
 export function FormSection({
   title,
   description,
@@ -69,7 +69,7 @@ export function FormSection({
     <section className={cn('rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-6', className)}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="font-display text-base font-black tracking-tight text-fg-1">{title}</h2>
+          <h2 className="font-display text-base font-semibold tracking-tight text-fg-1">{title}</h2>
           {description && <p className="mt-1 text-caption text-fg-2">{description}</p>}
         </div>
         {aside}
@@ -94,12 +94,13 @@ export function StickyFormFooter({
   disabled?: boolean;
 }) {
   return (
-    <div className="fixed inset-x-0 bottom-0 z-sticky border-t border-line bg-surface/95 px-4 py-3 backdrop-blur-md sm:px-8 lg:left-72">
+    <div className="fixed inset-x-0 bottom-0 z-sticky border-t border-line bg-surface px-4 py-3 sm:px-8 lg:left-72">
       <div className="flex items-center justify-end gap-3">
         <Button type="button" variant="outline" onClick={onCancel} disabled={isSaving}>
           Cancelar
         </Button>
-        <Button type="submit" disabled={isSaving || disabled} aria-busy={isSaving} className="min-w-40">
+        <Button type="submit" disabled={isSaving || disabled} aria-busy={isSaving || undefined} className="min-w-40">
+          {isSaving && <Spinner size={16} label={null} />}
           {isSaving ? savingLabel : submitLabel}
         </Button>
       </div>

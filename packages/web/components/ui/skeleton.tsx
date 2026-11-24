@@ -10,7 +10,8 @@ interface SkeletonProps extends React.HTMLAttributes<HTMLDivElement> {
 }
 
 /**
- * Shimmer loading placeholder com gradient animado.
+ * Placeholder de carregamento (estado, não enfeite): base `bg-line` com varredura suave.
+ * Com prefers-reduced-motion o CSS global para a animação.
  */
 export function Skeleton({ className, w, h, rounded = 'xl', style, ...props }: SkeletonProps) {
   const inlineStyle: React.CSSProperties = {
@@ -23,7 +24,7 @@ export function Skeleton({ className, w, h, rounded = 'xl', style, ...props }: S
       aria-hidden
       style={inlineStyle}
       className={cn(
-        'relative overflow-hidden bg-white/[0.04]',
+        'relative overflow-hidden bg-line',
         rounded === 'sm' && 'rounded-sm',
         rounded === 'md' && 'rounded-md',
         rounded === 'lg' && 'rounded-lg',
@@ -37,7 +38,7 @@ export function Skeleton({ className, w, h, rounded = 'xl', style, ...props }: S
       )}
       {...props}
     >
-      <div className="absolute inset-0 -translate-x-full animate-[shimmer_1.6s_infinite] bg-gradient-to-r from-transparent via-white/[0.06] to-transparent" />
+      <div className="absolute inset-0 -translate-x-full animate-[shimmer_1.6s_infinite] bg-gradient-to-r from-transparent via-surface-2 to-transparent" />
     </div>
   );
 }
@@ -57,7 +58,7 @@ export function SkeletonRows({ rows = 5, cols = 4, className }: SkeletonRowsProp
       {Array.from({ length: rows }).map((_, r) => (
         <div key={r} className="grid gap-3" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
           {Array.from({ length: cols }).map((__, c) => (
-            <Skeleton key={c} h={36} rounded="lg" />
+            <Skeleton key={c} h={40} rounded="lg" />
           ))}
         </div>
       ))}
