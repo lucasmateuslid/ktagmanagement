@@ -41,7 +41,7 @@ export function SearchBar({
   return (
     <div
       className={cn(
-        'flex items-center gap-2 rounded-2xl border border-line bg-surface py-2 pl-4 pr-2 shadow-sm transition-[border-color,box-shadow] duration-quick focus-within:border-accent focus-within:ring-2 focus-within:ring-primary-500/30',
+        'flex items-center gap-2 rounded-2xl border border-line bg-surface py-2 pl-4 pr-2 shadow-sm transition-[border-color,box-shadow] duration-quick focus-within:border-accent focus-within:ring-2 focus-within:ring-accent-ring',
         sticky && 'sticky top-4 z-sticky',
         className,
       )}

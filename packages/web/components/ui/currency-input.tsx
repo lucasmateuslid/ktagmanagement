@@ -63,7 +63,7 @@ export const CurrencyInput = React.forwardRef<HTMLInputElement, CurrencyInputPro
           className={cn(
             'flex h-11 w-full items-stretch overflow-hidden rounded-md border bg-surface-2 transition-colors',
             'border-line hover:border-line-2',
-            focused && 'border-accent ring-2 ring-primary-500/30',
+            focused && 'border-accent ring-2 ring-accent-ring',
             showError && 'border-danger',
             disabled && 'opacity-50 cursor-not-allowed',
             containerClassName,

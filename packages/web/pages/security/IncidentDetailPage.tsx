@@ -241,7 +241,7 @@ const IncidentDetail: React.FC<{ incidentId: string }> = ({ incidentId }) => {
           >
             <IncidentMap incident={incident} route={route} interestPoints={interest} />
             {!analyzable && <p className="mt-3 rounded-xl bg-surface-2 p-3 text-caption text-fg-2">Análise de rota indisponível: o veículo não tem rastreador ou tag vinculados.</p>}
-            {analysisState === 'failed' && <p role="alert" className="mt-3 rounded-xl bg-primary-500/10 p-3 text-caption text-fg-1">{analysisMessage}</p>}
+            {analysisState === 'failed' && <p role="alert" className="mt-3 rounded-xl bg-accent-soft p-3 text-caption text-fg-1">{analysisMessage}</p>}
             {interest.length > 0 && (
               <ul className="mt-4 divide-y divide-line">
                 {interest.map(point => (
@@ -299,7 +299,7 @@ const IncidentDetail: React.FC<{ incidentId: string }> = ({ incidentId }) => {
           <InfoCard title="Link de monitoramento" icon={<Link2 size={16} aria-hidden />} description="Página pública, sem login, com a posição atual do veículo. Expira e pode ser revogada." className="scroll-mt-24">
             <div id="monitoring-links" className="space-y-4">
               {trackingUrl && issued && (
-                <div className="rounded-xl border border-primary-500/30 bg-primary-500/10 p-3">
+                <div className="rounded-xl border border-accent-ring bg-accent-soft p-3">
                   <p className="text-caption font-semibold text-fg-1">Novo link (válido até {formatDateTime(issued.expiresAt)}). Copie agora: ele não é exibido novamente.</p>
                   <div className="mt-2 flex flex-col gap-2 sm:flex-row"><Input readOnly aria-label="Link gerado" value={trackingUrl} className="font-mono text-caption" onFocus={event => event.currentTarget.select()} /><Button variant="outline" onClick={() => void copy(trackingUrl, 'Link')}><Copy size={14} aria-hidden /> Copiar</Button></div>
                 </div>

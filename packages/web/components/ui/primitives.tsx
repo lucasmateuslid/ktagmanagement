@@ -70,7 +70,7 @@ export function IconTile({
         'inline-flex items-center justify-center rounded-xl p-3 shrink-0',
         variant === 'neutral' && 'bg-surface-2 text-fg-2',
         variant === 'dark' && 'border border-line bg-surface-2 text-fg-1',
-        variant === 'accent' && 'bg-primary-500/10 border border-primary-500/30 text-accent',
+        variant === 'accent' && 'bg-accent-soft border border-accent-ring text-accent',
         className,
       )}
     >

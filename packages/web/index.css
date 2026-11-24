@@ -737,3 +737,9 @@ button:active:not(:disabled) {
 /* Credencial recusada: tremor curto do cartão (feedback imediato da ação). */
 @keyframes login-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-6px); } 40% { transform: translateX(6px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(4px); } }
 .login-shake { animation: login-shake 280ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both; }
+
+/* Cor da marca usada como TEXTO/ícone: o WhitelabelStyles a recalcula por tema com contraste mínimo de 4,5:1.
+   Padrão (âmbar): no claro escurece para passar AA; no escuro usa o próprio acento. */
+:root { --accent-text: var(--accent); }
+html:not(.dark) { --accent-text: #b45309; }
+.text-accent { color: var(--accent-text); }

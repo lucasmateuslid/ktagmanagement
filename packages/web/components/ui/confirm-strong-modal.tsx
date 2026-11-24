@@ -107,7 +107,7 @@ export function ConfirmStrongModal({
               'focus-visible:ring-2',
               matches
                 ? 'border-danger focus-visible:border-danger focus-visible:ring-red-500/30'
-                : 'border-line focus-visible:border-accent focus-visible:ring-primary-500/30',
+                : 'border-line focus-visible:border-accent focus-visible:ring-accent-ring',
             )}
             autoComplete="off"
             spellCheck={false}

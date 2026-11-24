@@ -166,7 +166,7 @@ export function Select<V extends string = string>({
   const triggerClasses = cn(
     'group flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors',
     'min-h-11 bg-surface-2 border border-line hover:border-fg-3 text-fg-1',
-    'outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-primary-500/30',
+    'outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent-ring',
     open && 'border-accent',
     disabled && 'opacity-50 cursor-not-allowed',
     error && 'border-danger focus-visible:border-danger',
@@ -243,7 +243,7 @@ export function Select<V extends string = string>({
                       className={cn(
                         'mx-1.5 flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors',
                         opt.disabled && 'opacity-40 cursor-not-allowed',
-                        !opt.disabled && isActive && 'bg-primary-500/10 text-accent',
+                        !opt.disabled && isActive && 'bg-accent-soft text-accent',
                         !opt.disabled && !isActive && 'text-fg-1 hover:bg-surface-2',
                         isSelected && !isActive && 'text-accent',
                       )}

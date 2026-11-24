@@ -101,7 +101,7 @@ export function Combobox({
         {...aria}
         className={cn(
           'flex h-11 w-full items-center gap-2 rounded-md border bg-surface-2 px-3 text-left text-sm text-fg-1 transition-colors',
-          'focus-visible:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-primary-500/30',
+          'focus-visible:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent-ring',
           'disabled:cursor-not-allowed disabled:opacity-50',
           invalid ? 'border-danger' : open ? 'border-accent' : 'border-line',
         )}
@@ -142,7 +142,7 @@ export function Combobox({
                 className={cn(
                   'mx-1 flex min-h-10 cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-sm',
                   o.disabled && 'cursor-not-allowed opacity-40',
-                  i === active ? 'bg-primary-500/10 text-accent' : 'text-fg-1',
+                  i === active ? 'bg-accent-soft text-accent' : 'text-fg-1',
                 )}
               >
                 <div className="min-w-0 flex-1">

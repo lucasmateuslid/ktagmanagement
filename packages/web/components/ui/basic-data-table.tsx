@@ -190,7 +190,7 @@ export function DataTable<T extends Record<string, any>>({
                 setSearch(e.target.value);
                 setCurrentPage(1);
               }}
-              className="h-10 w-full rounded-md border border-line bg-surface-2 pl-10 pr-4 text-sm text-fg-1 outline-none transition-[border-color,box-shadow] duration-quick placeholder:text-fg-3 focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-primary-500/30"
+              className="h-10 w-full rounded-md border border-line bg-surface-2 pl-10 pr-4 text-sm text-fg-1 outline-none transition-[border-color,box-shadow] duration-quick placeholder:text-fg-3 focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent-ring"
             />
           </div>
         </div>
@@ -241,7 +241,7 @@ export function DataTable<T extends Record<string, any>>({
                             placeholder="Filtro..."
                             value={columnFilters[String(column.key)] || ""}
                             onChange={(e) => handleColumnFilter(String(column.key), e.target.value)}
-                            className="h-10 w-full rounded-md border border-line bg-surface px-3 pr-9 text-sm font-normal text-fg-1 outline-none transition-[border-color,box-shadow] duration-quick placeholder:text-fg-3 focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-primary-500/30"
+                            className="h-10 w-full rounded-md border border-line bg-surface px-3 pr-9 text-sm font-normal text-fg-1 outline-none transition-[border-color,box-shadow] duration-quick placeholder:text-fg-3 focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent-ring"
                           />
                           {columnFilters[String(column.key)] && (
                             <button

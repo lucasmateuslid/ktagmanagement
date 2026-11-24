@@ -87,6 +87,7 @@ export type PublicSettings = Pick<AppSettings,
   | 'themeColors'
 >;
 
+export const SETTINGS_SAVED_EVENT = 'ktag:settings-saved';
 const PUBLIC_SETTINGS_DOC = 'whitelabel';
 
 function pickPublicSettings(s: AppSettings): PublicSettings {
@@ -858,6 +859,8 @@ export const storage = {
     }
     cache.set(COLLECTIONS.SETTINGS, normalizedSettings);
     cache.set(COLLECTIONS.PUBLIC_SETTINGS, pickPublicSettings(normalizedSettings));
+    // O WhitelabelStyles escuta este evento e relê as cores sem precisar recarregar a página.
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event(SETTINGS_SAVED_EVENT));
   },
 
   // --- AUDIT LOGS ---

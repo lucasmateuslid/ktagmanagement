@@ -15,8 +15,8 @@ interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
 // `amber` é alias legado de `accent` (marca, respeita whitelabel). `purple` não tem token: mantém a paleta crua só como tint.
 const TONE_SOFT: Record<Tone, string> = {
   neutral: 'bg-surface-2 text-fg-2 border-line',
-  accent: 'bg-primary-500/10 text-warning border-primary-500/20',
-  amber: 'bg-primary-500/10 text-warning border-primary-500/20',
+  accent: 'bg-accent-soft text-warning border-accent-ring',
+  amber: 'bg-accent-soft text-warning border-accent-ring',
   emerald: 'bg-success-soft text-success border-line',
   red: 'bg-danger-soft text-danger border-line',
   blue: 'bg-info-soft text-info border-line',
@@ -26,8 +26,8 @@ const TONE_SOFT: Record<Tone, string> = {
 
 const TONE_OUTLINE: Record<Tone, string> = {
   neutral: 'border-line text-fg-2',
-  accent: 'border-primary-500/40 text-warning',
-  amber: 'border-primary-500/40 text-warning',
+  accent: 'border-accent-ring text-warning',
+  amber: 'border-accent-ring text-warning',
   emerald: 'border-success text-success',
   red: 'border-danger text-danger',
   blue: 'border-info text-info',

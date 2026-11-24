@@ -14,7 +14,7 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
       aria-invalid={invalid || undefined}
       className={cn(
         'min-h-28 w-full resize-y rounded-md border bg-surface-2 px-3 py-2.5 text-sm text-fg-1 placeholder:text-fg-3 transition-colors',
-        'focus-visible:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-primary-500/30',
+        'focus-visible:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent-ring',
         'disabled:cursor-not-allowed disabled:opacity-50',
         invalid ? 'border-danger' : 'border-line',
         className,
