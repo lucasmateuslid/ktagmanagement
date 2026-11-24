@@ -24,6 +24,9 @@ import { trackersRouter } from "./routes/trackers.js";
 import { blockingRouter } from "./routes/blocking.js";
 import { vehiclesRouter } from "./routes/vehicles.js";
 import { tagsRouter } from "./routes/tags.js";
+import { securityRouter } from "./routes/security.js";
+import { publicTrackingRouter } from "./routes/publicTracking.js";
+import { sgaRouter } from "./routes/sga.js";
 import { traccarRealtimeService } from "./services/traccarRealtimeService.js";
 import { getTraccarConfig, validateTraccarConfig } from "./config/traccar.js";
 import { setAddressFallback } from "./services/addressResolver.js";
@@ -688,6 +691,10 @@ async function startServer() {
   app.use('/api/blocking', blockingRouter);
   app.use('/api/vehicles', vehiclesRouter);
   app.use('/api/tags', tagsRouter);
+  app.use('/api/security', securityRouter);
+  app.use('/api/sga', sgaRouter);
+  // Público (sem login): resolve o tenant pelo próprio token do link.
+  app.use('/api/public/tracking', publicTrackingRouter);
   app.use('/api/livemap/vehicles', vehiclesRouter);
 
   app.post("/api/geocode", async (req, res) => {
