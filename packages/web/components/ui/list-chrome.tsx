@@ -3,11 +3,11 @@ import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { Button } from './button';
 
-/** Cabeçalho de módulo de lista: título · subtítulo | ações. */
+/** Cabeçalho de módulo de lista: eyebrow · título · subtítulo | ações. */
 export function ModuleHeader({
-  title, subtitle, actions, className,
+  eyebrow, title, subtitle, actions, className,
 }: {
-  /** @deprecated Eyebrow foi removido da plataforma; a prop é ignorada. */
+  /** Micro-label da seção (ex.: "Frota"). */
   eyebrow?: string;
   title: React.ReactNode;
   subtitle?: React.ReactNode;
@@ -17,8 +17,14 @@ export function ModuleHeader({
   return (
     <header className={cn('flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between', className)}>
       <div className="min-w-0">
-        <h1 className="font-display text-2xl font-semibold tracking-tight text-fg-1 sm:text-3xl">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-fg-2">{subtitle}</p>}
+        {eyebrow && (
+          <p className="flex items-center gap-2 m-eyebrow">
+            <span aria-hidden className="m-section-head__bar !h-3.5 !w-[3px]" />
+            {eyebrow}
+          </p>
+        )}
+        <h1 className="mt-2 font-display text-2xl font-black uppercase tracking-tight text-fg-1 sm:text-3xl">{title}</h1>
+        {subtitle && <p className="mt-1 text-sm font-medium uppercase text-fg-2">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2 sm:shrink-0">{actions}</div>}
     </header>

@@ -134,18 +134,18 @@ describe('ConfirmDialog', () => {
   });
 });
 
-describe('Sem eyebrow', () => {
-  it('SectionHeader é título simples (h2) sem barra de destaque', () => {
+describe('Estilo Lock', () => {
+  it('SectionHeader: barra de acento + eyebrow em caixa-alta dentro de um h2', () => {
     const { container } = render(<SectionHeader>Dados do veículo</SectionHeader>);
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Dados do veículo');
-    expect(container.innerHTML).not.toContain('m-section-head__bar');
-    expect(container.innerHTML).not.toMatch(/uppercase|tracking-(wide|widest|mega)/);
+    expect(container.innerHTML).toContain('m-section-head__bar');
+    expect(container.innerHTML).toContain('m-eyebrow');
   });
 
-  it('KpiCard: rótulo caption fg-2 e valor display semibold, sem hero', () => {
+  it('KpiCard: rótulo eyebrow e valor display black; hero usa o card escuro', () => {
     const { container } = render(<KpiCard hero label="Em aberto" value="12" />);
-    expect(container.innerHTML).toContain('text-caption');
-    expect(container.innerHTML).toContain('font-semibold');
-    expect(container.innerHTML).not.toContain('hero-dark');
+    expect(container.innerHTML).toContain('m-eyebrow');
+    expect(container.innerHTML).toContain('font-black');
+    expect(container.innerHTML).toContain('m-card--hero-dark');
   });
 });

@@ -6,49 +6,46 @@ import { cn } from '../../lib/utils';
  * Encapsulam padrões recorrentes (título de seção, icon tile, KPI card,
  * status dot, par rótulo-valor) consumindo os tokens de index.css.
  *
- * Decisão do produto (2026-11-24): sem eyebrow nem enfeites na plataforma.
- * Rótulos são texto simples, sentence case, `text-caption text-fg-2`.
+ * Decisão do produto (2026-11-24): a plataforma inteira segue o estilo do Lock
+ * (micro-labels em caixa-alta, tracking largo, peso 900, barra de acento nas seções).
  */
 
-/**
- * Legenda discreta (antigo "eyebrow").
- * @deprecated Renderiza um rótulo simples (12px, peso 500, fg-2). Em telas novas use
- * `text-caption text-fg-2` direto; remova ao tocar a tela.
- */
+/* ---- Eyebrow: micro-label 10px / 900 / 0.3em / caixa-alta (assinatura) ---- */
 export function Eyebrow({
-  accent: _accent,
+  accent,
   danger,
   className,
   ...props
 }: React.HTMLAttributes<HTMLSpanElement> & { accent?: boolean; danger?: boolean }) {
   return (
     <span
-      // eslint-disable-next-line no-restricted-syntax -- a própria casca obsoleta mapeia para a classe legada
-      className={cn('m-eyebrow', danger && 'text-danger', className)}
+      className={cn('m-eyebrow', accent && 'm-eyebrow-accent', danger && 'text-danger', className)}
       {...props}
     />
   );
 }
 
-/* ---- SectionHeader: título de seção simples (sem barra de destaque) ---- */
+/* ---- SectionHeader: barra de acento 4×16 + eyebrow sobre hairline ---- */
 export function SectionHeader({
   variant = 'accent',
   children,
   className,
   ...props
-}: React.HTMLAttributes<HTMLDivElement> & {
-  /** @deprecated Só `danger` altera a cor do título; `accent`/`neutral` são equivalentes. */
-  variant?: 'accent' | 'neutral' | 'danger';
-}) {
+}: React.HTMLAttributes<HTMLDivElement> & { variant?: 'accent' | 'neutral' | 'danger' }) {
   return (
     <div className={cn('m-section-head', className)} {...props}>
-      <h2
+      <span
+        aria-hidden
         className={cn(
-          'flex items-center gap-2 text-base font-semibold tracking-tight',
-          variant === 'danger' ? 'text-danger' : 'text-fg-1',
+          'm-section-head__bar',
+          variant === 'neutral' && 'm-section-head__bar--neutral',
+          variant === 'danger' && 'm-section-head__bar--danger',
         )}
-      >
-        {children}
+      />
+      <h2 className="m-0">
+        <Eyebrow accent={variant === 'accent'} danger={variant === 'danger'}>
+          {children}
+        </Eyebrow>
       </h2>
     </div>
   );
@@ -81,11 +78,11 @@ export function IconTile({
 
 /* ---- KpiCard: card de indicador (raio card-lg 24). ---- */
 export interface KpiCardProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'title'> {
-  /** @deprecated Hero escuro/forçado foi removido (enfeite). Ignorado. */
+  /** Card escuro forçado (destaque). */
   hero?: boolean;
-  /** Rótulo do indicador (caption, fg-2, sentence case). */
+  /** Rótulo do indicador (eyebrow: 10px, caixa-alta). */
   label?: React.ReactNode;
-  /** Valor principal (display, semibold, números tabulares). */
+  /** Valor principal (display, black, números tabulares). */
   value?: React.ReactNode;
   /** Linha de apoio sob o valor. */
   hint?: React.ReactNode;
@@ -94,7 +91,7 @@ export interface KpiCardProps extends Omit<React.HTMLAttributes<HTMLDivElement>,
 }
 
 export function KpiCard({
-  hero: _hero,
+  hero,
   label,
   value,
   hint,
@@ -105,17 +102,17 @@ export function KpiCard({
 }: KpiCardProps) {
   const structured = label !== undefined || value !== undefined;
   return (
-    <div className={cn('m-card', className)} {...props}>
+    <div className={cn('m-card', hero && 'm-card--hero-dark', className)} {...props}>
       {structured && (
         <>
           <div className="flex items-start justify-between gap-3">
-            {label !== undefined && <p className="text-caption text-fg-2">{label}</p>}
+            {label !== undefined && <p className="m-eyebrow">{label}</p>}
             {icon && <span className="shrink-0 text-fg-3">{icon}</span>}
           </div>
           {value !== undefined && (
-            <p className="mt-3 font-display text-3xl font-semibold tracking-tight tabular-nums text-fg-1">{value}</p>
+            <p className="mt-3 font-display text-3xl font-black tracking-tight tabular-nums text-fg-1">{value}</p>
           )}
-          {hint && <p className="mt-1 text-caption text-fg-2">{hint}</p>}
+          {hint && <p className="mt-1 text-label-sm uppercase text-fg-3">{hint}</p>}
         </>
       )}
       {children}
@@ -153,8 +150,8 @@ export function Detail({
 }: { label: string; value: React.ReactNode; icon?: React.ReactNode; className?: string }) {
   return (
     <div className={className}>
-      <dt className="flex items-center gap-2 text-caption text-fg-2">{icon}{label}</dt>
-      <dd className="mt-1 break-words text-sm font-medium text-fg-1">{value}</dd>
+      <dt className="flex items-center gap-2 text-label-xs uppercase text-fg-3">{icon}{label}</dt>
+      <dd className="mt-1.5 break-words text-sm font-bold uppercase text-fg-1">{value}</dd>
     </div>
   );
 }

@@ -21,17 +21,17 @@ Fonte: `../ktagmangrlock` (código; não há doc de design). Fontes de verdade l
 ## O que NÃO importar
 
 - `primary-500 #f59e0b` como cor de marca do Lock (o contrato é "um token único"); o vermelho como acento no Centro de Segurança.
-- `font-black uppercase tracking-widest` em tudo e em 8–11 px (Inter só carrega até 600; o 900 é sintetizado). É o oposto do estilo Apple: preferir sentence case, pesos 400–600, corpo ≥ 13 px.
+- `font-black uppercase tracking-widest` em tudo e em 8–11 px: **agora é o padrão adotado** (decisão 2026-11-24). Inter 800/900 passam a ser carregados em `index.html`.
 - O hack `[class~="text-[10px]"]` e a raiz `clamp(16px…19px)`; raios arbitrários (`[18/24/28/32px]`); `z-[…]` de 10 a 99999; cores de seção coladas no JSX.
 - `button:active { scale(.96) }` global; molas com stagger na sidebar; animações sem `prefers-reduced-motion`.
-- Glows/blobs decorativos, "tumbleweed", card hero preto no meio de página clara, topbar `h-24` (preferir 52–64 px), dois componentes de paginação concorrentes.
+- Glows/blobs decorativos, "tumbleweed", dois componentes de paginação concorrentes (topbar `h-24`: preferir 52–64 px). O card hero escuro passa a ser opcional (`KpiCard hero`).
 
 ## Tradução para "Apple com carbono + acento único"
 
 - **Camadas:** `app → surface → surface-2` (claro: zinc-100 → branco → branco com `shadow-sm`; escuro: preto → zinc-900 → zinc-800). `backdrop-blur` na topbar e em sheets.
 - **Bordas:** hairline de 1 px.
 - **Raios:** 12 (controle), 16 (card), 20–24 (container grande/modal).
-- **Tipografia:** títulos sem caixa-alta, 400–600, tracking apertado; eyebrow em caixa-alta só como micro-rótulo; números em `tabular-nums`.
+- **Tipografia:** estilo do Lock: títulos e KPI em `font-black`, rótulos em caixa-alta com tracking, números em `tabular-nums`.
 - **Acento:** um só — seleção, foco e ação principal. Estados separados.
 - **Movimento:** 150–200 ms com easing, sem mola em listas, `prefers-reduced-motion` global.
 - **Manter do Lock:** estrutura de `ModuleHeader`, `AttentionCard`, `PillTabs`, `SearchBar`, tabela-ou-cartões, skeleton/vazio/erro e o `focusRing` único.

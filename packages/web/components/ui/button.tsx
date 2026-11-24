@@ -10,7 +10,7 @@ import { Spinner } from "./spinner"
  * Pressed: scale(.98). Sem sombra colorida nem caixa-alta.
  */
 const buttonVariants = cva(
-  "relative inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-semibold transition-[background-color,border-color,color,transform,opacity] duration-quick ease-smooth-out active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 aria-busy:pointer-events-none",
+  "relative inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-2xs font-black uppercase tracking-widest transition-[background-color,border-color,color,transform,opacity] duration-quick ease-smooth-out active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 aria-busy:pointer-events-none",
   {
     variants: {
       variant: {
@@ -25,12 +25,12 @@ const buttonVariants = cva(
         ghost: "bg-transparent text-fg-1 hover:bg-surface-2",
         // Sólido escuro em light / claro em dark (ex.: "Relatório KPI").
         inverse: "bg-fg-1 text-surface hover:opacity-90",
-        link: "text-accent underline-offset-4 hover:underline",
+        link: "text-accent underline-offset-4 hover:underline normal-case tracking-normal text-sm font-bold",
       },
       size: {
         default: "h-10 px-4",
         sm: "h-10 px-3",
-        lg: "h-12 px-6 text-base",
+        lg: "h-12 px-8 text-xs",
         // CTA principal de módulo em pílula (sem brilho colorido).
         pill: "h-11 rounded-pill px-6",
         icon: "h-10 w-10 p-0",

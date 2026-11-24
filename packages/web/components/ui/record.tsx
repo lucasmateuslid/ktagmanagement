@@ -7,7 +7,7 @@ interface RecordHeaderProps {
   /** Link "← Voltar …" acima do título. */
   backLabel: string;
   onBack: () => void;
-  /** @deprecated Eyebrow foi removido da plataforma; a prop é ignorada. */
+  /** Micro-label de contexto (ex.: "Ficha do veículo"). */
   eyebrow?: string;
   title: React.ReactNode;
   subtitle?: React.ReactNode;
@@ -23,9 +23,9 @@ interface RecordHeaderProps {
   className?: string;
 }
 
-/** Cabeçalho de ficha/registro: voltar · título · subtítulo · badges | ações. */
+/** Cabeçalho de ficha/registro: voltar · eyebrow · título · subtítulo · badges | ações. */
 export function RecordHeader({
-  backLabel, onBack, title, subtitle, icon, badges, actions, onClose, divider, className,
+  backLabel, onBack, eyebrow, title, subtitle, icon, badges, actions, onClose, divider, className,
 }: RecordHeaderProps) {
   return (
     <header className={cn('flex items-start gap-4', divider && 'border-b border-line pb-6', className)}>
@@ -34,14 +34,15 @@ export function RecordHeader({
         <button
           type="button"
           onClick={onBack}
-          className="-ml-1 inline-flex min-h-10 items-center gap-1.5 rounded-md px-1 text-caption font-medium text-fg-2 transition-colors duration-quick hover:text-fg-1"
+          className="-ml-1 inline-flex min-h-10 items-center gap-1.5 rounded-md px-1 text-label-xs font-black uppercase text-fg-2 transition-colors duration-quick hover:text-fg-1"
         >
           <ArrowLeft size={14} aria-hidden /> {backLabel}
         </button>
-        <h1 className="mt-2 break-words font-display text-2xl font-semibold tracking-tight text-fg-1 sm:text-3xl">
+        {eyebrow && <p className="m-eyebrow m-eyebrow-accent">{eyebrow}</p>}
+        <h1 className="mt-2 break-words font-display text-2xl font-black uppercase tracking-tight text-fg-1 sm:text-3xl">
           {title}
         </h1>
-        {subtitle && <p className="mt-1 text-sm text-fg-2">{subtitle}</p>}
+        {subtitle && <p className="mt-1 text-sm font-medium uppercase text-fg-2">{subtitle}</p>}
         {badges && <div className="mt-3 flex flex-wrap items-center gap-2">{badges}</div>}
       </div>
       {(actions || onClose) && (
@@ -79,7 +80,7 @@ export function InfoCard({ title, icon, description, aside, className, children 
     <section className={cn('rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-6', className)}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="flex items-center gap-2 text-base font-semibold tracking-tight text-fg-1">
+          <h2 className="flex items-center gap-2 text-sm font-black uppercase tracking-wide text-fg-1">
             {icon && <span className="text-accent" aria-hidden>{icon}</span>}
             {title}
           </h2>

@@ -4,7 +4,7 @@ Este documento é a referência de produto e implementação da interface do Mon
 
 ## Princípios visuais
 
-- **Claro, calmo e legível (estilo Apple):** clareza, deferência ao conteúdo e profundidade sutil. Hierarquia só por tamanho e peso; **sem eyebrow** (micro-label em caixa alta com tracking) e **sem enfeites** na plataforma (decisão 2026-11-24; enfeite só na Landing).
+- **Estilo Lock em toda a plataforma (decisão 2026-11-24):** micro-labels em caixa-alta com tracking (eyebrow), títulos em `font-black` caixa-alta, cartões densos; hierarquia por tamanho, peso e caixa. Referência: `ktagmangrlock`.
 - **Carbono + âmbar:** superfícies neutras em zinc e o âmbar como acento único de ação e marca.
 - **Geometria:** controles com raio de 8 px, seções e modais com 12–16 px, quick cards 20 px e KPI cards 24 px.
 - **Semântica antes da paleta:** prefira tokens como `--accent`, `--fg-1` e `--bg-surface` a cores cruas.
@@ -72,8 +72,8 @@ Os valores mudam por tema para manter contraste AA do texto. Tints prontos: `bg-
 
 ## Tipografia
 
-- **Display (títulos e KPI):** Manrope 600/700, `font-display font-semibold tracking-tight`.
-- **Interface:** Inter 400/500/600/700 (só estes pesos são carregados; `font-black`/`extrabold` caem em 700 e são proibidos).
+- **Display (títulos e KPI):** Manrope 600/700/800, `font-display font-black tracking-tight`.
+- **Interface:** Inter 400–900 (todos os pesos carregados em `index.html`).
 - **Dados técnicos (placa, ID, hora):** `font-mono` (stack monoespaçada do sistema).
 
 | Token | Tamanho | Uso |
@@ -84,7 +84,7 @@ Os valores mudam por tema para manter contraste AA do texto. Tints prontos: `bg-
 | `text-base` | 16 px | Corpo |
 | `text-lg`…`text-3xl` | 18–30 px | Títulos de seção e de página (`font-display font-semibold`) |
 
-`text-label-xs/sm` e `text-label` são aliases obsoletos (11–12 px, peso 500, sem tracking nem caixa alta) mantidos só para as telas ainda não migradas. Classes `.m-*`: `m-display-xl|lg|md`, `m-h1|h2|h3` (peso 600, sentence case), `m-tag`. `.m-eyebrow`, `<Eyebrow>` e a prop `eyebrow` (`FormPage`, `RecordHeader`, `ModuleHeader`) estão **obsoletos**: renderizam uma legenda simples (ou nada) e serão removidos das telas na onda 2. Use sentence case sempre; números de dados com `tabular-nums`.
+`text-label-xs/sm` e `text-label` são as escalas de micro-label (10/0.3em/900, 11/0.16em/800, 12/0.12em/700); `uppercase` vem de quem usa. Classes `.m-*`: `m-display-xl|lg|md` (800), `m-h1|h2|h3` (caixa-alta), `m-tag`, `.m-eyebrow`. `<Eyebrow>` e a prop `eyebrow` (`FormPage`, `RecordHeader`, `ModuleHeader`) são o padrão. Números de dados com `tabular-nums`.
 
 ## Espaçamento, raio, sombra e movimento
 
@@ -105,7 +105,7 @@ A escala de espaçamento usa base de 4 px: `--space-1` (4), `--space-2` (8), `--
 | `shadow-md` / `shadow-lg` | Elevação intermediária (raro) |
 | `shadow-float` (`shadow-xl`/`2xl` são aliases) | Flutuantes: modal, menu, toast, tooltip |
 
-Nenhuma sombra é colorida (`shadow-glow-*` foi removida). No máximo dois níveis de elevação por tela (`bg-app` → `bg-surface` → `bg-surface-2`).
+Sombras sutis; `shadow-glow-amber` apenas no CTA de marca. No máximo dois níveis de elevação por tela (`bg-app` → `bg-surface` → `bg-surface-2`).
 
 | Movimento | Token | Valor |
 | --- | --- | --- |

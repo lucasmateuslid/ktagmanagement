@@ -85,13 +85,12 @@ export default {
         mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Consolas', 'monospace'],
       },
       fontSize: {
-        // Escala silenciosa (sem eyebrow): 12 caption · 14 sm · 16 base (corpo).
-        // Os nomes legados abaixo ficam como aliases de rótulo discreto (>=11px, 500, sem tracking/uppercase).
-        '2xs': ['0.6875rem', { lineHeight: '1.4', fontWeight: '500' }],
-        'label-xs': ['0.6875rem', { lineHeight: '1.4', fontWeight: '500' }],
-        'label-sm': ['0.75rem', { lineHeight: '1.4', fontWeight: '500' }],
-        'label': ['0.75rem', { lineHeight: '1.4', fontWeight: '500' }],
-        'caption': ['0.75rem', { lineHeight: '1.4' }],
+        // Estilo Lock (decisão 2026-11-24): micro-labels densos em caixa-alta (uppercase vem de quem usa).
+        '2xs': ['10px', { lineHeight: '1' }],
+        'label-xs': ['10px', { lineHeight: '1', letterSpacing: '0.3em', fontWeight: '900' }],
+        'label-sm': ['11px', { lineHeight: '1', letterSpacing: '0.16em', fontWeight: '800' }],
+        'label': ['12px', { lineHeight: '1', letterSpacing: '0.12em', fontWeight: '700' }],
+        'caption': ['12px', { lineHeight: '1.4' }],
       },
       boxShadow: {
         // Sombras nomeadas e sutis; nenhuma colorida. sm = repouso; md/lg = elevação; float = flutuantes (modal, menu, toast).

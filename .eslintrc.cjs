@@ -31,35 +31,6 @@ const visualRules = [
     '/z-\\[[0-9]+\\]/',
     "Não use z-[N] hardcoded. Use 'z-dropdown', 'z-sticky', 'z-header', 'z-drawer', 'z-overlay', 'z-modal', 'z-popover', 'z-confirm', 'z-toast' (theme.zIndex).",
   ),
-  // Eyebrow: micro-label em caixa-alta com tracking largo (proibido na plataforma, decisão 2026-11-24)
-  ...both(
-    '/^(?=.*\\buppercase\\b)(?=.*tracking-(\\[|wide|wider|widest|mega))/',
-    "Eyebrow proibido na plataforma: sem 'uppercase' + tracking largo. Use texto simples (text-caption text-fg-2 ou text-sm font-medium), sentence case. Enfeite só na Landing.",
-  ),
-  ...both(
-    '/tracking-(\\[0?\\.[0-9]+em\\]|widest|wider|mega)/',
-    "Sem tracking largo na plataforma (era do eyebrow). Use o tracking padrão ou 'tracking-tight' em títulos.",
-  ),
-  ...both(
-    '/\\bshadow-glow-/',
-    "Sem brilho colorido na plataforma. Use shadow-sm (repouso) ou shadow-float (flutuantes). Glow só na Landing.",
-  ),
-  ...both(
-    '/\\bfont-black\\b/',
-    "Sem font-black (900): a escala usa 400-700. Use font-semibold em títulos e font-medium em rótulos.",
-  ),
-  ...both(
-    '/\\bm-eyebrow(-accent)?\\b|\\btext-(label-xs|label-sm|label)\\b/',
-    "Obsoleto (era do eyebrow). Use 'text-caption text-fg-2' (legenda) ou 'text-sm font-medium'. Remova ao tocar a tela.",
-  ),
-  {
-    selector: "JSXOpeningElement[name.name='Eyebrow']",
-    message: '<Eyebrow> é obsoleto (renderiza só uma legenda simples). Use texto com text-caption text-fg-2 e remova ao tocar a tela.',
-  },
-  {
-    selector: "JSXAttribute[name.name='eyebrow']",
-    message: "A prop 'eyebrow' é obsoleta e ignorada (FormPage/RecordHeader/ModuleHeader). Remova.",
-  },
 ];
 
 module.exports = {

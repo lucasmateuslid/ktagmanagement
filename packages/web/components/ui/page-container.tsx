@@ -74,11 +74,11 @@ export const PageHeader: React.FC<PageHeaderProps> = ({ title, subtitle, icon, a
         </div>
       )}
       <div className="min-w-0 flex-1">
-        <h1 className="text-2xl md:text-3xl font-display font-semibold text-fg-1 tracking-tight leading-tight break-words">
+        <h1 className="text-xl sm:text-2xl md:text-3xl font-display font-black text-fg-1 uppercase tracking-tight leading-tight truncate">
           {title}
         </h1>
         {subtitle && (
-          <p className="mt-1 text-sm text-fg-2 leading-snug">
+          <p className="mt-1 text-label-sm text-fg-2 uppercase leading-snug">
             {subtitle}
           </p>
         )}

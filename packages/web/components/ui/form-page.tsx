@@ -8,7 +8,7 @@ import { RecordHeader } from './record';
 import { Spinner } from './spinner';
 
 interface FormPageProps {
-  /** @deprecated Eyebrow foi removido da plataforma; a prop é ignorada. */
+  /** Micro-label de contexto (ex.: "Ficha do veículo"). */
   eyebrow?: string;
   title: React.ReactNode;
   subtitle?: React.ReactNode;
@@ -26,11 +26,12 @@ interface FormPageProps {
 
 /** Página dedicada de cadastro/edição: cabeçalho de ficha + <form> em colunas + rodapé fixo. */
 export function FormPage({
-  title, subtitle, icon, backLabel, onBack, onSubmit, footer, columns = true, children,
+  eyebrow, title, subtitle, icon, backLabel, onBack, onSubmit, footer, columns = true, children,
 }: FormPageProps) {
   return (
     <PageContainer size="full" withBottomNav className="space-y-6">
       <RecordHeader
+        eyebrow={eyebrow}
         title={title}
         subtitle={subtitle}
         icon={icon}
@@ -69,7 +70,7 @@ export function FormSection({
     <section className={cn('rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-6', className)}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="font-display text-base font-semibold tracking-tight text-fg-1">{title}</h2>
+          <h2 className="font-display text-base font-black tracking-tight text-fg-1">{title}</h2>
           {description && <p className="mt-1 text-caption text-fg-2">{description}</p>}
         </div>
         {aside}

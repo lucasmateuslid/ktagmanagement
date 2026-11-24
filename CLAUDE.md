@@ -14,11 +14,11 @@ Aplica-se ao tenant (dark default) e ao painel admin (light default).
 
 ## Identidade
 
-Console operacional: carbono (zinc) + **um único acento âmbar** `#f59e0b`, claro, calmo e denso só onde o dado exige, PT-BR. Estilo Apple: **clareza, deferência ao conteúdo e profundidade sutil** (régua em `DESIGN_RUBRIC.md`). Ícones **somente Lucide**. **Sem emoji** na UI. Fontes: Inter (UI), Manrope (display/KPI), monospace do sistema (placas, IDs, timestamps).
+Console operacional "mission control": carbono (zinc) + **um único acento âmbar** `#f59e0b`, denso, tático, PT-BR. **Estilo do Lock em toda a plataforma** (régua em `DESIGN_RUBRIC.md`). Ícones **somente Lucide**. **Sem emoji** na UI. Fontes: Inter (UI), Manrope (display/KPI), monospace do sistema (placas, IDs, timestamps).
 
-**Sem eyebrow e sem firulas na plataforma.** Decisão do produto (2026-11-24): a plataforma não usa micro-label em caixa-alta com tracking largo ("eyebrow") nem enfeites decorativos, porque isso lê como interface gerada por IA. Títulos de página e de seção são texto simples: sentence case, `font-semibold`, hierarquia por tamanho e peso (`<SectionHeader>` vira título limpo, sem barra âmbar). Rótulo de KPI e de campo: `text-caption`/`text-sm` em `text-fg-2`, sem caixa-alta.
+**Estilo Lock em toda a plataforma** (decisão 2026-11-24, que substitui a anterior de "sem eyebrow"): micro-labels em caixa-alta (`<Eyebrow>`, `.m-eyebrow`: 10px / 900 / `0.3em`), títulos de página e de seção em caixa-alta com `font-display font-black tracking-tight`, cartões densos e bordas finas. Referência visual: o projeto `ktagmangrlock` (telas enviadas pelo usuário). Toda tela tem ao menos um eyebrow e títulos de seção com a barra âmbar 4×16 (`<SectionHeader>`).
 
-Enfeites (brilho/glow, gradientes decorativos, blobs e desfoque de fundo, pontos pulsantes, cartões "hero" escuros, barras de destaque, padrões pontilhados, animações de entrada decorativas, caixa-alta com tracking) são **exclusivos da Landing** (`pages/Landing/`). Movimento na plataforma só responde a uma ação (abrir, expandir, confirmar), de 150 a 250 ms, e respeita `prefers-reduced-motion`.
+Movimento só responde a uma ação (abrir, expandir, confirmar), de 150 a 250 ms, e respeita `prefers-reduced-motion`. Brilho/gradientes decorativos continuam restritos à Landing (`pages/Landing/`); o `shadow-glow-amber` só no CTA de marca.
 
 ## Tokens (use os semânticos, nunca cores cruas)
 
@@ -28,9 +28,9 @@ Enfeites (brilho/glow, gradientes decorativos, blobs e desfoque de fundo, pontos
 - **Bordas:** `border-line` (padrão), `border-line-2` (baixo contraste). Divisores: `divide-line`.
 - **Estado:** `text-success|warning|danger|info`, `bg-success|danger…` (sólido; valores AA por tema). Tints: `bg-success-soft|danger-soft|warning-soft|info-soft`, `<Badge tone>`, `<Alert tone>` ou `.m-pill--*`.
 - **Raios (escala estilo Apple):** `rounded-md` 8 (botões/inputs/chips) · `rounded-xl` 12 (nav, icon tile, toast, menus) · `rounded-2xl` 16 (cards, seções de formulário, modais) · `rounded-card` 20 (quick cards) · `rounded-card-lg` 24 (**KPI card**) · `rounded-pill`/`rounded-full` (pills).
-- **Tipografia:** escala `text-caption` (12px), `text-sm` (14), `text-base` (16, corpo), `text-lg`…; display (títulos e KPI): `font-display font-semibold tracking-tight`. Pesos 400–700 (Inter 400/500/600/700, Manrope 600/700; **sem `font-black`**). `text-2xs` (11px/500) só para chip compacto e rótulo de bottom-nav. `text-label-*` e `.m-eyebrow` estão **obsoletos** (agora renderizam um rótulo silencioso, sem caixa-alta nem tracking): não use em telas novas e remova ao tocar uma tela. Classes prontas: `.m-display-*`, `.m-h1…h3`, `.m-tag`. `font-mono` só para placa/ID/hora; `tabular-nums` em números de dados.
+- **Tipografia:** `text-2xs` (10px micro-label), `text-label-xs` (10/0.3em/900), `text-label-sm` (11/0.16em/800), `text-label` (12/0.12em/700), `text-caption` (12px); `uppercase` vem de quem usa. Display: `font-display font-black tracking-tight`. Pesos 400–900 (Inter 400–900, Manrope 600–800 carregados). Classes prontas: `.m-eyebrow`, `.m-display-*`, `.m-h1…h3`, `.m-tag`. `font-mono` só para placa/ID/hora; `tabular-nums` em números de dados.
 - **Z-index:** `z-dropdown`, `z-sticky`, `z-header`, `z-drawer`, `z-overlay`, `z-modal`, `z-popover`, `z-confirm`, `z-toast`, `z-critical`.
-- **Sombra:** `shadow-sm` repouso; `shadow-float` (alias `shadow-xl`/`2xl`) só em flutuantes (modal, dropdown, toast); `shadow-md|lg` raros. **Sem** `shadow-glow-*` nem sombras coloridas na plataforma (a classe foi removida).
+- **Sombra:** `shadow-sm` repouso; `shadow-float` (alias `shadow-xl`/`2xl`) em flutuantes (modal, dropdown, toast); `shadow-glow-amber` só no CTA de marca.
 - **Foco:** anel único global `--focus-ring` (acento, 2px, offset 2px) via `:focus-visible`; campos usam `focus-visible:border-accent ring-2 ring-primary-500/30`.
 - **Movimento:** `duration-quick` 150ms (hover/fechar) · `duration-fast` 250ms (abrir/trocar) · `ease-smooth-out`; sem mola; `prefers-reduced-motion` é global.
 - **Outros tokens:** `bg-elevated`, `bg-scrim`, `text-fg-inverse`, `bg-accent-soft`, `bg-success-soft|danger-soft|warning-soft|info-soft`, `border-line-strong`, `font-mono`.
@@ -60,7 +60,7 @@ Enfeites (brilho/glow, gradientes decorativos, blobs e desfoque de fundo, pontos
 | Cadastro / edição | `<FormPage backLabel title>` + `<FormSection>` (2 colunas no xl) + `<StickyFormFooter>`; id inexistente → `<NotFoundState>` |
 | Ficha (detalhe) | `<RecordHeader backLabel title subtitle badges actions>` + `<InfoCard title icon>` com `<DetailGrid><Detail/></DetailGrid>`; grade `lg:grid-cols-[minmax(0,1.8fr)_minmax(18rem,1fr)]` |
 
-A prop `eyebrow` de `FormPage`/`RecordHeader`/`ModuleHeader` e o `<Eyebrow>` estão **obsoletos**: não passe e remova ao tocar o arquivo.
+`eyebrow` em `FormPage`/`RecordHeader`/`ModuleHeader` e `<Eyebrow>` voltaram a ser parte do padrão: use em toda tela nova.
 
 ## Cadastro e edição = páginas dedicadas, não modais
 
@@ -83,8 +83,8 @@ import { getChartTheme, getChartPalette, getTooltipStyle, getTooltipItemStyle } 
 4. `z-[N]` — use os tokens.
 5. Hex/`zinc-*` crus para tema (`bg-zinc-900 dark:bg-white…`) — use `bg-surface`, `text-fg-*`, `border-line`. Classes inexistentes (`brand-*`, `surface-raised`, `content-*`) **não geram CSS**: não use.
 6. Novos `!important` (os de `index.css` são para libs externas: Google Places, autofill Chrome, iOS zoom).
-7. Eyebrow: `uppercase` + `tracking-*` largo (`tracking-[0.3em]`, `tracking-widest`…), `m-eyebrow`, `<Eyebrow>`, prop `eyebrow`, `text-label-*`.
-8. `shadow-glow-*` e `font-black`.
+7. (removida em 2026-11-24: eyebrow e caixa-alta com tracking agora são o padrão do Lock.)
+8. (removida em 2026-11-24: `font-black` e `shadow-glow-amber` no CTA fazem parte do padrão.)
 
 ## A11y obrigatório
 
