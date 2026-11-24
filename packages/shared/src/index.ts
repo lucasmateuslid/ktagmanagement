@@ -509,8 +509,17 @@ export interface ManagedTracker {
   stockId?: string;
   batch?: string;
   notes?: string;
+  /** Equipamento ativo? Ausente = ativo (compatibilidade com cadastros antigos). */
+  active?: boolean;
+  /** Cache da última comunicação (ms), gravado de forma limitada pela rota de status. */
+  lastCommunicationAt?: number;
+  lastPosition?: { lat: number; lon: number; timestamp: number };
+  /** Último estado de bloqueio comandado por esta plataforma. */
+  blockedState?: boolean;
+  blockedStateAt?: number;
   createdAt: number;
   updatedAt: number;
 }
 
 export * from './security';
+export * from './communication';

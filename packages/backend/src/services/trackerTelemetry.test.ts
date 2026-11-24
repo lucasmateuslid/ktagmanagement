@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { ManagedTracker, TraccarDevice, TraccarPosition } from '@ktag/shared';
+import { buildCommandOptions, deriveTrackerStatus, describeAuditEvent, paginateLog, parseServerConfig } from './trackerTelemetry.js';
+
+const now = Date.UTC(2026, 10, 24, 12, 0, 0);
+const base = { id: '860000000000001', imei: '860000000000001', modelId: 'm', modelName: 'FMB920', manufacturer: 'Teltonika', status: 'disponível', createdAt: 1, updatedAt: 1 } as ManagedTracker;
+const iso = (minutesAgo: number) => new Date(now - minutesAgo * 60_000).toISOString();
+const device = (lastUpdate: string, status: TraccarDevice['status'] = 'offline') => ({ id: 1, name: 'x', uniqueId: base.imei, status, disabled: false, lastUpdate }) as TraccarDevice;
+const position = (attributes: Record<string, unknown>, fixMinutesAgo = 2) => ({ id: 1, deviceId: 1, latitude: 1, longitude: 2, altitude: 0, speed: 0, course: 0, deviceTime: iso(fixMinutesAgo), fixTime: iso(fixMinutesAgo), serverTime: iso(fixMinutesAgo), valid: true, attributes }) as TraccarPosition;
+
+test('status usa o Traccar quando disponível, com ignição, bloqueio e alimentação', () => {
+  const entry = deriveTrackerStatus({ tracker: base, device: device(iso(1), 'online'), position: position({ ignition: true, blocked: false, charge: true, power: 12.4 }), now });
+  assert.equal(entry.source, 'traccar');
+  assert.equal(entry.band, 'online');
+  assert.equal(entry.ignition, true);
+  assert.equal(entry.blocked, false);
+  assert.equal(entry.charging, true);
+  assert.equal(entry.powerVoltage, 12.4);
+});
+
+test('sem Traccar cai para o cache do documento e depois para o chip', () => {
+  const cached = deriveTrackerStatus({ tracker: { ...base, lastCommunicationAt: now - 3 * 3_600_000 }, now });
+  assert.equal(cached.source, 'cache'); assert.equal(cached.band, 'up_to_24h'); assert.equal(cached.ignition, null);
+  const sim = deriveTrackerStatus({ tracker: base, simLastAt: now - 40 * 3_600_000, now });
+  assert.equal(sim.source, 'sim'); assert.equal(sim.band, 'over_36h');
+});
+
+test('sem dado algum: never, ou unknown quando o Traccar falhou', () => {
+  assert.equal(deriveTrackerStatus({ tracker: base, now }).band, 'never');
+  assert.equal(deriveTrackerStatus({ tracker: base, traccarFailed: true, now }).band, 'unknown');
+  assert.equal(deriveTrackerStatus({ tracker: { ...base, lastCommunicationAt: now - 60_000 }, traccarFailed: true, now }).band, 'online');
+});
+
+test('bloqueio vem do estado comandado quando o protocolo não informa', () => {
+  assert.equal(deriveTrackerStatus({ tracker: { ...base, blockedState: true }, now }).blocked, true);
+});
+
+test('parseServerConfig exige host e porta válidos por protocolo', () => {
+  const config = parseServerConfig({ TRACKER_SERVER_TCP_HOST: 'rastreio.exemplo.com', TRACKER_SERVER_TCP_PORT: '5023', TRACKER_SERVER_UDP_HOST: 'x', TRACKER_SERVER_UDP_PORT: '99999' });
+  assert.deepEqual(config.tcp, { host: 'rastreio.exemplo.com', port: 5023 });
+  assert.equal(config.udp, undefined);
+  assert.deepEqual(parseServerConfig({}), { tcp: undefined, udp: undefined });
+});
+
+test('catálogo de comandos desabilita o que não pode ser enviado', () => {
+  const registered = { ...base, integrationStatus: 'registered', traccarDeviceId: 7 } as ManagedTracker;
+  const options = buildCommandOptions(registered, true);
+  assert.equal(options.find(o => o.key === 'position_single')?.disabledReason, undefined);
+  assert.match(options.find(o => o.key === 'block')!.disabledReason!, /não habilitado/);
+  assert.equal(buildCommandOptions({ ...registered, blockingEnabled: true }, true).find(o => o.key === 'block')?.disabledReason, undefined);
+  assert.match(buildCommandOptions(registered, false).find(o => o.key === 'unblock')!.disabledReason!, /não liberado/);
+  assert.ok(buildCommandOptions(base, true).every(o => o.disabledReason));
+  assert.ok(buildCommandOptions({ ...registered, active: false }, true).every(o => /inativo/.test(o.disabledReason!)));
+});
+
+test('paginateLog ordena do mais novo e devolve cursor', () => {
+  const entries = [1, 2, 3, 4, 5].map(n => ({ id: String(n), at: n * 1000, kind: 'audit' as const, description: String(n) }));
+  const first = paginateLog(entries, 2);
+  assert.deepEqual(first.items.map(i => i.id), ['5', '4']); assert.equal(first.nextCursor, 4000);
+  const second = paginateLog(entries, 2, first.nextCursor!);
+  assert.deepEqual(second.items.map(i => i.id), ['3', '2']);
+  assert.equal(paginateLog(entries, 2, 3000).nextCursor, null);
+});
+
+test('describeAuditEvent traduz eventos conhecidos', () => {
+  assert.equal(describeAuditEvent('tracker.blocking.changed', { enabled: true }), 'Bloqueio habilitado no equipamento');
+  assert.equal(describeAuditEvent('tracker.command.sent', { label: 'Solicitar posição' }), 'Comando enviado: Solicitar posição');
+  assert.equal(describeAuditEvent('outro'), 'Registro do equipamento');
+});
