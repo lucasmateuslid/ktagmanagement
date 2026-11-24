@@ -14,9 +14,11 @@ Aplica-se ao tenant (dark default) e ao painel admin (light default).
 
 ## Identidade
 
-Console "mission control": carbono (zinc) + **um único acento âmbar** `#f59e0b`, denso, tático, PT-BR. Ícones **somente Lucide**. **Sem emoji** na UI. Fontes: Inter (UI), Manrope (display/KPI), monospace do sistema (placas, IDs, timestamps).
+Console operacional: carbono (zinc) + **um único acento âmbar** `#f59e0b`, claro, calmo e denso só onde o dado exige, PT-BR. Estilo Apple: **clareza, deferência ao conteúdo e profundidade sutil** (régua em `DESIGN_RUBRIC.md`). Ícones **somente Lucide**. **Sem emoji** na UI. Fontes: Inter (UI), Manrope (display/KPI), monospace do sistema (placas, IDs, timestamps).
 
-Regra de assinatura: toda tela tem ao menos um **eyebrow** (micro-label 10px / 900 / `0.3em` / UPPERCASE) e títulos de seção com a **barra âmbar 4×16** (`<SectionHeader>`).
+**Sem eyebrow e sem firulas na plataforma.** Decisão do produto (2026-11-24): a plataforma não usa micro-label em caixa-alta com tracking largo ("eyebrow") nem enfeites decorativos, porque isso lê como interface gerada por IA. Títulos de página e de seção são texto simples: sentence case, `font-semibold`, hierarquia por tamanho e peso (`<SectionHeader>` vira título limpo, sem barra âmbar). Rótulo de KPI e de campo: `text-caption`/`text-sm` em `text-fg-2`, sem caixa-alta.
+
+Enfeites (brilho/glow, gradientes decorativos, blobs e desfoque de fundo, pontos pulsantes, cartões "hero" escuros, barras de destaque, padrões pontilhados, animações de entrada decorativas, caixa-alta com tracking) são **exclusivos da Landing** (`pages/Landing/`). Movimento na plataforma só responde a uma ação (abrir, expandir, confirmar), de 150 a 250 ms, e respeita `prefers-reduced-motion`.
 
 ## Tokens (use os semânticos, nunca cores cruas)
 
@@ -26,9 +28,9 @@ Regra de assinatura: toda tela tem ao menos um **eyebrow** (micro-label 10px / 9
 - **Bordas:** `border-line` (padrão), `border-line-2` (baixo contraste). Divisores: `divide-line`.
 - **Estado:** `text-success|warning|danger|info`, `bg-success|danger…` (sólido). Tints: `bg-emerald-500/10`, `bg-red-500/10`… ou `<Badge tone>`/`.m-pill--*`.
 - **Raios:** `rounded-md` 6 (botões/inputs) · `rounded-xl` 12 (nav, icon tile, toast) · `rounded-2xl` 16 (cards secundários, seções de formulário, modais) · `rounded-card` 24 (quick cards) · `rounded-card-lg` 32 (**KPI card**, assinatura) · `rounded-pill`/`rounded-full` (pills).
-- **Tipografia:** `text-2xs` (10px micro-label), `text-label-xs` (10/0.3em/900), `text-label-sm`, `text-label`, `text-caption` (12px); display: `font-display font-black tracking-tight`. Classes prontas: `.m-eyebrow`, `.m-display-*`, `.m-h1…h3`, `.m-tag`.
+- **Tipografia:** escala `text-caption` (12px), `text-sm`, `text-base`, `text-lg`…; display (títulos e KPI): `font-display font-semibold tracking-tight`. `text-2xs`, `text-label-*` e `.m-eyebrow` estão **obsoletos** na plataforma (eram do eyebrow): não use em telas novas e remova ao tocar uma tela. Classes prontas: `.m-display-*`, `.m-h1…h3`, `.m-tag`.
 - **Z-index:** `z-dropdown`, `z-sticky`, `z-header`, `z-drawer`, `z-overlay`, `z-modal`, `z-popover`, `z-confirm`, `z-toast`, `z-critical`.
-- **Sombra:** `shadow-sm` repouso; `shadow-2xl` flutuantes; `shadow-glow-amber` no CTA de marca.
+- **Sombra:** `shadow-sm` repouso; `shadow-2xl` só em flutuantes (modal, dropdown, toast). **Sem** `shadow-glow-amber` nem sombras coloridas na plataforma (só na Landing).
 
 ## Primitivos (usar SEMPRE em vez do HTML cru)
 
@@ -44,10 +46,12 @@ Regra de assinatura: toda tela tem ao menos um **eyebrow** (micro-label 10px / 9
 | Lista vazia | `<EmptyState icon title description action>` |
 | Loading | `<Skeleton>` (nunca "Carregando…" solto) |
 | Cabeçalho de página | `<PageContainer>` + `<PageHeader title subtitle icon actions>` |
-| KPI | `<KpiCard>` + `.m-eyebrow` |
-| Seção / par rótulo-valor | `<SectionHeader>` · `<Detail label value>` |
-| Cadastro / edição | `<FormPage eyebrow backLabel>` + `<FormSection>` (2 colunas no xl) + `<StickyFormFooter>`; id inexistente → `<NotFoundState>` |
-| Ficha (detalhe) | `<RecordHeader backLabel eyebrow title subtitle badges actions>` + `<InfoCard title icon>` com `<DetailGrid><Detail/></DetailGrid>`; grade `lg:grid-cols-[minmax(0,1.8fr)_minmax(18rem,1fr)]` |
+| KPI | `<KpiCard>` com rótulo em `text-caption text-fg-2` e valor em `font-display` (sem caixa-alta) |
+| Seção / par rótulo-valor | `<SectionHeader>` (título simples) · `<Detail label value>` |
+| Cadastro / edição | `<FormPage backLabel title>` + `<FormSection>` (2 colunas no xl) + `<StickyFormFooter>`; id inexistente → `<NotFoundState>` |
+| Ficha (detalhe) | `<RecordHeader backLabel title subtitle badges actions>` + `<InfoCard title icon>` com `<DetailGrid><Detail/></DetailGrid>`; grade `lg:grid-cols-[minmax(0,1.8fr)_minmax(18rem,1fr)]` |
+
+A prop `eyebrow` de `FormPage`/`RecordHeader`/`ModuleHeader` e o `<Eyebrow>` estão **obsoletos**: não passe e remova ao tocar o arquivo.
 
 ## Cadastro e edição = páginas dedicadas, não modais
 
