@@ -224,6 +224,7 @@ const normalizeSupplierContacts = (item: EquipmentSupplier): EquipmentSupplier =
 interface ScheduleSubscription {
   callbacks: Set<(schedules: Schedule[]) => void>;
   unsubscribe: () => void;
+  latest?: Schedule[];
 }
 
 const scheduleSubscriptions = new Map<string, ScheduleSubscription>();
@@ -980,14 +981,18 @@ export const storage = {
     let subscription = scheduleSubscriptions.get(key);
     if (!subscription) {
       const callbacks = new Set<(schedules: Schedule[]) => void>();
-      const unsubscribe = onSnapshot(q, (snap) => {
+      const created: ScheduleSubscription = { callbacks, unsubscribe: () => {} };
+      created.unsubscribe = onSnapshot(q, (snap) => {
         const schedules = snap.docs.map(d => presentScheduleContacts(d.data() as Schedule));
+        created.latest = schedules;
         callbacks.forEach(callback => callback(schedules));
       });
-      subscription = { callbacks, unsubscribe };
+      subscription = created;
       scheduleSubscriptions.set(key, subscription);
     }
     subscription.callbacks.add(onUpdate);
+    // Assinatura compartilhada: quem entra depois (ex.: a Central, com o aviso de notificações já ouvindo) recebe o último estado.
+    if (subscription.latest) onUpdate(subscription.latest);
 
     return () => {
       const current = scheduleSubscriptions.get(key);

@@ -1,6 +1,7 @@
-
 import React from 'react';
-import { Technician } from '@/types';
+import { Technician } from '../../../../types';
+import { Select } from '../../../../components/ui';
+import { ALL_STATUSES } from '../../utils/scheduleDomain';
 
 interface ScheduleDropdownFiltersProps {
   technicians: Technician[];
@@ -14,49 +15,36 @@ interface ScheduleDropdownFiltersProps {
   setFilterDevice: (val: string) => void;
 }
 
+const labelled = (label: string, node: React.ReactNode) => (
+  <div className="min-w-0 space-y-1.5">
+    <span className="block text-caption text-fg-2">{label}</span>
+    {node}
+  </div>
+);
+
 export const ScheduleDropdownFilters: React.FC<ScheduleDropdownFiltersProps> = ({
-  technicians,
-  filterTech, setFilterTech,
-  filterService, setFilterService,
-  filterStatusDropdown, setFilterStatusDropdown,
-  filterDevice, setFilterDevice
+  technicians, filterTech, setFilterTech, filterService, setFilterService,
+  filterStatusDropdown, setFilterStatusDropdown, filterDevice, setFilterDevice,
 }) => {
+  const techOptions = [
+    { value: 'Todos Técnicos', label: 'Todos os técnicos' },
+    { value: 'Sem Técnico', label: 'Sem técnico' },
+    ...technicians
+      .filter(t => filterDevice === 'Todos Dispositivos' || !t.services || t.services.length === 0 || t.services.includes(filterDevice))
+      .map(t => ({ value: t.name, label: t.name })),
+  ];
   return (
-    <div className="flex gap-3 overflow-x-auto pb-1">
-        <select value={filterTech} onChange={(e) => setFilterTech(e.target.value)} className="px-6 py-3.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl text-[10px] font-black uppercase tracking-widest text-zinc-500 outline-none shadow-sm min-w-[180px]">
-            <option>Todos Técnicos</option>
-            <option>Sem Técnico</option>
-            {technicians
-                .filter(t => filterDevice === 'Todos Dispositivos' || !t.services || t.services.length === 0 || t.services.includes(filterDevice))
-                .map(t => <option key={t.id}>{t.name}</option>)}
-        </select>
-        <select value={filterService} onChange={(e) => setFilterService(e.target.value)} className="px-6 py-3.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl text-[10px] font-black uppercase tracking-widest text-zinc-500 outline-none shadow-sm min-w-[180px]">
-            <option>Todos Serviços</option>
-            <option>Instalação</option>
-            <option>Manutenção</option>
-            <option>Retirada</option>
-            <option>Vistoria</option>
-        </select>
-        <select value={filterDevice} onChange={(e) => setFilterDevice(e.target.value)} className="px-6 py-3.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl text-[10px] font-black uppercase tracking-widest text-zinc-500 outline-none shadow-sm min-w-[180px]">
-            <option>Todos Dispositivos</option>
-            <option>Tag</option>
-            <option>Rastreador</option>
-            <option>Rastreador + Tag</option>
-        </select>
-        <select value={filterStatusDropdown} onChange={(e) => setFilterStatusDropdown(e.target.value)} className="px-6 py-3.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl text-[10px] font-black uppercase tracking-widest text-zinc-500 outline-none shadow-sm min-w-[180px]">
-            <option>Todos Status</option>
-            <option>Solicitada</option>
-            <option>Em análise</option>
-            <option>Em orçamento</option>
-            <option>Autorizada</option>
-            <option>Confirmada</option>
-            <option>Reagendada</option>
-            <option>Técnico no local</option>
-            <option>Cliente no local</option>
-            <option>Concluída</option>
-            <option>Frustrada</option>
-            <option>Cancelada</option>
-        </select>
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {labelled('Técnico', <Select id="filter-tech" value={filterTech} onChange={setFilterTech} options={techOptions} />)}
+      {labelled('Serviço', <Select id="filter-service" value={filterService} onChange={setFilterService} options={[
+        { value: 'Todos Serviços', label: 'Todos os serviços' }, ...['Instalação', 'Manutenção', 'Retirada', 'Vistoria'].map(v => ({ value: v, label: v })),
+      ]} />)}
+      {labelled('Dispositivo', <Select id="filter-device" value={filterDevice} onChange={setFilterDevice} options={[
+        { value: 'Todos Dispositivos', label: 'Todos os dispositivos' }, ...['Tag', 'Rastreador', 'Rastreador + Tag', 'Não precisa'].map(v => ({ value: v, label: v })),
+      ]} />)}
+      {labelled('Status', <Select id="filter-status" value={filterStatusDropdown} onChange={setFilterStatusDropdown} options={[
+        { value: 'Todos Status', label: 'Todos os status' }, ...ALL_STATUSES.map(v => ({ value: v, label: v })),
+      ]} />)}
     </div>
   );
 };

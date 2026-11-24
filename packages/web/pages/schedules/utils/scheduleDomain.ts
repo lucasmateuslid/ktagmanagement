@@ -1,3 +1,4 @@
+import { normalizePhone } from '@ktag/shared';
 import type { Schedule, ScheduleStatus, Technician } from '../../../types';
 import { scheduleDateKey, scheduleStartMs, toLocalISODate } from '../../../utils/scheduleDates';
 
@@ -83,3 +84,12 @@ export const firstName = (value: unknown, fallback = 'Cliente'): string => safeT
 
 export const isTechnicianUnavailable = (technician: Technician, date: Date | string): boolean =>
   !!technician.unavailableDates?.includes(typeof date === 'string' ? date : toLocalISODate(date));
+
+/** Busca por placa, modelo, nomes, endereço, OS, IMEIs e telefone. Campos ausentes nunca quebram a busca. */
+export const scheduleMatchesSearch = (s: Schedule, term: string): boolean => {
+  const lower = term.trim().toLowerCase();
+  if (!lower) return true;
+  const phoneTerm = normalizePhone(term);
+  return [s.vehiclePlate, s.vehicleModel, s.requesterName, s.clientName, s.locationAddress, s.osNumber, s.installedImei, s.installedTagImei]
+    .some(v => safeText(v).toLowerCase().includes(lower)) || (phoneTerm.length > 0 && normalizePhone(s.clientPhone).includes(phoneTerm));
+};

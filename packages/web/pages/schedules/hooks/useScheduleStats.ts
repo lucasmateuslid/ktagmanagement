@@ -6,7 +6,7 @@ export const useScheduleStats = (
   schedules: Schedule[], 
   technicians: Technician[], 
   viewDate: Date, 
-  isPrivileged: boolean
+  _isPrivileged?: boolean
 ) => {
   return useMemo(() => {
     const currentMonth = viewDate.getMonth();
@@ -79,5 +79,5 @@ export const useScheduleStats = (
         avgTicket: (completed + scheduled) > 0 ? totalRevenue / (completed + scheduled) : 0,
         monthSchedules
     };
-  }, [schedules, technicians, isPrivileged, viewDate]);
+  }, [schedules, technicians, viewDate]);
 };

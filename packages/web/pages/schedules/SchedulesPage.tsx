@@ -1,394 +1,375 @@
-
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { CalendarClock, ChevronLeft, ChevronRight, ClipboardList, Plus, RotateCw, UserRound } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNotification } from '../../contexts/NotificationContext';
 import { storage } from '../../services/storage';
-import { ConfirmModal } from '../../components/ConfirmModal';
 import { Schedule, Technician, Company } from '../../types';
 import { TrackingModal } from '../../components/TrackingModal';
-import { Plus, UserCircle2, ChevronLeft, ChevronRight, LayoutGrid, Calendar, CheckCircle2, XCircle } from 'lucide-react';
 import { TechnicianAvailabilityAlert } from '../../components/TechnicianAvailabilityAlert';
 import { whatsappService } from '../../services/whatsappService';
+import { Alert, Button, EmptyState, IconButton, PageContainer, PageHeader, SegmentedControl, Select, Skeleton, KpiCard } from '../../components/ui';
+import { Calendar as OperationalCalendar } from '../Calendar';
+import { cn } from '../../lib/utils';
 
-// Hooks
 import { useScheduleStats } from './hooks/useScheduleStats';
 import { useScheduleFilters } from './hooks/useScheduleFilters';
 import { useScheduleExport } from './hooks/useScheduleExport';
-
-// Components
-import { ServiceTypesRow } from './components/dashboard/ServiceTypesRow';
-import { DeviceTypesRow } from './components/dashboard/DeviceTypesRow';
-import { FinancialSummaryRow } from './components/dashboard/FinancialSummaryRow';
-import { ScheduleTabs } from './components/filters/ScheduleTabs';
 import { ScheduleSearchBar } from './components/filters/ScheduleSearchBar';
 import { ScheduleDropdownFilters } from './components/filters/ScheduleDropdownFilters';
 import { AdminScheduleCard } from './components/cards/AdminScheduleCard';
 import { UserScheduleCard } from './components/cards/UserScheduleCard';
-import { EmptyState } from './components/EmptyState';
+import { StatBlocks } from './components/dashboard/StatBlocks';
+import { ScheduleKanban } from './components/ScheduleKanban';
+import { OverduePanel } from './components/OverduePanel';
+import { applyKanbanMove, KanbanLaneId, moveBlockedReason } from './utils/scheduleKanban';
+import { firstName, getDelayState, isFinalStatus, QueueOrder, scheduleMatchesSearch, sortQueue } from './utils/scheduleDomain';
+import { formatBrDate } from '../../utils/scheduleDates';
+
+type CentralView = 'fila' | 'quadro' | 'calendario' | 'indicadores';
+type AdminTab = 'pendentes' | 'agendados' | 'historico';
+
+const PAGE_SIZE = 12;
+
+/** KPI que também é filtro: botão com aria-pressed; clicar de novo desmarca (quando `onClear` existe). */
+const FilterKpi: React.FC<{ label: string; value: number; pressed: boolean; onClick: () => void; tone?: 'danger' }> = ({ label, value, pressed, onClick, tone }) => (
+  <button
+    type="button"
+    aria-pressed={pressed}
+    onClick={onClick}
+    className={cn(
+      'm-card flex min-h-24 flex-col items-start justify-between gap-2 text-left active:scale-[0.99]',
+      pressed ? 'border-accent ring-2 ring-accent-ring' : '',
+    )}
+    style={{ padding: 16 }}
+  >
+    <span className="text-caption text-fg-2">{label}</span>
+    <span className={cn('font-display text-3xl font-semibold tracking-tight tabular-nums', tone === 'danger' && value > 0 ? 'text-danger' : 'text-fg-1')}>{value}</span>
+  </button>
+);
 
 export const SchedulesPage = () => {
   const { user, isAdmin } = useAuth();
   const navigate = useNavigate();
   const { addNotification } = useNotification();
-  
+
   const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [technicians, setTechnicians] = useState<Technician[]>([]);
   const [companies, setCompanies] = useState<Company[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
   const [selectedSchedule, setSelectedSchedule] = useState<Schedule | null>(null);
-  const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
-  const [scheduleToDelete, setScheduleToDelete] = useState<string | null>(null);
   const [viewDate, setViewDate] = useState(new Date());
+  const [view, setView] = useState<CentralView>('fila');
+  const [queueOrder, setQueueOrder] = useState<QueueOrder>('priority');
+  const [limitState, setLimitState] = useState({ key: '', limit: PAGE_SIZE });
+  const [movingId, setMovingId] = useState('');
 
-  // --- DATA LOADING ---
+  // --- DADOS ---
   useEffect(() => {
     let unsubscribe = () => {};
-
+    let cancelled = false;
     const init = async () => {
-        setLoading(true);
-        const [techs, comps] = await Promise.all([
-            storage.getTechnicians(),
-            storage.getCompanies()
-        ]);
+      setLoading(true);
+      setLoadError('');
+      try {
+        const [techs, comps] = await Promise.all([storage.getTechnicians(), storage.getCompanies()]);
+        if (cancelled) return;
         setTechnicians(techs);
         setCompanies(comps);
-        setLoading(false);
-
-        if (user) {
-            let queryId = user.technicianId || user.id;
-            if (user.role === 'technician' || user.role === 'admin_tecnico') {
-                const tech = user.technicianId ? techs.find(t => t.id === user.technicianId) : techs.find(t => t.email?.toLowerCase() === user.email?.toLowerCase());
-                if (tech) queryId = tech.id;
-            }
-
-            unsubscribe = storage.subscribeToSchedules(
-                (isAdmin || user.role === 'moderator') ? 'admin' : (user.role === 'client' ? 'user' : (user.role === 'technician' ? 'technician' : 'user')), 
-                queryId, 
-                (data) => {
-                    setSchedules(data.sort((a, b) => b.createdAt - a.createdAt));
-                }
-            );
+        if (!user) return;
+        let queryId = user.technicianId || user.id;
+        if (user.role === 'technician' || user.role === 'admin_tecnico') {
+          const tech = user.technicianId ? techs.find(t => t.id === user.technicianId) : techs.find(t => t.email?.toLowerCase() === user.email?.toLowerCase());
+          if (tech) queryId = tech.id;
         }
+        unsubscribe = storage.subscribeToSchedules(
+          (isAdmin || user.role === 'moderator') ? 'admin' : (user.role === 'client' ? 'user' : (user.role === 'technician' ? 'technician' : 'user')),
+          queryId,
+          data => { if (!cancelled) { setSchedules([...data].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))); setLoading(false); } },
+        );
+      } catch {
+        if (!cancelled) { setLoadError('Não foi possível carregar os agendamentos. Verifique a conexão e tente de novo.'); setLoading(false); }
+      }
     };
     init();
+    return () => { cancelled = true; unsubscribe(); };
+  }, [user, isAdmin, reloadKey]);
 
-    return () => {
-        unsubscribe();
-    };
-  }, [user, isAdmin]);
-
-  // --- HOOKS ---
-  const { 
-    filteredList, 
-    isPrivileged, 
-    searchTerm, setSearchTerm,
-    statusFilter, setStatusFilter,
-    adminTab, setAdminTab,
-    showMyRequests, setShowMyRequests,
-    filterTech, setFilterTech,
-    filterService, setFilterService,
-    filterStatusDropdown, setFilterStatusDropdown,
-    filterDevice, setFilterDevice,
-    filterDate, setFilterDate
+  // --- FILTROS E INDICADORES ---
+  const {
+    filteredList, isPrivileged, searchTerm, setSearchTerm, statusFilter, setStatusFilter, adminTab, setAdminTab,
+    showMyRequests, setShowMyRequests, filterTech, setFilterTech, filterService, setFilterService,
+    filterStatusDropdown, setFilterStatusDropdown, filterDevice, setFilterDevice, filterDate, setFilterDate,
+    filterOverdue, setFilterOverdue, queueCounts,
   } = useScheduleFilters(schedules, technicians, user, viewDate);
 
   const stats = useScheduleStats(schedules, technicians, viewDate, isPrivileged);
+  const { handleExportPDF, handleExportExcel, isExporting } = useScheduleExport(filteredList, technicians, companies, user, viewDate, stats);
+  const adminMode = isPrivileged && !showMyRequests;
 
-  const { handleExportPDF, handleExportExcel, isExporting } = useScheduleExport(
-    filteredList, 
-    technicians, 
-    companies,
-    user, 
-    viewDate, 
-    stats
+  const overdueItems = useMemo(() => schedules.filter(s => getDelayState(s).isOverdue), [schedules]);
+  const orderedList = useMemo(() => (adminMode ? sortQueue(filteredList, queueOrder) : filteredList), [filteredList, queueOrder, adminMode]);
+  const kanbanList = useMemo(
+    () => schedules.filter(s => scheduleMatchesSearch(s, searchTerm) && (filterTech === 'Todos Técnicos' || (filterTech === 'Sem Técnico' ? !s.technicianId : s.technicianId === technicians.find(t => t.name === filterTech)?.id))),
+    [schedules, searchTerm, filterTech, technicians],
   );
+  const userStats = useMemo(() => {
+    const total = schedules.length;
+    const completed = schedules.filter(s => s.status === 'Concluída').length;
+    const canceled = schedules.filter(s => s.status === 'Cancelada').length;
+    return { total, completed, canceled, pending: total - completed - canceled };
+  }, [schedules]);
 
-  // --- HANDLERS ---
+  // O limite de "Mostrar mais" volta ao padrão quando qualquer filtro muda.
+  const filterKey = [adminTab, statusFilter, searchTerm, filterTech, filterService, filterStatusDropdown, filterDevice, filterDate, filterOverdue, showMyRequests, queueOrder, view].join('|');
+  const visibleLimit = limitState.key === filterKey ? limitState.limit : PAGE_SIZE;
+
+  // --- AÇÕES ---
   const handleNavigateMonth = (direction: 'prev' | 'next') => {
-      const newDate = new Date(viewDate);
-      newDate.setMonth(viewDate.getMonth() + (direction === 'next' ? 1 : -1));
-      setViewDate(newDate);
+    const next = new Date(viewDate);
+    next.setDate(1);
+    next.setMonth(viewDate.getMonth() + (direction === 'next' ? 1 : -1));
+    setViewDate(next);
   };
 
-  const handleCopyConfirmation = (e: React.MouseEvent, schedule: Schedule) => {
-      e.stopPropagation();
-      
-      const tech = technicians.find(t => t.id === schedule.technicianId);
-      const techName = tech ? tech.name : 'A definir';
-      
-      const dateParts = schedule.confirmedDate ? schedule.confirmedDate.split('-') : null;
-      const dateDisplay = dateParts ? `${dateParts[2]}/${dateParts[1]}/${dateParts[0]}` : 'A definir';
-      const timeDisplay = schedule.confirmedTime || 'A definir';
-      const clientDisplay = schedule.clientName ? schedule.clientName.split(' ')[0] : (schedule.requesterName.split(' ')[0] || 'Cliente');
-
-      const text = `Nova ordem de serviço (${schedule.id.substring(0, 8).toUpperCase()}) disponível.\n\n` +
-      `Olá, ${clientDisplay}! 👋\n\n` +
-      `O seu agendamento de ${schedule.serviceType} para o veiculo: ${schedule.vehicleModel} (${schedule.vehiclePlate}) foi confirmado ✅\n\n` +
-      `📅 Data: ${dateDisplay}\n` +
-      `⏰ Horário: ${timeDisplay}\n` +
-      `👨‍🔧 Técnico responsável: ${techName}\n` +
-      `📍 O atendimento será realizado no endereço informado.\n\n` +
+  const handleCopyConfirmation = async (e: React.MouseEvent, schedule: Schedule) => {
+    e.stopPropagation();
+    const tech = technicians.find(t => t.id === schedule.technicianId);
+    const text = `Nova ordem de serviço (${schedule.id.substring(0, 8).toUpperCase()}) disponível.\n\n` +
+      `Olá, ${firstName(schedule.clientName || schedule.requesterName)}!\n\n` +
+      `O seu agendamento de ${schedule.serviceType} para o veículo ${schedule.vehicleModel} (${schedule.vehiclePlate}) foi confirmado.\n\n` +
+      `Data: ${formatBrDate(schedule.confirmedDate, 'A definir')}\n` +
+      `Horário: ${schedule.confirmedTime || 'A definir'}\n` +
+      `Técnico responsável: ${tech?.name || 'A definir'}\n` +
+      `O atendimento será realizado no endereço informado.\n\n` +
       `Fique tranquilo(a), nossa equipe estará no local dentro do horário programado.`;
-
-      navigator.clipboard.writeText(text);
+    try {
+      await navigator.clipboard.writeText(text);
       addNotification('success', 'Copiado', 'Mensagem de confirmação copiada.');
+    } catch {
+      addNotification('error', 'Não foi possível copiar', 'Permita o acesso à área de transferência e tente de novo.');
+    }
+  };
+
+  const persistSchedule = async (updated: Schedule, openAfter: boolean) => {
+    const previous = schedules.find(s => s.id === updated.id);
+    const statusChanged = previous && previous.status !== updated.status;
+    await storage.saveSchedule(updated);
+    storage.logAction(user, 'UPDATE', 'Schedule', `Atualizou agendamento: ${updated.vehiclePlate}`, updated.id);
+    if (openAfter) setSelectedSchedule(updated);
+    if (statusChanged && updated.clientPhone) {
+      const msg = whatsappService.getScheduleStatusMessage(
+        firstName(updated.clientName || updated.requesterName),
+        updated.vehiclePlate,
+        updated.status,
+        updated.confirmedDate ? `${formatBrDate(updated.confirmedDate)} às ${updated.confirmedTime || 'horário a definir'}` : undefined,
+      );
+      whatsappService.sendMessage(updated.clientPhone, msg);
+    }
   };
 
   const handleUpdateSchedule = async (updated: Schedule) => {
-      try {
-          const previousSchedule = schedules.find(s => s.id === updated.id);
-          const statusChanged = previousSchedule && previousSchedule.status !== updated.status;
-          
-          await storage.saveSchedule(updated);
-          storage.logAction(user, 'UPDATE', 'Schedule', `Atualizou agendamento: ${updated.vehiclePlate}`, updated.id);
-          setSelectedSchedule(updated);
+    try { await persistSchedule(updated, true); } catch { addNotification('error', 'Erro', 'Falha ao salvar agendamento.'); }
+  };
 
-          // Disparo de notificação WhatsApp
-          if (statusChanged && updated.clientPhone) {
-              const msg = whatsappService.getScheduleStatusMessage(
-                  updated.clientName?.split(' ')[0] || updated.requesterName.split(' ')[0], 
-                  updated.vehiclePlate, 
-                  updated.status,
-                  updated.confirmedDate ? `${updated.confirmedDate.split('-').reverse().join('/')} às ${updated.confirmedTime}` : undefined
-              );
-              whatsappService.sendMessage(updated.clientPhone, msg);
-          }
-      } catch (e) {
-          addNotification('error', 'Erro', 'Falha ao salvar agendamento.');
-      }
+  const handleKanbanMove = async (schedule: Schedule, target: KanbanLaneId) => {
+    const blocked = moveBlockedReason(schedule, target);
+    if (blocked) { addNotification('error', 'Movimento não permitido', blocked); return; }
+    setMovingId(schedule.id);
+    try {
+      await persistSchedule(applyKanbanMove(schedule, target, user?.name || 'Operador'), false);
+      addNotification('success', 'Atualizado', `${schedule.vehiclePlate} movido no quadro.`);
+    } catch { addNotification('error', 'Erro', 'Falha ao mover a solicitação.'); }
+    finally { setMovingId(''); }
   };
 
   const handleDeleteSchedule = async (id: string) => {
-      const s = schedules.find(s => s.id === id);
-      await storage.deleteSchedule(id);
-      if (user && s) {
-          storage.logAction(user, 'DELETE', 'Schedule', `Removeu agendamento: ${s.vehiclePlate}`, id);
-      }
-      setSelectedSchedule(null);
-      addNotification('success', 'Excluído', 'Agendamento removido.');
+    const s = schedules.find(item => item.id === id);
+    await storage.deleteSchedule(id);
+    if (user && s) storage.logAction(user, 'DELETE', 'Schedule', `Removeu agendamento: ${s.vehiclePlate}`, id);
+    setSelectedSchedule(null);
+    addNotification('success', 'Excluído', 'Agendamento removido.');
   };
 
-    const userStats = React.useMemo(() => {
-        const total = schedules.length;
-        const completed = schedules.filter(s => s.status === 'Concluída').length;
-        const canceled = schedules.filter(s => s.status === 'Cancelada').length;
-        const pending = total - completed - canceled;
-        return { total, completed, canceled, pending };
-    }, [schedules]);
+  // --- RENDER ---
+  const total = schedules.length;
+  const subtitle = adminMode
+    ? `${total} ${total === 1 ? 'solicitação' : 'solicitações'}, ${queueCounts.pending} aguardando análise e ${queueCounts.scheduled} agendadas.`
+    : 'Acompanhe o andamento dos serviços da sua frota.';
+
+  const actions = (
+    <>
+      {isPrivileged && (
+        <Button variant="outline" aria-pressed={showMyRequests} onClick={() => setShowMyRequests(!showMyRequests)} className={showMyRequests ? 'border-accent' : ''}>
+          <UserRound size={16} aria-hidden /> Minhas solicitações
+        </Button>
+      )}
+      <Button onClick={() => navigate('/schedule/new')}><Plus size={16} aria-hidden /> Nova solicitação</Button>
+    </>
+  );
+
+  const monthNav = (
+    <div className="flex items-center gap-1 rounded-xl border border-line bg-surface p-1">
+      <IconButton aria-label="Mês anterior" icon={<ChevronLeft size={18} aria-hidden />} onClick={() => handleNavigateMonth('prev')} />
+      <span className="min-w-36 text-center text-sm font-medium text-fg-1 first-letter:uppercase" aria-live="polite">{viewDate.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })}</span>
+      <IconButton aria-label="Próximo mês" icon={<ChevronRight size={18} aria-hidden />} onClick={() => handleNavigateMonth('next')} />
+    </div>
+  );
+
+  const renderList = () => {
+    if (loading) return <div className="grid grid-cols-1 gap-4 xl:grid-cols-2" aria-busy="true" aria-label="Carregando agendamentos">{[0, 1, 2, 3].map(i => <Skeleton key={i} h={240} rounded="2xl" />)}</div>;
+    if (loadError) return <Alert tone="danger" title="Falha ao carregar" action={<Button size="sm" variant="outline" onClick={() => setReloadKey(k => k + 1)}><RotateCw size={14} aria-hidden /> Tentar de novo</Button>}>{loadError}</Alert>;
+    if (filteredList.length === 0) {
+      const filtering = !!(searchTerm || filterDate || filterOverdue || filterTech !== 'Todos Técnicos' || filterService !== 'Todos Serviços' || filterDevice !== 'Todos Dispositivos' || filterStatusDropdown !== 'Todos Status');
+      return (
+        <div className="rounded-2xl border border-line bg-surface">
+          <EmptyState
+            icon={<ClipboardList size={22} aria-hidden />}
+            title={filtering ? 'Nenhuma solicitação com esses filtros' : total === 0 ? 'Nenhuma solicitação ainda' : 'Nada por aqui'}
+            description={filtering ? 'Ajuste a busca ou limpe os filtros para ver mais resultados.' : total === 0 ? 'Crie a primeira solicitação de serviço para acompanhá-la aqui.' : 'Não há solicitações nesta lista.'}
+            action={filtering
+              ? <Button variant="outline" onClick={() => { setSearchTerm(''); setFilterDate(''); setFilterOverdue(false); setFilterTech('Todos Técnicos'); setFilterService('Todos Serviços'); setFilterDevice('Todos Dispositivos'); setFilterStatusDropdown('Todos Status'); }}>Limpar filtros</Button>
+              : <Button onClick={() => navigate('/schedule/new')}><Plus size={16} aria-hidden /> Nova solicitação</Button>}
+          />
+        </div>
+      );
+    }
+    const visible = orderedList.slice(0, visibleLimit);
+    return (
+      <>
+        <div className={cn('grid gap-4', adminMode ? 'grid-cols-1 xl:grid-cols-2' : 'grid-cols-1')}>
+          {visible.map((item, index) => adminMode
+            ? <AdminScheduleCard key={item.id} item={item} position={index + 1} technicians={technicians} onClick={setSelectedSchedule} />
+            : <UserScheduleCard key={item.id} item={item} technicians={technicians} onClick={setSelectedSchedule} onCopy={handleCopyConfirmation} />)}
+        </div>
+        {orderedList.length > visibleLimit && (
+          <div className="flex flex-col items-center gap-2 py-2">
+            <p className="text-caption text-fg-2">Mostrando {visible.length} de {orderedList.length}</p>
+            <Button variant="outline" onClick={() => setLimitState({ key: filterKey, limit: visibleLimit + PAGE_SIZE })}>Mostrar mais</Button>
+          </div>
+        )}
+      </>
+    );
+  };
+
+  const queueKpis = (
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {([['pendentes', 'Pendentes', queueCounts.pending], ['agendados', 'Agendados', queueCounts.scheduled], ['historico', 'Histórico', queueCounts.history]] as [AdminTab, string, number][]).map(([key, label, count]) => (
+        <FilterKpi key={key} label={label} value={count} pressed={!filterOverdue && adminTab === key} onClick={() => { setFilterOverdue(false); setAdminTab(key); }} />
+      ))}
+      <FilterKpi label="Atrasados" value={overdueItems.length} tone="danger" pressed={filterOverdue} onClick={() => setFilterOverdue(!filterOverdue)} />
+    </div>
+  );
+
+  const userKpis = (
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <KpiCard label="Total" value={userStats.total} />
+      <KpiCard label="Pendentes" value={userStats.pending} />
+      <KpiCard label="Concluídas" value={userStats.completed} />
+      <KpiCard label="Canceladas" value={userStats.canceled} />
+    </div>
+  );
 
   return (
-    <div className="space-y-8 pb-24 max-w-[1600px] mx-auto">
-        {/* HEADER */}
-        {isPrivileged ? (
-            <div className="space-y-8">
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-6">
-                    <div>
-                        <h1 className="text-3xl font-display font-black text-zinc-900 dark:text-white uppercase tracking-tight">Central de Agendamentos</h1>
-                        <p className="text-zinc-500 mt-1 font-medium text-xs">Gerencie solicitações, orçamentos e agenda da equipe.</p>
-                    </div>
-                    <div className="flex gap-3">
-                        <button 
-                            onClick={() => setShowMyRequests(!showMyRequests)}
-                            className={`px-5 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all border flex items-center gap-2 ${showMyRequests ? 'bg-zinc-900 dark:bg-white text-white dark:text-black border-transparent' : 'bg-white dark:bg-zinc-900 text-zinc-500 border-zinc-200 dark:border-zinc-800 hover:border-zinc-300'}`}
-                        >
-                            <UserCircle2 size={16} /> Minhas Solicitações
-                        </button>
-                        <div className="flex items-center bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-1 shadow-sm">
-                            <button onClick={() => handleNavigateMonth('prev')} className="p-2.5 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-xl text-zinc-400 transition-colors"><ChevronLeft size={16}/></button>
-                            <div className="flex flex-col items-center w-32">
-                                <span className="text-[8px] font-black uppercase tracking-widest text-zinc-400">Período</span>
-                                <span className="text-xs font-black uppercase text-zinc-900 dark:text-white">{viewDate.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })}</span>
-                            </div>
-                            <button onClick={() => handleNavigateMonth('next')} className="p-2.5 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-xl text-zinc-400 transition-colors"><ChevronRight size={16}/></button>
-                        </div>
-                    </div>
-                </div>
+    <PageContainer className="space-y-6">
+      <PageHeader
+        title={adminMode ? 'Central de agendamentos' : 'Minhas solicitações'}
+        subtitle={subtitle}
+        icon={<CalendarClock size={22} aria-hidden />}
+        actions={actions}
+        className="!mb-0"
+      />
 
-                <TechnicianAvailabilityAlert />
-
-                {/* Dashboard só aparece se for privilegiado E NÃO estiver no modo 'Minhas Solicitações' */}
-                {stats && !showMyRequests && (
-                    <div className="space-y-6">
-                        {/* KPI Boxes */}
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                            
-                            {/* Total */}
-                            <div className="bg-white dark:bg-zinc-900 p-6 rounded-[32px] border border-zinc-200 dark:border-zinc-800 shadow-sm relative overflow-hidden flex flex-col justify-between h-32">
-                                <span className="text-[10px] font-black text-zinc-400 uppercase tracking-widest z-10">Total no Mês</span>
-                                <span className="text-5xl font-black text-zinc-900 dark:text-white z-10 tracking-tighter">{stats.total}</span>
-                                <div className="absolute right-[-20px] bottom-[-20px] opacity-5"><LayoutGrid size={100}/></div>
-                            </div>
-
-                            {/* Agendadas (Blue) */}
-                            <div className="bg-white dark:bg-zinc-900 p-6 rounded-[32px] border border-zinc-200 dark:border-zinc-800 shadow-sm relative overflow-hidden flex flex-col justify-between h-32">
-                                <span className="text-[10px] font-black text-blue-500 uppercase tracking-widest z-10">Agendadas</span>
-                                <span className="text-5xl font-black text-blue-600 dark:text-blue-400 z-10 tracking-tighter">{stats.scheduled}</span>
-                                <div className="absolute right-4 top-1/2 -translate-y-1/2 text-blue-500 opacity-10"><Calendar size={48} strokeWidth={1.5}/></div>
-                            </div>
-
-                            {/* Concluídas (Emerald) */}
-                            <div className="bg-white dark:bg-zinc-900 p-6 rounded-[32px] border border-zinc-200 dark:border-zinc-800 shadow-sm relative overflow-hidden flex flex-col justify-between h-32">
-                                <span className="text-[10px] font-black text-emerald-500 uppercase tracking-widest z-10">Concluídas</span>
-                                <span className="text-5xl font-black text-emerald-600 dark:text-emerald-400 z-10 tracking-tighter">{stats.completed}</span>
-                                <div className="absolute right-4 top-1/2 -translate-y-1/2 text-emerald-500 opacity-10"><CheckCircle2 size={48} strokeWidth={1.5}/></div>
-                            </div>
-
-                            {/* Canceladas (Red) */}
-                            <div className="bg-white dark:bg-zinc-900 p-6 rounded-[32px] border border-zinc-200 dark:border-zinc-800 shadow-sm relative overflow-hidden flex flex-col justify-between h-32">
-                                <span className="text-[10px] font-black text-red-500 uppercase tracking-widest z-10">Canceladas</span>
-                                <span className="text-5xl font-black text-red-600 dark:text-red-400 z-10 tracking-tighter">{stats.canceled}</span>
-                                <div className="absolute right-4 top-1/2 -translate-y-1/2 text-red-500 opacity-10"><XCircle size={48} strokeWidth={1.5}/></div>
-                            </div>
-
-                        </div>
-
-                        <ServiceTypesRow data={stats} />
-                        <DeviceTypesRow data={stats} />
-                        <FinancialSummaryRow data={stats} />
-                    </div>
-                )}
-                
-                {/* User Stats when in My Requests mode */}
-                {showMyRequests && (
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                        <div className="bg-white dark:bg-zinc-900 p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-sm">
-                            <span className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">Total</span>
-                            <p className="text-2xl font-black text-zinc-900 dark:text-white mt-1">{userStats.total}</p>
-                        </div>
-                        <div className="bg-white dark:bg-zinc-900 p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-sm">
-                            <span className="text-[10px] font-black text-amber-500 uppercase tracking-widest">Pendentes</span>
-                            <p className="text-2xl font-black text-amber-600 dark:text-amber-400 mt-1">{userStats.pending}</p>
-                        </div>
-                        <div className="bg-white dark:bg-zinc-900 p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-sm">
-                            <span className="text-[10px] font-black text-emerald-500 uppercase tracking-widest">Concluídas</span>
-                            <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1">{userStats.completed}</p>
-                        </div>
-                        <div className="bg-white dark:bg-zinc-900 p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-sm">
-                            <span className="text-[10px] font-black text-red-500 uppercase tracking-widest">Canceladas</span>
-                            <p className="text-2xl font-black text-red-600 dark:text-red-400 mt-1">{userStats.canceled}</p>
-                        </div>
-                    </div>
-                )}
-            </div>
-        ) : (
-            <div className="space-y-6">
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-6">
-                    <div>
-                        <h1 className="text-3xl font-display font-black text-zinc-900 dark:text-white uppercase tracking-tight">Minhas Solicitações</h1>
-                        <p className="text-zinc-500 mt-1 font-medium text-xs">Acompanhe o andamento dos serviços em sua frota.</p>
-                    </div>
-                    <button 
-                        onClick={() => navigate('/schedule/new')}
-                        className="flex-1 md:flex-none bg-primary-500 text-black px-6 py-3 rounded-2xl flex items-center justify-center gap-2 font-black uppercase text-[10px] tracking-widest shadow-xl shadow-primary-500/20 hover:scale-105 transition-all"
-                    >
-                        <Plus size={18} strokeWidth={3} /> Nova Solicitação
-                    </button>
-                </div>
-                
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                    <div className="bg-white dark:bg-zinc-900 p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-sm">
-                        <span className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">Total</span>
-                        <p className="text-2xl font-black text-zinc-900 dark:text-white mt-1">{userStats.total}</p>
-                    </div>
-                    <div className="bg-white dark:bg-zinc-900 p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-sm">
-                        <span className="text-[10px] font-black text-amber-500 uppercase tracking-widest">Pendentes</span>
-                        <p className="text-2xl font-black text-amber-600 dark:text-amber-400 mt-1">{userStats.pending}</p>
-                    </div>
-                    <div className="bg-white dark:bg-zinc-900 p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-sm">
-                        <span className="text-[10px] font-black text-emerald-500 uppercase tracking-widest">Concluídas</span>
-                        <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1">{userStats.completed}</p>
-                    </div>
-                    <div className="bg-white dark:bg-zinc-900 p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-sm">
-                        <span className="text-[10px] font-black text-red-500 uppercase tracking-widest">Canceladas</span>
-                        <p className="text-2xl font-black text-red-600 dark:text-red-400 mt-1">{userStats.canceled}</p>
-                    </div>
-                </div>
-            </div>
-        )}
-
-        {/* FILTERS & LIST */}
-        <div className="flex flex-col gap-4">
-            <div className="flex flex-col md:flex-row gap-4 items-center">
-                <ScheduleTabs 
-                    isPrivileged={isPrivileged && !showMyRequests} // Simula usuário se showMyRequests for true
-                    adminTab={adminTab}
-                    setAdminTab={setAdminTab}
-                    statusFilter={statusFilter}
-                    setStatusFilter={setStatusFilter}
-                    showMyRequests={showMyRequests}
-                />
-                
-                <ScheduleSearchBar 
-                    searchTerm={searchTerm}
-                    setSearchTerm={setSearchTerm}
-                    isPrivileged={isPrivileged && !showMyRequests} // Oculta data filters se estiver em modo usuario
-                    onExportPDF={handleExportPDF}
-                    onExportExcel={handleExportExcel}
-                    isExporting={isExporting}
-                    filterDate={filterDate}
-                    setFilterDate={setFilterDate}
-                />
-            </div>
-
-            {isPrivileged && !showMyRequests && (
-                <ScheduleDropdownFilters 
-                    technicians={technicians}
-                    filterTech={filterTech} setFilterTech={setFilterTech}
-                    filterService={filterService} setFilterService={setFilterService}
-                    filterStatusDropdown={filterStatusDropdown} setFilterStatusDropdown={setFilterStatusDropdown}
-                    filterDevice={filterDevice} setFilterDevice={setFilterDevice}
-                />
-            )}
-        </div>
-
-        {/* SCHEDULES GRID */}
-        <div className={`space-y-4 ${isPrivileged && !showMyRequests ? 'grid grid-cols-1 xl:grid-cols-2 gap-6 space-y-0' : ''}`}>
-            {filteredList.length === 0 ? (
-                <EmptyState />
-            ) : (
-                filteredList.map(item => (isPrivileged && !showMyRequests) ? (
-                    <AdminScheduleCard 
-                        key={item.id} 
-                        item={item} 
-                        technicians={technicians} 
-                        onClick={setSelectedSchedule} 
-                    />
-                ) : (
-                    <UserScheduleCard 
-                        key={item.id} 
-                        item={item} 
-                        technicians={technicians} 
-                        onClick={setSelectedSchedule}
-                        onCopy={handleCopyConfirmation}
-                    />
-                ))
-            )}
-        </div>
-
-        {/* MODAL */}
-        {selectedSchedule && (
-            <TrackingModal 
-                schedule={selectedSchedule} 
-                technicians={technicians} 
-                companies={companies}
-                onClose={() => setSelectedSchedule(null)} 
-                onUpdate={handleUpdateSchedule}
-                onDelete={handleDeleteSchedule}
-                currentUser={user}
-            />
-        )}
-
-        <ConfirmModal 
-            isOpen={isConfirmDeleteOpen}
-            onClose={() => setIsConfirmDeleteOpen(false)}
-            onConfirm={() => scheduleToDelete && handleDeleteSchedule(scheduleToDelete)}
-            title="Excluir Agendamento"
-            message="Tem certeza que deseja excluir esta solicitação? Esta ação não pode ser desfeita."
-            confirmText="Sim, Excluir"
-            cancelText="Cancelar"
-            type="danger"
+      {adminMode && (
+        <SegmentedControl<CentralView>
+          aria-label="Visão da central"
+          value={view}
+          onChange={setView}
+          className="sm:w-fit"
+          options={[{ value: 'fila', label: 'Fila' }, { value: 'quadro', label: 'Quadro' }, { value: 'calendario', label: 'Calendário' }, { value: 'indicadores', label: 'Indicadores' }]}
         />
-    </div>
+      )}
+
+      {adminMode && (view === 'fila' || view === 'quadro') && <TechnicianAvailabilityAlert technicians={technicians} />}
+
+      {adminMode && view === 'fila' && (
+        <>
+          <OverduePanel items={overdueItems} technicians={technicians} active={filterOverdue} onToggle={() => setFilterOverdue(!filterOverdue)} onOpen={setSelectedSchedule} />
+          {queueKpis}
+          <ScheduleSearchBar searchTerm={searchTerm} setSearchTerm={setSearchTerm} isPrivileged onExportPDF={handleExportPDF} onExportExcel={handleExportExcel} isExporting={isExporting} filterDate={filterDate} setFilterDate={setFilterDate} />
+          <ScheduleDropdownFilters technicians={technicians} filterTech={filterTech} setFilterTech={setFilterTech} filterService={filterService} setFilterService={setFilterService} filterStatusDropdown={filterStatusDropdown} setFilterStatusDropdown={setFilterStatusDropdown} filterDevice={filterDevice} setFilterDevice={setFilterDevice} />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-fg-2" aria-live="polite">{filteredList.length} {filteredList.length === 1 ? 'solicitação' : 'solicitações'}</p>
+            <div className="flex items-center gap-2">
+              <span className="text-caption text-fg-2">Ordenar</span>
+              <Select id="queue-order" className="w-56" value={queueOrder} onChange={setQueueOrder} options={[
+                { value: 'priority', label: 'Atrasados e chegada' }, { value: 'arrival', label: 'Ordem de chegada' }, { value: 'date', label: 'Data do serviço' },
+              ]} />
+            </div>
+          </div>
+          {renderList()}
+        </>
+      )}
+
+      {adminMode && view === 'quadro' && (
+        <>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_16rem]">
+            <ScheduleSearchBar searchTerm={searchTerm} setSearchTerm={setSearchTerm} isPrivileged={false} onExportPDF={handleExportPDF} onExportExcel={handleExportExcel} isExporting={isExporting} />
+            <Select id="board-tech" value={filterTech} onChange={setFilterTech} options={[{ value: 'Todos Técnicos', label: 'Todos os técnicos' }, { value: 'Sem Técnico', label: 'Sem técnico' }, ...technicians.map(t => ({ value: t.name, label: t.name }))]} />
+          </div>
+          {loading ? <Skeleton h={320} rounded="2xl" /> : loadError ? <Alert tone="danger" title="Falha ao carregar" action={<Button size="sm" variant="outline" onClick={() => setReloadKey(k => k + 1)}>Tentar de novo</Button>}>{loadError}</Alert>
+            : <ScheduleKanban schedules={kanbanList.filter(s => !isFinalStatus(s.status) || s.status === 'Concluída')} technicians={technicians} onOpen={setSelectedSchedule} onMove={handleKanbanMove} movingId={movingId} />}
+        </>
+      )}
+
+      {adminMode && view === 'calendario' && (
+        <OperationalCalendar embedded sourceSchedules={schedules} sourceTechnicians={technicians} sourceCompanies={companies} onOpenSchedule={setSelectedSchedule} />
+      )}
+
+      {adminMode && view === 'indicadores' && (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-display text-lg font-semibold tracking-tight text-fg-1">Resultados do período</h2>
+            {monthNav}
+          </div>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <KpiCard label="Total no mês" value={stats.total} />
+            <KpiCard label="Agendadas" value={stats.scheduled} />
+            <KpiCard label="Concluídas" value={stats.completed} />
+            <KpiCard label="Canceladas" value={stats.canceled} />
+          </div>
+          <StatBlocks data={stats} />
+        </>
+      )}
+
+      {!adminMode && (
+        <>
+          {userKpis}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            {!isPrivileged || showMyRequests ? (
+              <SegmentedControl aria-label="Filtrar solicitações" className="sm:w-72" value={statusFilter} onChange={setStatusFilter} options={[{ value: 'active', label: 'Em andamento' }, { value: 'completed', label: 'Histórico' }]} />
+            ) : null}
+            <div className="min-w-0 flex-1">
+              <ScheduleSearchBar searchTerm={searchTerm} setSearchTerm={setSearchTerm} isPrivileged={false} onExportPDF={handleExportPDF} onExportExcel={handleExportExcel} isExporting={isExporting} />
+            </div>
+          </div>
+          {renderList()}
+        </>
+      )}
+
+      {selectedSchedule && (
+        <TrackingModal
+          schedule={selectedSchedule}
+          technicians={technicians}
+          companies={companies}
+          onClose={() => setSelectedSchedule(null)}
+          onUpdate={handleUpdateSchedule}
+          onDelete={handleDeleteSchedule}
+          currentUser={user}
+        />
+      )}
+    </PageContainer>
   );
 };

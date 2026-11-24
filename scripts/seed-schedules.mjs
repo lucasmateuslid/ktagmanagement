@@ -71,7 +71,7 @@ plan.forEach(([offset, status], i) => {
   const tech = NEEDS_TECH.has(status) ? technicians[i % 6] : undefined;
   const date = day(offset);
   const time = times[i % times.length];
-  const created = new Date(`${date}T08:00:00`).getTime() - (2 + (i % 3)) * DAY;
+  const created = Math.min(new Date(`${date}T08:00:00`).getTime() - (2 + (i % 3)) * DAY, now - (1 + (i % 7)) * 5 * 3_600_000); // nunca no futuro
   const confirmed = !['Solicitada', 'Em análise', 'Em orçamento', 'Cancelada'].includes(status);
   const id = `seed-ag-${String(i + 1).padStart(2, '0')}`;
   batch.set(db.doc(path(`schedules/${id}`)), {

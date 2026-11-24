@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Schedule, Technician } from '../../../types';
 import { applyKanbanMove, canMoveKanban, laneForSchedule } from './scheduleKanban';
-import { countQueues, firstName, getDelayState, sortQueue, statusTone } from './scheduleDomain';
+import { countQueues, firstName, getDelayState, scheduleMatchesSearch, sortQueue, statusTone } from './scheduleDomain';
 import { buildTechnicianWeek } from './technicianWeek';
 
 const base = (over: Partial<Schedule> = {}): Schedule => ({
@@ -57,7 +57,7 @@ describe('quadro', () => {
   it('registra o movimento no histórico', () => {
     const moved = applyKanbanMove(base(), 'em_servico', 'Admin', 5);
     expect(moved.status).toBe('Em andamento');
-    expect(moved.history.at(-1)).toMatchObject({ actionBy: 'Admin', statusSnapshot: 'Em andamento' });
+    expect(moved.history[moved.history.length - 1]).toMatchObject({ actionBy: 'Admin', statusSnapshot: 'Em andamento' });
   });
 });
 
@@ -77,5 +77,32 @@ describe('grade semanal da equipe', () => {
     expect(zeca.cells[1].schedules).toHaveLength(1);
     expect(zeca.cells[2].unavailable).toBe(true);
     expect(week.unassigned[3].schedules).toHaveLength(1);
+  });
+});
+
+describe('busca', () => {
+  it('encontra por placa, cliente e telefone e tolera campos ausentes', () => {
+    const s = base({ clientName: 'Maria Souza', clientPhone: '84988880001', clientId: undefined, locationAddress: undefined as unknown as string });
+    expect(scheduleMatchesSearch(s, 'aaa0')).toBe(true);
+    expect(scheduleMatchesSearch(s, 'maria')).toBe(true);
+    expect(scheduleMatchesSearch(s, '(84) 98888')).toBe(true);
+    expect(scheduleMatchesSearch(s, 'zzz')).toBe(false);
+    expect(scheduleMatchesSearch(s, '')).toBe(true);
+  });
+});
+
+import { eventsByDay, monthCells } from './calendarGrid';
+
+describe('calendário', () => {
+  it('mês em semanas completas começando na segunda', () => {
+    const cells = monthCells(new Date(2026, 10, 24));
+    expect(cells).toHaveLength(42);
+    expect(cells[0]).toEqual({ date: '2026-10-26', inMonth: false });
+    expect(cells.filter(c => c.inMonth)).toHaveLength(30);
+  });
+  it('agrupa por dia só serviços com data e status de calendário, ordenados por hora', () => {
+    const map = eventsByDay([base({ id: 'b', confirmedTime: '10:00' }), base({ id: 'a', confirmedTime: '08:00' }), base({ id: 'c', status: 'Cancelada' }), base({ id: 'd', status: 'Solicitada' }), base({ id: 'e', confirmedDate: undefined, preferredDate: 'x' })]);
+    expect(map.get('2026-11-24')?.map(s => s.id)).toEqual(['a', 'b']);
+    expect(map.size).toBe(1);
   });
 });

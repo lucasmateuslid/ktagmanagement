@@ -46,6 +46,7 @@ describe('scheduleDates', () => {
     expect(formatDuration(35)).toBe('35min');
     expect(formatDuration(125)).toBe('2h 05min');
     expect(formatDuration(120)).toBe('2h');
+    expect(formatDuration(60 * 50)).toBe('2d 2h');
     expect(formatBrl(1234.5).replace(/\s/g, ' ')).toBe('R$ 1.234,50');
   });
 });

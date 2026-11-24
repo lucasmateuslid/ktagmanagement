@@ -1,553 +1,398 @@
-
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Activity, CalendarDays, ChevronLeft, ChevronRight, RotateCcw, RotateCw, Wrench, Search } from 'lucide-react';
 import { storage } from '../services/storage';
 import { Schedule, Technician, Company } from '../types';
 import { useAuth } from '../contexts/AuthContext';
-import { ChevronLeft, ChevronRight, User, MapPin, CalendarDays, Clock, MoreHorizontal, Wrench, Activity, RotateCcw, Filter, FileText, DollarSign, SearchCheck } from 'lucide-react';
 import { TrackingModal } from '../components/TrackingModal';
 import { useNotification } from '../contexts/NotificationContext';
 import { TechnicianAvailabilityAlert } from '../components/TechnicianAvailabilityAlert';
 import { whatsappService } from '../services/whatsappService';
+import { Alert, Badge, Button, IconButton, PageContainer, PageHeader, SegmentedControl, Select, Skeleton } from '../components/ui';
+import { formatBrDate, parseISODate, toLocalISODate, weekDays } from '../utils/scheduleDates';
+import { buildTechnicianWeek } from './schedules/utils/technicianWeek';
+import { CALENDAR_STATUSES, eventsByDay, monthCells } from './schedules/utils/calendarGrid';
+import { firstName, getDelayState, technicianName } from './schedules/utils/scheduleDomain';
+import { cn } from '../lib/utils';
 
-type ViewMode = 'month' | 'week' | 'day';
+type ViewMode = 'month' | 'week' | 'day' | 'team';
 
-// --- CONFIGURAÇÃO VISUAL (CORES) ---
-const getServiceStyle = (type: string) => {
-    switch (type) {
-        case 'Instalação': 
-            return { 
-                bg: 'bg-blue-100/80 dark:bg-blue-900/40', 
-                border: 'border-blue-200 dark:border-blue-700',
-                text: 'text-blue-900 dark:text-blue-100',
-                subtext: 'text-blue-700 dark:text-blue-300',
-                icon: Wrench
-            };
-        case 'Manutenção': 
-            return { 
-                bg: 'bg-orange-100/80 dark:bg-orange-900/40', 
-                border: 'border-orange-200 dark:border-orange-700',
-                text: 'text-orange-900 dark:text-orange-100',
-                subtext: 'text-orange-700 dark:text-orange-300',
-                icon: Activity
-            };
-        case 'Retirada': 
-            return { 
-                bg: 'bg-red-100/80 dark:bg-red-900/40', 
-                border: 'border-red-200 dark:border-red-700',
-                text: 'text-red-900 dark:text-red-100',
-                subtext: 'text-red-700 dark:text-red-300',
-                icon: RotateCcw
-            };
-        default: 
-            return { 
-                bg: 'bg-zinc-100 dark:bg-zinc-800', 
-                border: 'border-zinc-200 dark:border-zinc-700',
-                text: 'text-zinc-900 dark:text-zinc-100',
-                subtext: 'text-zinc-500 dark:text-zinc-400',
-                icon: CalendarDays
-            };
-    }
-};
+const WEEKDAYS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+const HOURS = Array.from({ length: 14 }, (_, i) => i + 7); // 07:00 a 20:00
 
-// --- COMPONENTE CARD DE EVENTO ---
-interface EventCardProps {
-    ev: Schedule;
-    mode: ViewMode;
-    technicians: Technician[];
-    onSelect: (s: Schedule) => void;
+const ServiceIcon: React.FC<{ type: string }> = ({ type }) =>
+  type === 'Instalação' ? <Wrench size={14} aria-hidden /> : type === 'Manutenção' ? <Activity size={14} aria-hidden /> : type === 'Retirada' ? <RotateCcw size={14} aria-hidden /> : <Search size={14} aria-hidden />;
+const eventTime = (s: Schedule) => s.confirmedTime || s.preferredTime || '';
+
+interface CalendarProps {
+  /** Dentro da Central de agendamentos: sem cabeçalho de página nem modal próprio. */
+  embedded?: boolean;
+  sourceSchedules?: Schedule[];
+  sourceTechnicians?: Technician[];
+  sourceCompanies?: Company[];
+  onOpenSchedule?: (schedule: Schedule) => void;
 }
 
-const EventCard: React.FC<EventCardProps> = ({ ev, mode, technicians, onSelect }) => {
-    const tech = technicians.find(t => t.id === ev.technicianId);
-    const techColor = tech?.color || '#a1a1aa'; 
-    const style = getServiceStyle(ev.serviceType);
-    const ServiceIcon = style.icon;
-
-    // Layout Compacto (Visão Mês e Semana)
-    if (mode === 'month' || mode === 'week') {
-        const isWeek = mode === 'week';
-        
-        return (
-            <div 
-                onClick={(e) => { e.stopPropagation(); onSelect(ev); }} 
-                className={`
-                    group relative rounded-lg border-l-[3px] shadow-sm hover:shadow-md transition-all cursor-pointer overflow-hidden flex flex-col justify-center
-                    ${style.bg}
-                    ${isWeek ? 'p-2 mb-2 min-h-[50px]' : 'py-1.5 px-2 mb-1.5'}
-                `}
-                style={{ borderLeftColor: techColor }}
-            >
-                {/* Header: Placa e Hora */}
-                <div className="flex justify-between items-center gap-1 mb-0.5">
-                    <span className={`font-black truncate ${isWeek ? 'text-xs' : 'text-[10px]'} ${style.text}`}>
-                        {ev.vehiclePlate}
-                    </span>
-                    <span className={`font-mono font-bold px-1.5 rounded ${style.border} bg-white/50 dark:bg-black/20 ${style.subtext} ${isWeek ? 'text-[10px]' : 'text-[9px]'}`}>
-                        {ev.confirmedTime}
-                    </span>
-                </div>
-
-                {/* Body: Serviço e Modelo (Modelo só aparece na semana) */}
-                <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                        <div className={`w-1.5 h-1.5 rounded-full shrink-0 ${style.subtext.includes('blue') ? 'bg-blue-500' : style.subtext.includes('orange') ? 'bg-orange-500' : 'bg-red-500'}`} />
-                        <span className={`font-bold truncate ${style.subtext} ${isWeek ? 'text-[9px]' : 'text-[8px]'}`}>
-                            {ev.serviceType}
-                        </span>
-                    </div>
-                    
-                    {isWeek && (
-                        <span className={`text-[9px] font-medium truncate opacity-70 max-w-[50%] text-right ${style.text}`}>
-                            {ev.vehicleModel.split(' ')[0]}
-                        </span>
-                    )}
-                </div>
-            </div>
-        );
-    }
-
-    // Layout Detalhado (Apenas Visão Dia - Cards Horizontais)
-    return (
-        <div 
-          onClick={(e) => { e.stopPropagation(); onSelect(ev); }} 
-          className={`relative rounded-2xl shadow-sm border cursor-pointer hover:shadow-lg hover:scale-[1.01] transition-all p-3 sm:p-4 flex flex-col justify-between h-full w-full min-w-0 md:min-w-[280px] ${style.bg} ${style.border}`}
-        >
-            {/* Faixa lateral do técnico */}
-            <div className="absolute left-0 top-4 bottom-4 w-1 rounded-r-full" style={{ backgroundColor: techColor }} />
-
-            <div className="pl-3">
-                {/* Header: Hora e Técnico */}
-                <div className="flex justify-between items-start mb-3">
-                    <span className={`font-mono font-black text-xs px-2.5 py-1 rounded-lg bg-white/80 dark:bg-black/20 backdrop-blur-sm ${style.text} shadow-sm`}>
-                        {ev.confirmedTime}
-                    </span>
-                    
-                    {tech && (
-                        <div className="flex items-center gap-2 pl-2 pr-1 py-1 bg-white/60 dark:bg-black/20 rounded-full border border-white/50 dark:border-white/10 backdrop-blur-sm">
-                            <span className={`text-[9px] font-bold uppercase truncate max-w-[70px] ${style.text}`}>{tech.name.split(' ')[0]}</span>
-                            <div 
-                                className="w-5 h-5 rounded-full flex items-center justify-center text-[9px] font-black text-white shadow-sm shrink-0 border border-white/20" 
-                                style={{ backgroundColor: techColor }}
-                                title={tech.name}
-                            >
-                                {tech.name.charAt(0)}
-                            </div>
-                        </div>
-                    )}
-                </div>
-
-                {/* Info Principal */}
-                <div className="space-y-1 mb-2">
-                    <div className={`flex items-center gap-1.5 text-[9px] font-black uppercase tracking-wider ${style.subtext}`}>
-                        <div className={`p-1 rounded-md bg-white/50 dark:bg-black/10`}>
-                            <ServiceIcon size={10} /> 
-                        </div>
-                        {ev.serviceType}
-                    </div>
-                    <h4 className={`text-2xl font-display font-black uppercase tracking-tighter leading-none ${style.text}`}>{ev.vehiclePlate}</h4>
-                    <div className="flex items-center justify-between gap-2">
-                        <p className={`text-[10px] font-bold uppercase truncate opacity-80 ${style.text}`}>{ev.vehicleModel}</p>
-                        {ev.fipeValue && (
-                            <div className="flex items-center gap-1 px-1.5 py-0.5 bg-white/40 dark:bg-black/10 rounded border border-white/20">
-                                <DollarSign size={8} className={style.subtext} />
-                                <span className={`text-[8px] font-black ${style.subtext}`}>{ev.fipeValue}</span>
-                            </div>
-                        )}
-                    </div>
-                    
-                    {/* Novos Detalhes: Cliente e Notas */}
-                    <div className="mt-2 space-y-1">
-                        <div className="flex items-center gap-1.5">
-                            <User size={10} className="text-zinc-400" />
-                            <span className={`text-[10px] font-bold truncate ${style.text}`}>
-                                {ev.clientName || ev.requesterName}
-                            </span>
-                        </div>
-                        {ev.notes && (
-                            <div className="flex items-start gap-1.5">
-                                <FileText size={10} className="text-zinc-400 mt-0.5 shrink-0" />
-                                <span className={`text-[9px] font-medium line-clamp-2 italic opacity-70 ${style.text}`}>
-                                    {ev.notes}
-                                </span>
-                            </div>
-                        )}
-                        {ev.status === 'Em análise' && (
-                            <div className="flex items-center gap-1.5 mt-1 pt-1 border-t border-white/20">
-                                <SearchCheck size={10} className="text-amber-600 dark:text-amber-400" />
-                                <span className={`text-[9px] font-black uppercase tracking-widest ${style.subtext}`}>
-                                    Análise: {ev.history.slice().reverse().find(h => h.action === 'Verificando' || h.action === 'Assumiu' || h.statusSnapshot === 'Em análise')?.actionBy || '--'}
-                                </span>
-                            </div>
-                        )}
-                    </div>
-                </div>
-            </div>
-            
-            {/* Footer: Endereço */}
-            <div className={`flex items-start gap-2 text-[9px] pt-3 border-t ${style.border} ${style.subtext} pl-3`}>
-                <MapPin size={12} className="shrink-0 mt-0.5" />
-                <span className="font-medium leading-tight line-clamp-2">{ev.locationAddress}</span>
-            </div>
-        </div>
-    );
-};
-
-export const Calendar = () => {
-  const { user } = useAuth();
-  const { addNotification } = useNotification();
-  const [schedules, setSchedules] = useState<Schedule[]>([]);
-  const [technicians, setTechnicians] = useState<Technician[]>([]);
-  const [companies, setCompanies] = useState<Company[]>([]);
-  const [currentDate, setCurrentDate] = useState(new Date());
-  const [viewMode, setViewMode] = useState<ViewMode>('month');
-  
-  const [selectedSchedule, setSelectedSchedule] = useState<Schedule | null>(null);
-  
-  const todayRef = useRef<HTMLDivElement>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  const MAX_EVENTS_MONTH_VIEW = 4;
-
-  useEffect(() => {
-    loadData();
-  }, [user]);
-
-  const loadData = async () => {
-    if (!user) return;
-    
-    const techs = await storage.getTechnicians();
-    let queryId = user.id;
-    if (user.role === 'technician' || user.role === 'admin_tecnico') {
-        const tech = techs.find(t => t.email?.toLowerCase() === user.email.toLowerCase());
-        if (tech) queryId = tech.id;
-    }
-
-    const [sch, comps] = await Promise.all([
-        storage.getSchedules((user.role === 'admin' || user.role === 'moderator' || user.role === 'admin_tecnico') ? 'admin' : user.role || 'user', queryId), 
-        storage.getCompanies()
-    ]);
-    setSchedules(sch.filter(s => ['Confirmada', 'Reagendada', 'Concluída'].includes(s.status)));
-    setTechnicians(techs);
-    setCompanies(comps);
-  };
-
-  const handleUpdateSchedule = async (updated: Schedule) => {
-      try {
-          const previousSchedule = schedules.find(s => s.id === updated.id);
-          const statusChanged = previousSchedule && previousSchedule.status !== updated.status;
-          
-          await storage.saveSchedule(updated);
-          addNotification('success', 'Atualizado', 'Agendamento atualizado com sucesso.');
-          
-          if (statusChanged && updated.clientPhone) {
-              const msg = whatsappService.getScheduleStatusMessage(
-                  updated.clientName?.split(' ')[0] || updated.requesterName.split(' ')[0], 
-                  updated.vehiclePlate, 
-                  updated.status,
-                  updated.confirmedDate ? `${updated.confirmedDate.split('-').reverse().join('/')} às ${updated.confirmedTime}` : undefined
-              );
-              whatsappService.sendMessage(updated.clientPhone, msg);
-          }
-          
-          loadData();
-          setSelectedSchedule(updated);
-      } catch (e) {
-          addNotification('error', 'Erro', 'Falha ao salvar agendamento.');
-      }
-  };
-
-  const handleDeleteSchedule = async (id: string) => {
-      try {
-          await storage.deleteSchedule(id);
-          addNotification('success', 'Excluído', 'Agendamento removido com sucesso.');
-          loadData();
-          setSelectedSchedule(null);
-      } catch (e) {
-          addNotification('error', 'Erro', 'Falha ao excluir agendamento.');
-      }
-  };
-
-  useEffect(() => {
-    if (viewMode === 'month' && todayRef.current && containerRef.current) {
-        setTimeout(() => {
-            todayRef.current?.scrollIntoView({ 
-                behavior: 'smooth', 
-                block: 'center', 
-                inline: 'center' 
-            });
-        }, 300);
-    }
-  }, [viewMode, currentDate]);
-
-  const navigate = (direction: 'prev' | 'next') => {
-      const newDate = new Date(currentDate);
-      if (viewMode === 'month') {
-          newDate.setMonth(currentDate.getMonth() + (direction === 'next' ? 1 : -1));
-      } else if (viewMode === 'week') {
-          newDate.setDate(currentDate.getDate() + (direction === 'next' ? 7 : -7));
-      } else {
-          newDate.setDate(currentDate.getDate() + (direction === 'next' ? 1 : -1));
-      }
-      setCurrentDate(newDate);
-  };
-
-  const goToDayView = (dateStr: string) => {
-      const [y, m, d] = dateStr.split('-').map(Number);
-      const newDate = new Date(y, m - 1, d);
-      setCurrentDate(newDate);
-      setViewMode('day');
-  };
-
-  const getEventsForDate = (dateStr: string) => {
-      return schedules.filter(s => (s.confirmedDate || s.preferredDate) === dateStr)
-        .sort((a, b) => (a.confirmedTime || '').localeCompare(b.confirmedTime || ''));
-  };
-
-  const renderMonthView = () => {
-    const year = currentDate.getFullYear();
-    const month = currentDate.getMonth();
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
-    const firstDay = new Date(year, month, 1).getDay();
-    const todayStr = new Date().toISOString().split('T')[0];
-    
-    const cells = [];
-    
-    for (let i = 0; i < firstDay; i++) {
-        cells.push(<div key={`empty-${i}`} className="bg-zinc-50/50 dark:bg-zinc-950/30 border-b border-r border-zinc-100 dark:border-zinc-800 min-h-[60px] sm:min-h-[140px]"></div>);
-    }
-
-    for (let d = 1; d <= daysInMonth; d++) {
-        const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-        const dayEvents = getEventsForDate(dateStr);
-        const isToday = dateStr === todayStr;
-        
-        const visibleEvents = dayEvents.slice(0, MAX_EVENTS_MONTH_VIEW);
-        const hiddenCount = dayEvents.length - MAX_EVENTS_MONTH_VIEW;
-
-        cells.push(
-            <div 
-                key={d} 
-                ref={isToday ? todayRef : null}
-                className={`
-                    border-b border-r border-zinc-100 dark:border-zinc-800 p-1 sm:p-2 min-h-[60px] sm:min-h-[160px] flex flex-col relative group transition-colors
-                    ${isToday ? 'bg-white dark:bg-zinc-900 ring-2 ring-inset ring-primary-500 z-10' : 'bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-900/80'}
-                `}
-                onClick={() => goToDayView(dateStr)}
-            >
-                <div className="flex justify-between items-start mb-1 sm:mb-2">
-                    <span className={`
-                        text-[10px] sm:text-xs font-black w-5 h-5 sm:w-8 sm:h-8 flex items-center justify-center rounded-lg sm:rounded-xl transition-colors
-                        ${isToday ? 'bg-primary-500 text-white shadow-lg shadow-primary-500/30' : 'text-zinc-500 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-800'}
-                    `}>
-                        {d}
-                    </span>
-                    {dayEvents.length > 0 && (
-                        <span className="hidden sm:block text-[8px] sm:text-[9px] font-bold text-zinc-400 bg-zinc-50 dark:bg-zinc-800 px-1.5 sm:px-2 py-0.5 rounded-md sm:rounded-lg border border-zinc-100 dark:border-zinc-700">
-                            {dayEvents.length}
-                        </span>
-                    )}
-                </div>
-                
-                <div className="flex-1 w-full flex flex-row sm:flex-col flex-wrap gap-1 content-start">
-                    {visibleEvents.map(ev => (
-                        <EventCard key={ev.id} ev={ev} mode="month" technicians={technicians} onSelect={setSelectedSchedule} />
-                    ))}
-                    
-                    {hiddenCount > 0 && (
-                        <button 
-                            onClick={(e) => { e.stopPropagation(); goToDayView(dateStr); }}
-                            className="w-full mt-1 py-1 text-[9px] font-black uppercase text-zinc-400 hover:text-primary-500 hover:bg-zinc-50 dark:hover:bg-zinc-800 rounded transition-colors text-center flex items-center justify-center gap-1"
-                        >
-                            <PlusIconCount count={hiddenCount} />
-                        </button>
-                    )}
-                </div>
-            </div>
-        );
-    }
-
-    return (
-        <div ref={containerRef} className="flex-1 overflow-auto custom-scrollbar bg-white dark:bg-zinc-950">
-            <div className="grid grid-cols-7 w-full bg-zinc-50 dark:bg-zinc-950 border-t border-l border-zinc-100 dark:border-zinc-800">
-                {['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SAB'].map(day => (
-                    <div key={day} className="py-2 sm:py-4 text-center text-[8px] sm:text-[10px] font-black text-zinc-400 uppercase tracking-widest border-b border-r border-zinc-100 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 sticky top-0 z-20">{day}</div>
-                ))}
-                {cells}
-            </div>
-        </div>
-    );
-  };
-
-  const renderWeekView = () => {
-      const startOfWeek = new Date(currentDate);
-      startOfWeek.setDate(currentDate.getDate() - currentDate.getDay());
-      const weekDays = [];
-      for(let i=0; i<7; i++) {
-          const d = new Date(startOfWeek);
-          d.setDate(startOfWeek.getDate() + i);
-          weekDays.push(d);
-      }
-
-      return (
-          <div className="flex-1 overflow-auto custom-scrollbar">
-              <div className="grid grid-cols-7 min-w-[800px] lg:min-w-[1200px] h-full">
-                  {weekDays.map((day, idx) => {
-                      const dateStr = day.toISOString().split('T')[0];
-                      const events = getEventsForDate(dateStr);
-                      const isToday = new Date().toDateString() === day.toDateString();
-                      
-                      return (
-                          <div key={idx} className="flex flex-col border-r border-zinc-100 dark:border-zinc-800 last:border-r-0 min-h-[400px] sm:min-h-[600px]">
-                              <div 
-                                onClick={() => goToDayView(dateStr)}
-                                className={`p-2 sm:p-4 text-center border-b border-zinc-100 dark:border-zinc-800 cursor-pointer transition-colors sticky top-0 z-10 ${isToday ? 'bg-primary-500/5 backdrop-blur-md' : 'bg-white/90 dark:bg-zinc-900/90 backdrop-blur-md'}`}
-                              >
-                                  <p className={`text-[8px] sm:text-[10px] font-black uppercase tracking-widest ${isToday ? 'text-primary-600 dark:text-primary-400' : 'text-zinc-400'}`}>
-                                      {['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SAB'][idx]}
-                                  </p>
-                                  <div className={`w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl flex items-center justify-center mx-auto mt-1 sm:mt-2 text-sm sm:text-lg ${isToday ? 'bg-primary-500 text-white font-black shadow-lg shadow-primary-500/30' : 'text-zinc-700 dark:text-white font-bold bg-zinc-100 dark:bg-zinc-800'}`}>
-                                      {day.getDate()}
-                                  </div>
-                              </div>
-                              <div className="flex-1 p-1 sm:p-2 bg-zinc-50/50 dark:bg-zinc-950/50">
-                                  {events.map(ev => <EventCard key={ev.id} ev={ev} mode="week" technicians={technicians} onSelect={setSelectedSchedule} />)}
-                              </div>
-                          </div>
-                      );
-                  })}
-              </div>
-          </div>
-      );
-  };
-
-  const renderDayView = () => {
-      const dateStr = currentDate.toISOString().split('T')[0];
-      const events = getEventsForDate(dateStr);
-      const hours = Array.from({length: 14}, (_, i) => i + 7); // 07:00 to 20:00
-
-      return (
-          <div className="flex-1 overflow-y-auto custom-scrollbar bg-white dark:bg-zinc-900 relative">
-              {hours.map(hour => {
-                  const hourEvents = events.filter(ev => parseInt(ev.confirmedTime?.split(':')[0] || '0') === hour);
-                  
-                  return (
-                    <div key={hour} className="flex flex-col md:flex-row border-b border-zinc-100 dark:border-zinc-800 md:min-h-[160px] group">
-                        <div className="w-full md:w-20 flex-shrink-0 border-b md:border-b-0 md:border-r border-zinc-100 dark:border-zinc-800 py-1 px-4 md:p-4 text-left md:text-right bg-zinc-50/30 dark:bg-zinc-950/20">
-                            <span className="text-[10px] md:text-sm font-mono text-zinc-400 font-bold">{String(hour).padStart(2, '0')}:00</span>
-                        </div>
-                        <div className="flex-1 p-2 md:p-4 flex flex-col md:flex-row gap-2 md:gap-4 overflow-x-auto no-scrollbar items-stretch md:items-start min-h-[40px] md:min-h-0">
-                            {hourEvents.length === 0 ? (
-                                <div className="w-full h-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                                    <div className="w-full border-t-2 border-dashed border-zinc-100 dark:border-zinc-800/50"></div>
-                                </div>
-                            ) : (
-                                hourEvents.map(ev => (
-                                    <div key={ev.id} className="w-full md:min-w-[300px] md:w-auto h-auto md:h-full">
-                                        <EventCard ev={ev} mode="day" technicians={technicians} onSelect={setSelectedSchedule} />
-                                    </div>
-                                ))
-                            )}
-                        </div>
-                    </div>
-                  );
-              })}
-              
-              <button 
-                onClick={() => setViewMode('month')} 
-                className="absolute bottom-8 right-8 bg-zinc-900 dark:bg-white text-white dark:text-black px-8 py-4 rounded-full font-black uppercase text-xs tracking-widest shadow-2xl hover:scale-105 transition-all z-20 flex items-center gap-3"
-              >
-                <CalendarDays size={18}/> Voltar ao Mês
-              </button>
-          </div>
-      );
-  };
-
-  const getHeaderText = () => {
-      const locale = 'pt-BR';
-      const optionsMonth = { month: 'long', year: 'numeric' } as const;
-      const optionsDay = { weekday: 'long', day: 'numeric', month: 'long' } as const;
-
-      if (viewMode === 'day') return currentDate.toLocaleDateString(locale, optionsDay);
-      if (viewMode === 'month') return currentDate.toLocaleDateString(locale, optionsMonth);
-      
-      // Week Logic
-      const start = new Date(currentDate);
-      start.setDate(currentDate.getDate() - currentDate.getDay());
-      const end = new Date(start);
-      end.setDate(start.getDate() + 6);
-      return `${start.getDate()} - ${end.toLocaleDateString(locale, optionsDay)}`;
-  };
-
+/** Botão de serviço (semana, dia e equipe): hora, placa, serviço e técnico; borda lateral na cor do técnico. */
+const EventButton: React.FC<{ ev: Schedule; technicians: Technician[]; onSelect: (s: Schedule) => void; compact?: boolean }> = ({ ev, technicians, onSelect, compact }) => {
+  const tech = technicians.find(t => t.id === ev.technicianId);
+  const overdue = getDelayState(ev).isOverdue;
   return (
-    <div className="h-full pb-6 flex flex-col">
-        {selectedSchedule && (
-            <TrackingModal 
-                schedule={selectedSchedule} 
-                technicians={technicians} 
-                companies={companies}
-                onClose={() => setSelectedSchedule(null)} 
-                onUpdate={handleUpdateSchedule}
-                onDelete={handleDeleteSchedule}
-                currentUser={user}
-            />
-        )}
-
-        <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center gap-6 mb-8 px-2">
-            <div className="w-full xl:w-auto">
-                <h1 className="text-3xl font-display font-black text-zinc-900 dark:text-white uppercase tracking-tight">Agenda Operacional</h1>
-                <div className="flex flex-wrap gap-4 mt-4">
-                    {/* Legenda de Serviços */}
-                    <div className="flex items-center gap-2 px-3 py-1.5 bg-blue-50 dark:bg-blue-900/20 rounded-lg border border-blue-100 dark:border-blue-800">
-                        <Wrench size={12} className="text-blue-500" />
-                        <span className="text-[10px] font-black text-blue-700 dark:text-blue-300 uppercase">Instalação</span>
-                    </div>
-                    <div className="flex items-center gap-2 px-3 py-1.5 bg-orange-50 dark:bg-orange-900/20 rounded-lg border border-orange-100 dark:border-orange-800">
-                        <Activity size={12} className="text-orange-500" />
-                        <span className="text-[10px] font-black text-orange-700 dark:text-orange-300 uppercase">Manutenção</span>
-                    </div>
-                    <div className="flex items-center gap-2 px-3 py-1.5 bg-red-50 dark:bg-red-900/20 rounded-lg border border-red-100 dark:border-red-800">
-                        <RotateCcw size={12} className="text-red-500" />
-                        <span className="text-[10px] font-black text-red-700 dark:text-red-300 uppercase">Retirada</span>
-                    </div>
-                </div>
-            </div>
-            
-            <div className="flex flex-col sm:flex-row items-stretch gap-4 w-full xl:w-auto">
-                <div className="bg-zinc-100 dark:bg-zinc-900 p-1.5 rounded-2xl flex gap-1 justify-between sm:justify-start">
-                    {(['month', 'week', 'day'] as ViewMode[]).map(mode => (
-                        <button 
-                            key={mode}
-                            onClick={() => setViewMode(mode)} 
-                            className={`flex-1 sm:flex-none px-6 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${viewMode === mode ? 'bg-white dark:bg-zinc-800 text-black dark:text-white shadow-md' : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-300'}`}
-                        >
-                            {mode === 'month' ? 'Mês' : mode === 'week' ? 'Semana' : 'Dia'}
-                        </button>
-                    ))}
-                </div>
-
-                <div className="flex items-center justify-between gap-4 bg-white dark:bg-zinc-900 p-2 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-sm flex-1 sm:flex-none min-w-[300px]">
-                    <button onClick={() => navigate('prev')} className="p-3 hover:bg-zinc-50 dark:hover:bg-zinc-800 rounded-xl text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-all"><ChevronLeft size={20}/></button>
-                    <span className="font-black uppercase text-sm truncate flex-1 text-center text-zinc-900 dark:text-white tracking-tight">{getHeaderText()}</span>
-                    <button onClick={() => navigate('next')} className="p-3 hover:bg-zinc-50 dark:hover:bg-zinc-800 rounded-xl text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-all"><ChevronRight size={20}/></button>
-                </div>
-            </div>
-        </div>
-
-        <TechnicianAvailabilityAlert />
-
-        <div className="bg-white dark:bg-zinc-900 rounded-[40px] border border-zinc-200 dark:border-zinc-800 overflow-hidden flex-1 shadow-sm flex flex-col relative">
-            {viewMode === 'month' && renderMonthView()}
-            {viewMode === 'week' && renderWeekView()}
-            {viewMode === 'day' && renderDayView()}
-        </div>
-    </div>
+    <button
+      type="button"
+      onClick={() => onSelect(ev)}
+      style={{ borderLeftColor: tech?.color || undefined }}
+      className={cn('flex min-h-12 w-full flex-col gap-0.5 rounded-lg border border-l-4 bg-surface-2 px-3 py-2 text-left transition-colors duration-quick hover:border-line-strong', overdue ? 'border-danger' : 'border-line', !tech?.color && 'border-l-line-strong')}
+    >
+      <span className="flex items-center justify-between gap-2 text-caption text-fg-2 tabular-nums">
+        <span>{eventTime(ev) || 'Sem hora'}</span>
+        <ServiceIcon type={ev.serviceType} />
+      </span>
+      <span className="font-mono text-sm font-semibold text-fg-1">{ev.vehiclePlate}</span>
+      {!compact && <span className="truncate text-caption text-fg-2">{ev.serviceType} · {tech ? firstName(tech.name) : 'Sem técnico'}</span>}
+      <span className="sr-only">{ev.status}{overdue ? ', atrasado' : ''}</span>
+    </button>
   );
 };
 
-// Componente Auxiliar para o ícone de +X
-const PlusIconCount = ({ count }: { count: number }) => (
-    <>
-        <MoreHorizontal size={14} />
-        <span className="font-bold tracking-wide">Ver +{count}</span>
-    </>
-);
+export const Calendar: React.FC<CalendarProps> = ({ embedded, sourceSchedules, sourceTechnicians, sourceCompanies, onOpenSchedule }) => {
+  const { user } = useAuth();
+  const { addNotification } = useNotification();
+  const [ownSchedules, setOwnSchedules] = useState<Schedule[]>([]);
+  const [ownTechnicians, setOwnTechnicians] = useState<Technician[]>([]);
+  const [ownCompanies, setOwnCompanies] = useState<Company[]>([]);
+  const [loading, setLoading] = useState(!sourceSchedules);
+  const [loadError, setLoadError] = useState('');
+  const [currentDate, setCurrentDate] = useState(() => { const d = new Date(); d.setHours(12, 0, 0, 0); return d; });
+  const [viewMode, setViewMode] = useState<ViewMode>('month');
+  const [techFilter, setTechFilter] = useState('all');
+  const [selectedSchedule, setSelectedSchedule] = useState<Schedule | null>(null);
+
+  const schedules = sourceSchedules ?? ownSchedules;
+  const technicians = sourceTechnicians ?? ownTechnicians;
+  const companies = sourceCompanies ?? ownCompanies;
+  const open = onOpenSchedule ?? setSelectedSchedule;
+
+  const [reloadKey, setReloadKey] = useState(0);
+  const reload = useCallback(() => setReloadKey(k => k + 1), []);
+
+  useEffect(() => {
+    if (!user || sourceSchedules) return;
+    let cancelled = false;
+    const run = async () => {
+      try {
+        const techs = await storage.getTechnicians();
+        let queryId = user.id;
+        if (user.role === 'technician' || user.role === 'admin_tecnico') {
+          const tech = techs.find(t => t.email?.toLowerCase() === user.email?.toLowerCase());
+          if (tech) queryId = tech.id;
+        }
+        const [sch, comps] = await Promise.all([
+          storage.getSchedules((user.role === 'admin' || user.role === 'moderator' || user.role === 'admin_tecnico') ? 'admin' : user.role || 'user', queryId),
+          storage.getCompanies(),
+        ]);
+        if (cancelled) return;
+        setOwnSchedules(sch);
+        setOwnTechnicians(techs);
+        setOwnCompanies(comps);
+        setLoadError('');
+      } catch {
+        if (!cancelled) setLoadError('Não foi possível carregar a agenda. Verifique a conexão e tente de novo.');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    run();
+    return () => { cancelled = true; };
+  }, [user, sourceSchedules, reloadKey]);
+
+  const handleUpdateSchedule = async (updated: Schedule) => {
+    try {
+      const previous = schedules.find(s => s.id === updated.id);
+      await storage.saveSchedule(updated);
+      addNotification('success', 'Atualizado', 'Agendamento atualizado com sucesso.');
+      if (previous && previous.status !== updated.status && updated.clientPhone) {
+        whatsappService.sendMessage(updated.clientPhone, whatsappService.getScheduleStatusMessage(
+          firstName(updated.clientName || updated.requesterName), updated.vehiclePlate, updated.status,
+          updated.confirmedDate ? `${formatBrDate(updated.confirmedDate)} às ${updated.confirmedTime || 'horário a definir'}` : undefined,
+        ));
+      }
+      reload();
+      setSelectedSchedule(updated);
+    } catch { addNotification('error', 'Erro', 'Falha ao salvar agendamento.'); }
+  };
+
+  const handleDeleteSchedule = async (id: string) => {
+    try {
+      await storage.deleteSchedule(id);
+      addNotification('success', 'Excluído', 'Agendamento removido com sucesso.');
+      reload();
+      setSelectedSchedule(null);
+    } catch { addNotification('error', 'Erro', 'Falha ao excluir agendamento.'); }
+  };
+
+  const visible = useMemo(() => schedules.filter(s => techFilter === 'all' || (techFilter === 'none' ? !s.technicianId : s.technicianId === techFilter)), [schedules, techFilter]);
+  const byDay = useMemo(() => eventsByDay(visible), [visible]);
+  const todayKey = toLocalISODate(new Date());
+  const currentKey = toLocalISODate(currentDate);
+
+  const navigate = (direction: -1 | 1) => {
+    const next = new Date(currentDate);
+    if (viewMode === 'month') { next.setDate(1); next.setMonth(currentDate.getMonth() + direction); }
+    else if (viewMode === 'day') next.setDate(currentDate.getDate() + direction);
+    else next.setDate(currentDate.getDate() + 7 * direction);
+    setCurrentDate(next);
+  };
+
+  const goToDay = (dateKey: string) => {
+    const d = parseISODate(dateKey);
+    if (!d) return;
+    setCurrentDate(d);
+    setViewMode('day');
+  };
+
+  const headerText = (() => {
+    if (viewMode === 'day') return currentDate.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+    if (viewMode === 'month') return currentDate.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+    const days = weekDays(currentDate);
+    const a = days[0], b = days[6];
+    return `${a.getDate()} ${a.getMonth() === b.getMonth() ? '' : a.toLocaleDateString('pt-BR', { month: 'short' }) + ' '}a ${b.toLocaleDateString('pt-BR', { day: 'numeric', month: 'short', year: 'numeric' })}`;
+  })();
+
+  // Serviços de hoje que começam em menos de 1 h
+  const soon = useMemo(() => (byDay.get(todayKey) || []).filter(s => { const m = getDelayState(s).minutesToStart; return m !== null && m >= 0 && m <= 60 && !['Concluída', 'Frustrada'].includes(s.status); }), [byDay, todayKey]);
+
+  const dayLabel = (key: string) => { const d = parseISODate(key); return d ? d.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }) : key; };
+
+  // ---- Mês ----
+  const renderMonth = () => {
+    const cells = monthCells(currentDate);
+    const withEvents = cells.filter(c => c.inMonth && byDay.has(c.date));
+    return (
+      <>
+        <div className="hidden md:block">
+          <div className="grid grid-cols-7 border-b border-line bg-surface-2 text-center text-caption text-fg-2">
+            {WEEKDAYS.map(w => <div key={w} className="py-2">{w}</div>)}
+          </div>
+          <div className="grid grid-cols-7">
+            {cells.map(({ date, inMonth }) => {
+              const list = byDay.get(date) || [];
+              const day = Number(date.slice(8));
+              return (
+                <button
+                  key={date}
+                  type="button"
+                  onClick={() => goToDay(date)}
+                  aria-label={`${dayLabel(date)}: ${list.length} ${list.length === 1 ? 'serviço' : 'serviços'}. Abrir o dia`}
+                  className={cn('flex min-h-28 flex-col gap-1 border-b border-r border-line p-2 text-left transition-colors duration-quick hover:bg-surface-2', !inMonth && 'bg-surface-2/50 text-fg-3')}
+                >
+                  <span className={cn('inline-flex h-7 w-7 items-center justify-center rounded-full text-sm tabular-nums', date === todayKey ? 'bg-accent font-semibold text-fg-on-accent' : inMonth ? 'text-fg-1' : 'text-fg-3')}>{day}</span>
+                  {list.slice(0, 3).map(ev => (
+                    <span key={ev.id} className="flex items-center gap-1.5 truncate text-caption text-fg-1">
+                      <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-fg-3" style={{ backgroundColor: technicians.find(t => t.id === ev.technicianId)?.color }} />
+                      <span className="tabular-nums text-fg-2">{eventTime(ev)}</span>
+                      <span className="truncate font-mono">{ev.vehiclePlate}</span>
+                    </span>
+                  ))}
+                  {list.length > 3 && <span className="text-caption text-fg-2">+{list.length - 3} {list.length - 3 === 1 ? 'serviço' : 'serviços'}</span>}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <div className="space-y-2 p-3 md:hidden">
+          {withEvents.length === 0 && <p className="px-2 py-8 text-center text-sm text-fg-2">Nenhum serviço neste mês.</p>}
+          {withEvents.map(({ date }) => (
+            <button key={date} type="button" onClick={() => goToDay(date)} className={cn('flex w-full items-center gap-3 rounded-xl border bg-surface p-3 text-left', date === todayKey ? 'border-accent' : 'border-line')}>
+              <span className="flex w-12 shrink-0 flex-col items-center"><span className="text-caption text-fg-2">{WEEKDAYS[(parseISODate(date)!.getDay() + 6) % 7]}</span><span className="text-xl font-semibold tabular-nums text-fg-1">{Number(date.slice(8))}</span></span>
+              <span className="min-w-0 flex-1 space-y-0.5">
+                {(byDay.get(date) || []).slice(0, 3).map(ev => <span key={ev.id} className="flex gap-2 text-sm"><span className="tabular-nums text-fg-2">{eventTime(ev)}</span><span className="truncate font-mono text-fg-1">{ev.vehiclePlate}</span></span>)}
+                {(byDay.get(date) || []).length > 3 && <span className="text-caption text-fg-2">+{(byDay.get(date) || []).length - 3} serviços</span>}
+              </span>
+              <ChevronRight size={16} aria-hidden className="text-fg-3" />
+            </button>
+          ))}
+        </div>
+      </>
+    );
+  };
+
+  // ---- Semana ----
+  const renderWeek = () => {
+    const days = weekDays(currentDate).map(toLocalISODate);
+    return (
+      <div className="grid grid-cols-1 md:grid-cols-7">
+        {days.map((key, i) => {
+          const list = byDay.get(key) || [];
+          return (
+            <section key={key} aria-label={dayLabel(key)} className={cn('border-b border-line p-3 md:border-b-0 md:border-r md:last:border-r-0', key === todayKey && 'bg-accent-soft')}>
+              <button type="button" onClick={() => goToDay(key)} className="mb-2 flex min-h-10 w-full items-baseline gap-2 rounded-md text-left">
+                <span className="text-caption text-fg-2">{WEEKDAYS[i]}</span>
+                <span className={cn('text-lg font-semibold tabular-nums', key === todayKey ? 'text-accent' : 'text-fg-1')}>{Number(key.slice(8))}</span>
+              </button>
+              <div className="space-y-2">
+                {list.length === 0 ? <p className="py-2 text-caption text-fg-3">Sem serviços</p> : list.map(ev => <EventButton key={ev.id} ev={ev} technicians={technicians} onSelect={open} compact />)}
+              </div>
+            </section>
+          );
+        })}
+      </div>
+    );
+  };
+
+  // ---- Dia ----
+  const renderDay = () => {
+    const events = byDay.get(currentKey) || [];
+    const hourOf = (s: Schedule) => parseInt((eventTime(s) || '').split(':')[0], 10);
+    const outside = events.filter(s => Number.isNaN(hourOf(s)) || hourOf(s) < HOURS[0] || hourOf(s) > HOURS[HOURS.length - 1]);
+    return (
+      <div>
+        {events.length === 0 && <p className="px-4 py-8 text-center text-sm text-fg-2">Nenhum serviço neste dia.</p>}
+        {outside.length > 0 && (
+          <div className="border-b border-line p-3">
+            <p className="mb-2 text-caption text-fg-2">Fora do horário comercial ou sem hora</p>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{outside.map(ev => <EventButton key={ev.id} ev={ev} technicians={technicians} onSelect={open} />)}</div>
+          </div>
+        )}
+        {HOURS.map(hour => {
+          const list = events.filter(ev => hourOf(ev) === hour);
+          return (
+            <div key={hour} className="flex flex-col border-b border-line sm:flex-row">
+              <div className="border-b border-line bg-surface-2 px-4 py-2 text-left sm:w-20 sm:shrink-0 sm:border-b-0 sm:border-r sm:text-right"><span className="font-mono text-sm text-fg-2">{String(hour).padStart(2, '0')}:00</span></div>
+              <div className={cn('grid flex-1 gap-2 p-2 sm:grid-cols-2 lg:grid-cols-3', list.length === 0 && 'min-h-4 py-0 sm:min-h-12')}>
+                {list.map(ev => <EventButton key={ev.id} ev={ev} technicians={technicians} onSelect={open} />)}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
+  // ---- Equipe (grade semanal de técnicos) ----
+  const renderTeam = () => {
+    const week = buildTechnicianWeek(technicians, visible.filter(s => CALENDAR_STATUSES.includes(s.status)), currentDate);
+    if (week.rows.length === 0) return <p className="px-4 py-8 text-center text-sm text-fg-2">Nenhum técnico ativo cadastrado.</p>;
+    return (
+      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- região rolável precisa de foco para uso só com teclado
+      <div className="overflow-x-auto" role="region" aria-label="Agenda semanal por técnico; deslize para ver todos os dias" tabIndex={0}>
+        <table className="w-full min-w-[56rem] border-collapse text-sm">
+          <thead>
+            <tr className="bg-surface-2 text-left text-caption text-fg-2">
+              <th scope="col" className="sticky left-0 z-sticky w-44 bg-surface-2 px-4 py-2 font-medium">Técnico</th>
+              {week.days.map((key, i) => (
+                <th key={key} scope="col" className={cn('px-2 py-2 font-medium', key === todayKey && 'text-accent')}>
+                  <button type="button" onClick={() => goToDay(key)} className="min-h-10 rounded-md px-1 text-left">{WEEKDAYS[i]} {Number(key.slice(8))}</button>
+                </th>
+              ))}
+              <th scope="col" className="px-3 py-2 text-right font-medium">Total</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {week.rows.map(({ technician, cells, total }) => (
+              <tr key={technician.id} className="align-top">
+                <th scope="row" className="sticky left-0 z-sticky bg-surface px-4 py-3 text-left font-medium text-fg-1">
+                  <span className="flex items-center gap-2"><span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-full bg-fg-3" style={{ backgroundColor: technician.color }} />{technician.name}</span>
+                </th>
+                {cells.map(cell => (
+                  <td key={cell.date} className={cn('min-w-28 px-2 py-2', cell.date === todayKey && 'bg-accent-soft')}>
+                    {cell.unavailable && <Badge tone="neutral" size="xs" className="mb-1">Indisponível</Badge>}
+                    <div className="space-y-1">
+                      {cell.schedules.map(ev => (
+                        <button key={ev.id} type="button" onClick={() => open(ev)} className={cn('flex min-h-10 w-full flex-col rounded-md border bg-surface-2 px-2 py-1 text-left hover:border-line-strong', cell.unavailable ? 'border-danger' : 'border-line')}>
+                          <span className="text-caption tabular-nums text-fg-2">{eventTime(ev) || 'Sem hora'}</span>
+                          <span className="font-mono text-caption font-semibold text-fg-1">{ev.vehiclePlate}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </td>
+                ))}
+                <td className="px-3 py-3 text-right tabular-nums text-fg-2">{total}</td>
+              </tr>
+            ))}
+            {week.unassigned.some(c => c.schedules.length > 0) && (
+              <tr className="align-top">
+                <th scope="row" className="sticky left-0 z-sticky bg-surface px-4 py-3 text-left font-medium text-fg-2">Sem técnico</th>
+                {week.unassigned.map(cell => (
+                  <td key={cell.date} className="min-w-28 px-2 py-2">
+                    <div className="space-y-1">{cell.schedules.map(ev => (
+                      <button key={ev.id} type="button" onClick={() => open(ev)} className="flex min-h-10 w-full flex-col rounded-md border border-line bg-surface-2 px-2 py-1 text-left hover:border-line-strong">
+                        <span className="text-caption tabular-nums text-fg-2">{eventTime(ev) || 'Sem hora'}</span>
+                        <span className="font-mono text-caption font-semibold text-fg-1">{ev.vehiclePlate}</span>
+                      </button>
+                    ))}</div>
+                  </td>
+                ))}
+                <td />
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    );
+  };
+
+  const body = (
+    <div className="space-y-4">
+      <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+        <SegmentedControl<ViewMode>
+          aria-label="Modo de visualização"
+          value={viewMode}
+          onChange={setViewMode}
+          className="xl:w-96"
+          options={[{ value: 'month', label: 'Mês' }, { value: 'week', label: 'Semana' }, { value: 'day', label: 'Dia' }, { value: 'team', label: 'Equipe' }]}
+        />
+        <div className="flex flex-wrap items-center gap-2">
+          <Select id="calendar-tech" className="w-52" value={techFilter} onChange={setTechFilter} options={[{ value: 'all', label: 'Todos os técnicos' }, { value: 'none', label: 'Sem técnico' }, ...technicians.filter(t => t.active).map(t => ({ value: t.id, label: t.name }))]} />
+          <Button variant="outline" onClick={() => { const d = new Date(); d.setHours(12, 0, 0, 0); setCurrentDate(d); }}>Hoje</Button>
+          <div className="flex min-w-0 flex-1 items-center gap-1 rounded-xl border border-line bg-surface p-1 xl:flex-none">
+            <IconButton aria-label="Período anterior" icon={<ChevronLeft size={18} aria-hidden />} onClick={() => navigate(-1)} />
+            <span className="min-w-0 flex-1 truncate px-2 text-center text-sm font-medium text-fg-1 first-letter:uppercase xl:w-60 xl:flex-none" aria-live="polite">{headerText}</span>
+            <IconButton aria-label="Próximo período" icon={<ChevronRight size={18} aria-hidden />} onClick={() => navigate(1)} />
+          </div>
+        </div>
+      </div>
+
+      <ul className="flex flex-wrap gap-2 text-caption text-fg-2" aria-label="Legenda dos serviços">
+        {['Instalação', 'Manutenção', 'Retirada', 'Vistoria'].map(type => { return <li key={type} className="inline-flex items-center gap-1.5 rounded-pill border border-line bg-surface px-3 py-1"><ServiceIcon type={type} />{type}</li>; })}
+      </ul>
+
+      {!embedded && <TechnicianAvailabilityAlert technicians={technicians} />}
+      {soon.length > 0 && (
+        <Alert tone="info" title={`${soon.length} ${soon.length === 1 ? 'serviço começa' : 'serviços começam'} em menos de 1 hora`}>
+          {soon.map(s => `${s.vehiclePlate} às ${s.confirmedTime} (${technicianName(technicians, s.technicianId)})`).join(' · ')}
+        </Alert>
+      )}
+
+      {loading ? <Skeleton h={480} rounded="2xl" aria-busy="true" />
+        : loadError ? <Alert tone="danger" title="Falha ao carregar a agenda" action={<Button size="sm" variant="outline" onClick={() => { setLoading(true); reload(); }}><RotateCw size={14} aria-hidden /> Tentar de novo</Button>}>{loadError}</Alert>
+        : (
+          <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-sm">
+            {viewMode === 'month' && renderMonth()}
+            {viewMode === 'week' && renderWeek()}
+            {viewMode === 'day' && renderDay()}
+            {viewMode === 'team' && renderTeam()}
+          </div>
+        )}
+    </div>
+  );
+
+  if (embedded) return body;
+
+  return (
+    <PageContainer className="space-y-2">
+      <PageHeader title="Calendário" subtitle="Serviços confirmados por dia, semana e técnico." icon={<CalendarDays size={22} aria-hidden />} />
+      {body}
+      {selectedSchedule && !onOpenSchedule && (
+        <TrackingModal
+          schedule={selectedSchedule}
+          technicians={technicians}
+          companies={companies}
+          onClose={() => setSelectedSchedule(null)}
+          onUpdate={handleUpdateSchedule}
+          onDelete={handleDeleteSchedule}
+          currentUser={user}
+        />
+      )}
+    </PageContainer>
+  );
+};

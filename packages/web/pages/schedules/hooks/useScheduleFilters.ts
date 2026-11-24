@@ -2,13 +2,14 @@
 import { useState, useMemo } from 'react';
 import { Schedule, Technician, User } from '../../../types';
 import { useAuth } from '../../../contexts/AuthContext';
-import { normalizePhone } from '@ktag/shared';
+import { toLocalISODate } from '../../../utils/scheduleDates';
+import { FINAL_STATUSES, PENDING_STATUSES, SCHEDULED_STATUSES, countQueues, getDelayState, scheduleMatchesSearch } from '../utils/scheduleDomain';
 
 export const useScheduleFilters = (
   schedules: Schedule[],
   technicians: Technician[],
   user: User | null,
-  viewDate: Date
+  _viewDate?: Date
 ) => {
   const { isAdmin } = useAuth();
   const isPrivileged = isAdmin || user?.role === 'moderator' || user?.role === 'admin_tecnico';
@@ -27,32 +28,19 @@ export const useScheduleFilters = (
   
   // Date Filter (Overrides month view)
   const [filterDate, setFilterDate] = useState('');
+  const [filterOverdue, setFilterOverdue] = useState(false);
 
   const filteredList = useMemo(() => {
     let filtered = schedules;
 
     // 1. Search Text
-    if (searchTerm) {
-        const lower = searchTerm.toLowerCase();
-        const phoneTerm = normalizePhone(searchTerm);
-        filtered = filtered.filter(s => 
-            s.vehiclePlate.toLowerCase().includes(lower) || 
-            s.vehicleModel.toLowerCase().includes(lower) ||
-            s.requesterName.toLowerCase().includes(lower) ||
-            s.clientName?.toLowerCase().includes(lower) ||
-            s.locationAddress.toLowerCase().includes(lower) ||
-            s.osNumber?.toLowerCase().includes(lower) ||
-            s.installedImei?.toLowerCase().includes(lower) ||
-            s.installedTagImei?.toLowerCase().includes(lower) ||
-            (phoneTerm.length > 0 && normalizePhone(s.clientPhone).includes(phoneTerm))
-        );
-    }
+    if (searchTerm) filtered = filtered.filter(s => scheduleMatchesSearch(s, searchTerm));
 
     if (isPrivileged) {
         // 2. Admin Logic
         if (showMyRequests) {
             // Filtra por ID do usuário ou histórico de ação
-            filtered = filtered.filter(s => s.requesterId === user?.id || s.history.some(h => h.actionBy === user?.name));
+            filtered = filtered.filter(s => s.requesterId === user?.id || (s.history || []).some(h => h.actionBy === user?.name));
             
             // APLICA LÓGICA DE USUÁRIO (Abas: Em Andamento vs Histórico)
             if (statusFilter === 'active') {
@@ -60,44 +48,24 @@ export const useScheduleFilters = (
             } else if (statusFilter === 'completed') {
                 filtered = filtered.filter(s => ['Concluída', 'Cancelada', 'Frustrada'].includes(s.status));
             }
+        } else if (filterOverdue) {
+            filtered = filtered.filter(s => getDelayState(s).isOverdue);
         } else {
             if (adminTab === 'pendentes') {
-                filtered = filtered.filter(s => ['Solicitada', 'Em análise', 'Em orçamento', 'Autorizada'].includes(s.status));
+                filtered = filtered.filter(s => (PENDING_STATUSES as string[]).includes(s.status));
                 // Para pendentes, filtro de data é opcional (geralmente vê tudo), mas se tiver data, filtra pela preferred
                 if (filterDate) {
                     filtered = filtered.filter(s => s.preferredDate === filterDate);
                 }
             } else if (adminTab === 'agendados') {
-                filtered = filtered.filter(s => ['Confirmada', 'Reagendada', 'Técnico no local', 'Cliente no local', 'Aguardando Vínculo'].includes(s.status));
-                
-                // DATE FILTER LOGIC
-                if (filterDate) {
-                    // Filtra pela data exata
-                    filtered = filtered.filter(s => (s.confirmedDate || s.preferredDate) === filterDate);
-                } else {
-                    // Fallback para Filtro de Mês (viewDate)
-                    filtered = filtered.filter(s => {
-                        const d = new Date((s.confirmedDate || s.preferredDate) + 'T12:00:00');
-                        return d.getMonth() === viewDate.getMonth() && d.getFullYear() === viewDate.getFullYear();
-                    });
-                }
+                filtered = filtered.filter(s => (SCHEDULED_STATUSES as string[]).includes(s.status));
+                // Agendados são a fila ativa: sem recorte por mês, só pela data escolhida.
+                if (filterDate) filtered = filtered.filter(s => (s.confirmedDate || s.preferredDate) === filterDate);
 
             } else if (adminTab === 'historico') {
-                filtered = filtered.filter(s => ['Concluída', 'Cancelada', 'Frustrada'].includes(s.status));
-                
-                // DATE FILTER LOGIC
+                filtered = filtered.filter(s => (FINAL_STATUSES as string[]).includes(s.status));
                 if (filterDate) {
-                    filtered = filtered.filter(s => {
-                        // Tenta usar confirmedDate, se não existir (canceladas antes de agendar), usa createdAt
-                        const target = s.confirmedDate || new Date(s.createdAt).toISOString().split('T')[0];
-                        return target === filterDate;
-                    });
-                } else {
-                    // Month filter
-                    filtered = filtered.filter(s => {
-                        const d = s.createdAt ? new Date(s.createdAt) : new Date();
-                        return d.getMonth() === viewDate.getMonth() && d.getFullYear() === viewDate.getFullYear();
-                    });
+                    filtered = filtered.filter(s => (s.confirmedDate || (s.createdAt ? toLocalISODate(new Date(s.createdAt)) : '')) === filterDate);
                 }
             }
         }
@@ -125,7 +93,7 @@ export const useScheduleFilters = (
 
     } else if (user?.role === 'technician') {
         // 4. Technician Logic
-        const techId = technicians.find(t => t.email?.toLowerCase() === user?.email.toLowerCase())?.id || user?.id;
+        const techId = technicians.find(t => t.email?.toLowerCase() === user?.email?.toLowerCase())?.id || user?.id;
         filtered = filtered.filter(s => s.technicianId === techId);
         
         if (statusFilter === 'active') {
@@ -143,7 +111,9 @@ export const useScheduleFilters = (
     }
 
     return filtered;
-  }, [schedules, searchTerm, statusFilter, adminTab, isPrivileged, filterTech, filterService, filterStatusDropdown, filterDevice, filterDate, technicians, showMyRequests, viewDate, user]);
+  }, [schedules, searchTerm, statusFilter, adminTab, isPrivileged, filterTech, filterService, filterStatusDropdown, filterDevice, filterDate, filterOverdue, technicians, showMyRequests, user]);
+
+  const queueCounts = useMemo(() => countQueues(schedules), [schedules]);
 
   return {
     searchTerm, setSearchTerm,
@@ -155,6 +125,8 @@ export const useScheduleFilters = (
     filterStatusDropdown, setFilterStatusDropdown,
     filterDevice, setFilterDevice,
     filterDate, setFilterDate,
+    filterOverdue, setFilterOverdue,
+    queueCounts,
     filteredList,
     isPrivileged
   };

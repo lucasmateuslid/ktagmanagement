@@ -71,12 +71,13 @@ export const scheduleStartMs = (schedule: { confirmedDate?: string; confirmedTim
 export const formatBrl = (value: number): string =>
   (Number.isFinite(value) ? value : 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
-/** "2h 05min", "35min", "agora". */
+/** "2d 4h", "2h 05min", "35min", "agora". */
 export const formatDuration = (minutes: number): string => {
   const total = Math.max(0, Math.round(minutes));
   if (total < 1) return 'agora';
   const h = Math.floor(total / 60);
   const m = total % 60;
+  if (h >= 48) return `${Math.floor(h / 24)}d ${h % 24}h`;
   if (h === 0) return `${m}min`;
   return m === 0 ? `${h}h` : `${h}h ${String(m).padStart(2, '0')}min`;
 };
