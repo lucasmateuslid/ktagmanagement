@@ -15,10 +15,10 @@ export function ChipStatusSummary({ counts, association, loading, onSelect }: { 
   return (
     <section aria-label="Resumo dos chips" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
       {CARDS.map(({ key, association: target, label, hint, Icon }) => {
-        const active = association === target;
+        const active = target !== 'all' && association === target;
         const count = counts[key];
         return (
-          <button key={key} type="button" aria-pressed={active} onClick={() => onSelect(active && target !== 'all' ? 'all' : target)}
+          <button key={key} type="button" aria-pressed={active} onClick={() => onSelect(active ? 'all' : target)}
             className={cn('flex min-h-28 flex-col justify-between rounded-card border bg-surface p-4 text-left shadow-sm transition-[border-color,background-color] duration-quick hover:border-line-strong', active ? 'border-accent bg-accent-soft' : 'border-line')}>
             <span className="flex items-center gap-2 text-sm font-medium text-fg-1"><Icon size={16} aria-hidden className="text-fg-3" />{label}</span>
             <span>

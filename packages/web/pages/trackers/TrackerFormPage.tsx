@@ -34,9 +34,8 @@ export function TrackerFormPage() {
   React.useEffect(() => {
     if (data.loading || hydrated) return;
     if (isEditing) { if (!existing) return; setValues(trackerToForm(existing)); }
-    else setValues(emptyTrackerForm(data.models[0]?.id ?? ''));
     setHydrated(true);
-  }, [data.loading, hydrated, isEditing, existing, data.models]);
+  }, [data.loading, hydrated, isEditing, existing]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
   const patch = (changes: Partial<TrackerFormValues>) => {

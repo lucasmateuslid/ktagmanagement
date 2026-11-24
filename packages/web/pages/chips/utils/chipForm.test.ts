@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SimCard } from '../../../types';
-import { chipFromForm, chipToForm, emptyChipForm, validateChipForm } from './chipForm';
+import { normalizeChipStatus, statusLabel, chipFromForm, chipToForm, emptyChipForm, validateChipForm } from './chipForm';
 
 const base = { ...emptyChipForm(), iccid: '8955170000000000011', provider: 'arqia', monthlyCost: '14,90' };
 
@@ -28,5 +28,11 @@ describe('chipFromForm', () => {
   it('ida e volta do formulário', () => {
     const form = chipToForm({ id: 's', iccid: base.iccid, provider: 'arqia', monthlyCost: 14.9, dataMb: 200, status: 'in_stock', stockEnteredAt: 1, createdAt: 1, updatedAt: 1 });
     expect(form).toMatchObject({ monthlyCost: '14,9', dataMb: '200' });
+  });
+});
+
+describe('status legado', () => {
+  it('in_use vira instalado e desconhecido vira em estoque', () => {
+    expect(normalizeChipStatus('in_use')).toBe('installed'); expect(statusLabel('in_use')).toBe('Instalado'); expect(normalizeChipStatus('xyz')).toBe('in_stock');
   });
 });

@@ -13,7 +13,7 @@ export function BatchDataSection({ expected, example, note, text, onText, rows, 
 }) {
   const valid = rows.filter(row => row.valid).length; const invalid = rows.length - valid;
   return (
-    <FormSection title="Dados" description="Cole as linhas da planilha. Colunas separadas por espaço, tab, ponto e vírgula ou vírgula." className="xl:col-span-2">
+    <FormSection title="Dados" description="Cole as linhas da planilha. Colunas separadas por espaço, tab, ponto e vírgula ou vírgula.">
       <div className="flex items-start gap-2 rounded-xl border border-line bg-surface-2 p-3 text-sm text-fg-1 sm:col-span-2" role="note">
         <Info size={16} aria-hidden className="mt-0.5 shrink-0 text-info" />
         <p>Formato esperado: <span className="font-mono font-medium">{expected}</span>{note ? ` — ${note}` : ''}. Uma linha por registro (máximo de 500).</p>

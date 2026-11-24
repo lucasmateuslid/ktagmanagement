@@ -2,12 +2,12 @@ import React from 'react';
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import { Badge, Checkbox } from '../../../components/ui';
 import type { ChipSelection } from '../hooks/useChipList';
-import { providerLabel, STATUS_LABEL } from '../utils/chipForm';
+import { normalizeChipStatus, providerLabel, statusLabel } from '../utils/chipForm';
 import { CHIP_COLUMNS, formatMoney, type ChipColumnKey, type ChipRow, type ChipSort, type ChipSortKey } from '../utils/chipList';
 import { ChipRowActions, type ChipActionHandlers } from './ChipRowActions';
 
 export const STATUS_TONE = { in_stock: 'neutral', reserved: 'blue', installed: 'emerald', maintenance: 'accent', returned: 'neutral', retired: 'red' } as const;
-export const ChipStatusBadge = ({ row }: { row: ChipRow }) => <Badge tone={STATUS_TONE[row.sim.status] ?? 'neutral'} size="xs">{STATUS_LABEL[row.sim.status] ?? row.sim.status}</Badge>;
+export const ChipStatusBadge = ({ row }: { row: ChipRow }) => <Badge tone={STATUS_TONE[normalizeChipStatus(row.sim.status)]} size="xs">{statusLabel(row.sim.status)}</Badge>;
 export const NumberButton = ({ row, onOpen }: { row: ChipRow; onOpen: (row: ChipRow) => void }) => (
   <button type="button" onClick={() => onOpen(row)} className="inline-flex min-h-10 items-center rounded-md text-sm text-fg-1 underline decoration-line-strong underline-offset-4 hover:decoration-accent">{row.sim.phoneNumber || 'Sem número'}</button>
 );

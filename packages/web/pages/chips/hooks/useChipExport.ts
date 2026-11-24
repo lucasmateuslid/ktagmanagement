@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useToast } from '../../../components/ui';
 import { exportRowsToXlsx } from '../../../utils/excel';
 import { toCsv } from '../../trackers/utils/trackerExport';
-import { STATUS_LABEL } from '../utils/chipForm';
+import { statusLabel } from '../utils/chipForm';
 import { mapChipsToExportData, type ChipRow } from '../utils/chipList';
 
 const stamp = () => new Date().toISOString().slice(0, 10);
@@ -12,7 +12,7 @@ const PDF_COLUMNS = ['Operadora', 'Número', 'ICCID', 'Status', 'MBytes', 'Valor
 export function useChipExport(filtered: ChipRow[], selectedIds: Set<string>) {
   const [exporting, setExporting] = useState(false);
   const { toast } = useToast();
-  const source = () => mapChipsToExportData(selectedIds.size ? filtered.filter(row => selectedIds.has(row.sim.id)) : filtered, status => STATUS_LABEL[status as keyof typeof STATUS_LABEL] ?? status);
+  const source = () => mapChipsToExportData(selectedIds.size ? filtered.filter(row => selectedIds.has(row.sim.id)) : filtered, statusLabel);
   const run = async (kind: string, task: (data: ReturnType<typeof source>) => Promise<void> | void) => {
     const data = source();
     if (!data.length) { toast.warning('Nada para exportar', 'Nenhum chip corresponde aos filtros.'); return; }

@@ -13,7 +13,7 @@ type Props = {
 export function ChipToolbar({ search, onSearch, onExport, exporting, exportLabel, columns, onToggleColumn, showColumns, selectedCount, onBatchRemove }: Props) {
   return (
     <div className="space-y-3">
-      <SearchBar sticky={false} value={search} onChange={onSearch} placeholder="Buscar por número, ICCID, operadora ou equipamento" label="Buscar chips" />
+      <SearchBar sticky={false} value={search} onChange={onSearch} placeholder="Buscar por número, ICCID ou operadora" label="Buscar chips" />
       <div className="flex flex-wrap items-center gap-2">
         <DropdownMenu align="start" trigger={<Button type="button" variant="outline" loading={exporting}><Download size={16} aria-hidden /> {exportLabel}</Button>}
           items={[

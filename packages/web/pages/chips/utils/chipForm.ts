@@ -13,12 +13,15 @@ export const STATUS_LABEL: Record<InventoryLifecycleStatus, string> = {
   in_stock: 'Em estoque', reserved: 'Reservado', installed: 'Instalado', maintenance: 'Manutenção', returned: 'Devolvido', retired: 'Baixado',
 };
 export const STATUS_OPTIONS = (Object.keys(STATUS_LABEL) as InventoryLifecycleStatus[]).map(value => ({ value, label: STATUS_LABEL[value] }));
+/** Cadastros antigos podem trazer `in_use`; tratamos como instalado. */
+export const normalizeChipStatus = (status: string): InventoryLifecycleStatus => (status === 'in_use' ? 'installed' : (status in STATUS_LABEL ? status : 'in_stock') as InventoryLifecycleStatus);
+export const statusLabel = (status: string) => STATUS_LABEL[normalizeChipStatus(status)];
 export const providerLabel = (provider?: string) => PROVIDERS.find(item => item.value === provider)?.label ?? (provider || '');
 
 export const emptyChipForm = (): ChipFormValues => ({ iccid: '', phoneNumber: '', provider: '', supplierId: '', monthlyCost: '', dataMb: '', status: 'in_stock' });
 export const chipToForm = (sim: SimCard): ChipFormValues => ({
   iccid: sim.iccid, phoneNumber: sim.phoneNumber || '', provider: sim.provider, supplierId: sim.supplierId || '',
-  monthlyCost: sim.monthlyCost != null ? String(sim.monthlyCost).replace('.', ',') : '', dataMb: sim.dataMb != null ? String(sim.dataMb) : '', status: sim.status,
+  monthlyCost: sim.monthlyCost != null ? String(sim.monthlyCost).replace('.', ',') : '', dataMb: sim.dataMb != null ? String(sim.dataMb) : '', status: normalizeChipStatus(sim.status),
 });
 
 /** Valida o chip; `others` = demais chips (para impedir ICCID duplicado). */
@@ -44,6 +47,6 @@ export function chipFromForm(values: ChipFormValues, base: Partial<SimCard> & { 
     id: base.id, iccid: normalizeIccid(values.iccid), phoneNumber: values.phoneNumber.trim() ? normalizePhone(values.phoneNumber) : undefined,
     provider: values.provider as SimCard['provider'], supplierId: values.supplierId || undefined,
     monthlyCost: parseDecimal(values.monthlyCost) ?? 0, dataMb: values.dataMb.trim() ? Number(values.dataMb) : undefined,
-    status: base.trackerId ? base.status ?? 'reserved' : values.status, updatedAt: now,
+    status: base.trackerId ? normalizeChipStatus(base.status ?? 'reserved') : values.status, updatedAt: now,
   } as SimCard;
 }
