@@ -209,29 +209,28 @@ const AdminSidebarContent = ({
           </span>
         </Link>
       )}
-      <button
-        type="button"
-        onClick={onLogout}
-        aria-label={collapsed ? 'Sair' : undefined}
-        title={collapsed ? 'Sair' : undefined}
-        className={cn(footerItem, 'text-danger hover:bg-danger-soft', collapsed && 'justify-center px-0')}
-      >
-        <LogOut size={18} aria-hidden className="shrink-0" />
-        {!collapsed && <span>Sair</span>}
-      </button>
-      {onToggleCollapsed && (
+      <div className={cn('flex gap-1', collapsed && 'flex-col')}>
         <button
           type="button"
-          onClick={onToggleCollapsed}
-          aria-label={collapsed ? 'Expandir menu' : 'Recolher menu'}
-          aria-expanded={!collapsed}
-          title={collapsed ? 'Expandir menu' : undefined}
-          className={cn(footerItem, 'text-fg-2 hover:bg-surface-2 hover:text-fg-1', collapsed && 'justify-center px-0')}
+          onClick={onLogout}
+          aria-label={collapsed ? 'Sair' : undefined}
+          title={collapsed ? 'Sair' : undefined}
+          className={cn(footerItem, 'flex-1 text-danger hover:bg-danger-soft', collapsed && 'justify-center px-0')}
         >
-          {collapsed ? <ChevronsRight size={18} aria-hidden /> : <ChevronsLeft size={18} aria-hidden />}
-          {!collapsed && <span>Recolher</span>}
+          <LogOut size={18} aria-hidden className="shrink-0" />
+          {!collapsed && <span>Sair</span>}
         </button>
-      )}
+        {onToggleCollapsed && (
+          <IconButton
+            aria-label={collapsed ? 'Expandir menu' : 'Recolher menu'}
+            aria-expanded={!collapsed}
+            title={collapsed ? 'Expandir menu' : 'Recolher menu'}
+            onClick={onToggleCollapsed}
+            icon={collapsed ? <ChevronsRight size={18} aria-hidden /> : <ChevronsLeft size={18} aria-hidden />}
+            className={cn('text-fg-2', collapsed && 'w-full')}
+          />
+        )}
+      </div>
     </div>
   </>
 );

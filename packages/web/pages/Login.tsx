@@ -160,7 +160,7 @@ export const Login = () => {
                   const next = e.target.value;
                   setEmailOrCpf(!next.includes('@') && /^[\d.\s-]*$/.test(next) ? formatCPF(next) : next);
                 }}
-                placeholder="voce@empresa.com ou 000.000.000-00"
+                placeholder="E-mail ou CPF"
                 autoComplete="username"
               />
             </Field>
@@ -193,7 +193,8 @@ export const Login = () => {
               </Checkbox>
               <Button
                 type="button"
-                variant="link"
+                variant="ghost"
+                className="underline underline-offset-4"
                 aria-expanded={showForgot}
                 aria-controls="login-forgot"
                 onClick={() => setShowForgot((v) => !v)}

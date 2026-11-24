@@ -22,7 +22,11 @@ import { AdminTraccarIntegration } from './AdminTraccarIntegration';
 
 const AdminGate = () => {
   const { admin, loading } = useSystemAdmin();
-  if (loading) {
+  // Spinner só na verificação inicial: durante o login (loading=true) a tela de login precisa
+  // continuar montada para mostrar o botão em carregamento e o erro inline.
+  const [bootstrapped, setBootstrapped] = React.useState(false);
+  if (!loading && !bootstrapped) setBootstrapped(true);
+  if (loading && !bootstrapped) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-app text-fg-2">
         <Spinner size={32} label="Carregando painel" />

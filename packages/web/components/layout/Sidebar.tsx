@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { ChevronsLeft, ChevronsRight, LogOut, Settings } from 'lucide-react';
+import { ChevronsLeft, ChevronsRight, ExternalLink, LogOut, Settings } from 'lucide-react';
+import { IconButton } from '../ui/icon-button';
 import { cn } from '../../lib/utils';
 import { NavGroup, NavLinkItem } from './nav';
 import { isPathActive, type MenuSection } from './menu';
@@ -92,39 +93,39 @@ export function SidebarContent({
           disabledReason={LOCK_REASON}
           onNavigate={onNavigate}
         />
-        <button
-          type="button"
-          onClick={onLogout}
-          aria-label={collapsed ? 'Sair' : undefined}
-          title={collapsed ? 'Sair' : undefined}
-          className={cn(footerItem, 'text-danger hover:bg-danger-soft', collapsed && 'justify-center px-0')}
+        <a
+          href="https://www.siterastreio.com.br/"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={collapsed ? 'Rastreamento (abre em nova aba)' : undefined}
+          title={collapsed ? 'Rastreamento' : undefined}
+          className={cn(footerItem, 'text-fg-2 hover:bg-surface-2 hover:text-fg-1', collapsed && 'justify-center px-0')}
         >
-          <LogOut size={18} aria-hidden className="shrink-0" />
-          {!collapsed && <span>Sair</span>}
-        </button>
-        {onToggleCollapsed && (
+          <ExternalLink size={18} aria-hidden className="shrink-0" />
+          {!collapsed && <span>Rastreamento</span>}
+        </a>
+        <div className={cn('flex gap-1', collapsed && 'flex-col')}>
           <button
             type="button"
-            onClick={onToggleCollapsed}
-            aria-label={collapsed ? 'Expandir menu' : 'Recolher menu'}
-            aria-expanded={!collapsed}
-            title={collapsed ? 'Expandir menu' : undefined}
-            className={cn(footerItem, 'text-fg-2 hover:bg-surface-2 hover:text-fg-1', collapsed && 'justify-center px-0')}
+            onClick={onLogout}
+            aria-label={collapsed ? 'Sair' : undefined}
+            title={collapsed ? 'Sair' : undefined}
+            className={cn(footerItem, 'flex-1 text-danger hover:bg-danger-soft', collapsed && 'justify-center px-0')}
           >
-            {collapsed ? <ChevronsRight size={18} aria-hidden /> : <ChevronsLeft size={18} aria-hidden />}
-            {!collapsed && <span>Recolher</span>}
+            <LogOut size={18} aria-hidden className="shrink-0" />
+            {!collapsed && <span>Sair</span>}
           </button>
-        )}
-        {!collapsed && (
-          <a
-            href="https://www.siterastreio.com.br/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex h-10 items-center justify-center rounded-xl text-caption text-fg-2 transition-colors duration-quick hover:text-fg-1"
-          >
-            Rastreamento
-          </a>
-        )}
+          {onToggleCollapsed && (
+            <IconButton
+              aria-label={collapsed ? 'Expandir menu' : 'Recolher menu'}
+              aria-expanded={!collapsed}
+              title={collapsed ? 'Expandir menu' : 'Recolher menu'}
+              onClick={onToggleCollapsed}
+              icon={collapsed ? <ChevronsRight size={18} aria-hidden /> : <ChevronsLeft size={18} aria-hidden />}
+              className={cn('text-fg-2', collapsed && 'w-full')}
+            />
+          )}
+        </div>
       </div>
     </>
   );
