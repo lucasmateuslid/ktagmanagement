@@ -248,7 +248,7 @@ export function DataTable<T extends Record<string, any>>({
                               type="button"
                               aria-label={`Limpar filtro de ${column.header}`}
                               onClick={() => clearColumnFilter(String(column.key))}
-                              className="absolute right-1 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-fg-3 transition-colors duration-quick hover:text-fg-1"
+                              className="absolute right-0 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-md text-fg-3 transition-colors duration-quick hover:text-fg-1"
                             >
                               <X aria-hidden className="h-4 w-4" />
                             </button>
@@ -268,7 +268,7 @@ export function DataTable<T extends Record<string, any>>({
                     className={cn("text-center text-fg-2", compact ? "px-4 py-12" : "px-6 py-16")}
                   >
                     <div className="flex flex-col items-center gap-2">
-                      <Inbox aria-hidden className="h-8 w-8 text-fg-3" />
+                      <Inbox aria-hidden size={32} className="text-fg-3" />
                       <div className="text-sm font-medium">{emptyMessage}</div>
                     </div>
                   </td>

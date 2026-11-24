@@ -57,7 +57,7 @@ export function BottomSheet({
           transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
         >
           <motion.div
-            className="absolute inset-0 bg-black/50"
+            className="absolute inset-0 bg-scrim"
             onMouseDown={() => closeOnOverlay && onClose()}
           />
           <motion.div

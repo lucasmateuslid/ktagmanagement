@@ -74,6 +74,7 @@ export function ConfirmDialog({
       size="sm"
       layer="confirm"
       alert
+      compact
       hideCloseButton
       initialFocusRef={cancelRef}
       title={
@@ -90,7 +91,7 @@ export function ConfirmDialog({
       {error && (
         <p role="alert" className="mb-2 rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p>
       )}
-      <Modal.Footer>
+      <Modal.Footer className="mt-4 border-t-0 bg-transparent pt-0">
         <Button ref={cancelRef} variant="outline" onClick={onClose} disabled={submitting}>
           {cancelLabel}
         </Button>

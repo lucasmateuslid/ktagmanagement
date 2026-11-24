@@ -23,6 +23,7 @@ export function Eyebrow({
 }: React.HTMLAttributes<HTMLSpanElement> & { accent?: boolean; danger?: boolean }) {
   return (
     <span
+      // eslint-disable-next-line no-restricted-syntax -- a própria casca obsoleta mapeia para a classe legada
       className={cn('m-eyebrow', danger && 'text-danger', className)}
       {...props}
     />

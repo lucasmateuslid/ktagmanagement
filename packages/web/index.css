@@ -115,6 +115,9 @@
     --duration-fast:  250ms;  /* abrir modal/menu, trocar aba */
     --ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1);
 
+    /* Película atrás de modais/sheets */
+    --scrim: rgb(0 0 0 / 0.5);
+
     /* Scrollbar */
     --scrollbar-thumb: var(--m360-zinc-300);
     --scrollbar-thumb-hover: var(--m360-zinc-400);
@@ -364,7 +367,7 @@ button:active:not(:disabled) {
   flex-direction: column;
   justify-content: flex-end;            /* mobile: bottom sheet */
   align-items: stretch;
-  background-color: rgba(0, 0, 0, 0.5);
+  background-color: var(--scrim);
   padding: 0;
   overflow: hidden;                     /* sem scroll no overlay */
 }

@@ -60,6 +60,7 @@ export default {
         'surface-2': 'var(--bg-surface-2)',
         'app': 'var(--bg-app)',
         'elevated': 'var(--bg-elevated)',
+        'scrim': 'var(--scrim)',
         'fg-on-accent': 'var(--fg-on-accent)',
         'fg-inverse': 'var(--fg-inverse)',
         // Bordas semânticas (--border-1 / --border-2).

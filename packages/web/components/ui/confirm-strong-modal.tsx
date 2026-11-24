@@ -72,6 +72,7 @@ export function ConfirmStrongModal({
       size="md"
       layer="confirm"
       alert
+      compact
       initialFocusRef={inputRef}
       title={
         <span className="flex items-center gap-3">
@@ -121,7 +122,7 @@ export function ConfirmStrongModal({
         )}
       </div>
 
-      <Modal.Footer>
+      <Modal.Footer className="mt-4 border-t-0 bg-transparent pt-0">
         <Button variant="outline" onClick={onClose} disabled={submitting}>Cancelar</Button>
         <Button variant="danger" onClick={() => void handleConfirm()} disabled={!matches} loading={submitting}>
           {confirmLabel}

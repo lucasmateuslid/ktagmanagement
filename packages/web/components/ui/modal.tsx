@@ -51,6 +51,8 @@ interface ModalProps {
   layer?: 'modal' | 'confirm';
   /** Usa role="alertdialog" (confirmações que exigem resposta). */
   alert?: boolean;
+  /** Layout enxuto de diálogo: cabeçalho sem divisor e corpo colado ao título. */
+  compact?: boolean;
   /** Elemento que recebe o foco ao abrir (padrão: primeiro foco do Radix). */
   initialFocusRef?: React.RefObject<HTMLElement>;
   children: React.ReactNode;
@@ -67,6 +69,7 @@ export function Modal({
   className,
   layer = 'modal',
   alert,
+  compact,
   initialFocusRef,
   children,
 }: ModalProps) {
@@ -81,7 +84,7 @@ export function Modal({
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                className={cn('fixed inset-0 bg-black/50', layer === 'confirm' ? 'z-confirm' : 'z-overlay')}
+                className={cn('fixed inset-0 bg-scrim', layer === 'confirm' ? 'z-confirm' : 'z-overlay')}
               />
             </Dialog.Overlay>
             <Dialog.Content
@@ -124,7 +127,7 @@ export function Modal({
               >
                 {!title && <Dialog.Title className="sr-only">Janela</Dialog.Title>}
                 {(title || !hideCloseButton) && (
-                  <div className="flex items-start justify-between gap-4 p-6 pb-4 border-b border-line">
+                  <div className={cn('flex items-start justify-between gap-4 p-6', compact ? 'pb-3' : 'pb-4 border-b border-line')}>
                     <div className="min-w-0 flex-1">
                       {title && (
                         <Dialog.Title className="break-words font-display text-lg font-semibold tracking-tight text-fg-1">
@@ -147,7 +150,7 @@ export function Modal({
                     )}
                   </div>
                 )}
-                <div className="overflow-y-auto p-6">{children}</div>
+                <div className={cn('overflow-y-auto p-6', compact && 'pt-0')}>{children}</div>
               </MotionDiv>
             </Dialog.Content>
           </Dialog.Portal>

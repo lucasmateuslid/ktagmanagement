@@ -104,7 +104,7 @@ export const ResponsiveModal: React.FC<ResponsiveModalProps> = ({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
             onClick={() => closeOnBackdrop && onClose()}
-            className="absolute inset-0 bg-black/50"
+            className="absolute inset-0 bg-scrim"
           />
 
           <MotionDiv
