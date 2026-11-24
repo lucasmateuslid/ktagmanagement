@@ -51,3 +51,4 @@ export { Toaster, ToastProvider, useToast } from './toast';
 export type { ToastOptions, ToastTone } from './toast';
 export { Tooltip } from './tooltip';
 export type { TooltipProps } from './tooltip';
+export { ErrorBoundary } from './error-boundary';

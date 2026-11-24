@@ -424,7 +424,7 @@ export const Users = () => {
                                       {user.avatarUrl ? (
                                           <img src={user.avatarUrl} alt={user.name} className="w-full h-full object-cover" />
                                       ) : (
-                                          user.name.charAt(0)
+                                          (user.name || user.email || '?').charAt(0).toUpperCase()
                                       )}
                                   </div>
                                   <div>

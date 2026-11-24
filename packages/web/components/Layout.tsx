@@ -1,3 +1,4 @@
+import { ErrorBoundary } from './ui/error-boundary';
 import React, { useState, useEffect } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
@@ -230,7 +231,7 @@ export const Layout = ({ children }: { children?: React.ReactNode }) => {
               isMapPage ? 'p-0' : clientMobile ? 'px-4 pb-24 pt-4' : 'p-4 sm:p-6 lg:p-8'
             }`}
           >
-            {children || <Outlet />}
+            <ErrorBoundary resetKey={location.pathname}>{children || <Outlet />}</ErrorBoundary>
           </main>
 
           {user?.role === 'admin' && <AiAssistant />}
