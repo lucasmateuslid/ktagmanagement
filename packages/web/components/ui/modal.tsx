@@ -8,7 +8,8 @@ import { cn } from '../../lib/utils';
  * Modal — primitiva acessível sobre @radix-ui/react-dialog.
  *
  * Padroniza overlay, animação, focus trap, esc-to-close, role=dialog,
- * aria-modal e z-index (theme.zIndex.modal = 2000).
+ * aria-modal e z-index (`z-overlay` 4000 / `z-modal` 4100; `layer="confirm"` usa `z-confirm` 4500
+ * para abrir POR CIMA de outros modais). Motion: abrir 250 ms, fechar 150 ms, sem mola.
  *
  * Uso:
  *   <Modal open={isOpen} onOpenChange={setOpen} title="Confirmar">
@@ -46,6 +47,12 @@ interface ModalProps {
   disableOverlayClose?: boolean;
   /** Classes extras no container do conteúdo */
   className?: string;
+  /** `confirm` sobe para `z-confirm` (diálogos de confirmação sobre outros modais). */
+  layer?: 'modal' | 'confirm';
+  /** Usa role="alertdialog" (confirmações que exigem resposta). */
+  alert?: boolean;
+  /** Elemento que recebe o foco ao abrir (padrão: primeiro foco do Radix). */
+  initialFocusRef?: React.RefObject<HTMLElement>;
   children: React.ReactNode;
 }
 
@@ -58,6 +65,9 @@ export function Modal({
   hideCloseButton,
   disableOverlayClose,
   className,
+  layer = 'modal',
+  alert,
+  initialFocusRef,
   children,
 }: ModalProps) {
   return (
@@ -70,13 +80,16 @@ export function Modal({
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                transition={{ duration: 0.15 }}
-                className="fixed inset-0 z-overlay bg-black/70 backdrop-blur-sm"
+                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                className={cn('fixed inset-0 bg-black/50', layer === 'confirm' ? 'z-confirm' : 'z-overlay')}
               />
             </Dialog.Overlay>
             <Dialog.Content
               asChild
               forceMount
+              role={alert ? 'alertdialog' : undefined}
+              {...(description ? {} : { 'aria-describedby': undefined })}
+              onOpenAutoFocus={initialFocusRef ? (e) => { e.preventDefault(); initialFocusRef.current?.focus(); } : undefined}
               onPointerDownOutside={(e) => {
                 if (disableOverlayClose) e.preventDefault();
               }}
@@ -88,32 +101,33 @@ export function Modal({
                 // Não animar transform aqui: Framer sobrescreve o translate
                 // CSS (-50%, -50%) responsável por centralizar no desktop.
                 initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                animate={{ opacity: 1, transition: { duration: 0.25, ease: [0.22, 1, 0.36, 1] } }}
+                exit={{ opacity: 0, transition: { duration: 0.15 } }}
                 className={cn(
                   /* Mobile (default): bottom sheet — sobe do fundo, encosta nas bordas */
-                  'fixed z-modal',
+                  'fixed',
+                  layer === 'confirm' ? 'z-confirm' : 'z-modal',
                   'inset-x-0 bottom-0 w-full max-w-full',
-                  'rounded-t-card rounded-b-none',
+                  'rounded-t-2xl rounded-b-none',
                   /* sm+ : modal centralizado tradicional */
                   'sm:left-1/2 sm:right-auto sm:top-1/2 sm:bottom-auto',
                   'sm:-translate-x-1/2 sm:-translate-y-1/2',
-                  'sm:w-[calc(100vw-2rem)] sm:rounded-card',
+                  'sm:w-[calc(100vw-2rem)] sm:rounded-2xl',
                   SIZE[size],
                   /* Casca visual */
-                  'bg-surface border border-line shadow-2xl',
+                  'bg-surface border border-line shadow-float',
                   /* Altura mobile: ocupa até 92dvh; desktop: até 100vh - 2rem */
                   'max-h-[92dvh] sm:max-h-[calc(100vh-2rem)]',
                   'overflow-hidden flex flex-col',
                   className,
                 )}
               >
+                {!title && <Dialog.Title className="sr-only">Janela</Dialog.Title>}
                 {(title || !hideCloseButton) && (
                   <div className="flex items-start justify-between gap-4 p-6 pb-4 border-b border-line">
                     <div className="min-w-0 flex-1">
                       {title && (
-                        <Dialog.Title className="font-display text-lg font-black text-fg-1 uppercase tracking-tight truncate">
+                        <Dialog.Title className="break-words font-display text-lg font-semibold tracking-tight text-fg-1">
                           {title}
                         </Dialog.Title>
                       )}
@@ -126,9 +140,9 @@ export function Modal({
                     {!hideCloseButton && (
                       <Dialog.Close
                         aria-label="Fechar"
-                        className="shrink-0 h-10 w-10 inline-flex items-center justify-center rounded-lg text-fg-2 hover:bg-surface-2 hover:text-fg-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/50"
+                        className="shrink-0 h-10 w-10 inline-flex items-center justify-center rounded-md text-fg-2 hover:bg-surface-2 hover:text-fg-1 transition-colors duration-quick"
                       >
-                        <X size={16} />
+                        <X size={18} aria-hidden />
                       </Dialog.Close>
                     )}
                   </div>
