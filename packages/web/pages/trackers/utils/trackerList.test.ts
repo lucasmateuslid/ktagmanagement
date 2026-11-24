@@ -67,6 +67,8 @@ describe('trackerList', () => {
     expect(parseColumnPrefs('lixo')).toEqual(DEFAULT_COLUMNS);
     expect(parseColumnPrefs('{"a":1}')).toEqual(DEFAULT_COLUMNS);
     expect(parseColumnPrefs('["status","inexistente"]')).toEqual(['model', 'imei', 'status']);
+    expect(parseColumnPrefs('["code","vehicle"]')).toEqual(['code', 'model', 'imei', 'vehicle']);
+    expect(DEFAULT_COLUMNS).not.toContain('code');
   });
   it('formata tempo relativo', () => {
     const now = 10_000_000_000;

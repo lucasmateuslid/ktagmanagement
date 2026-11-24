@@ -1,6 +1,6 @@
 import React from 'react';
 import type { LucideIcon } from 'lucide-react';
-import { Battery, BatteryCharging, HelpCircle, CircleOff, Lock, Unlock, Power, PowerOff, Wifi, SignalMedium, WifiOff } from 'lucide-react';
+import { Battery, BatteryCharging, Clock, HelpCircle, CircleOff, Lock, Unlock, Power, PowerOff, Wifi, WifiOff } from 'lucide-react';
 import { COMMUNICATION_BAND_LABEL } from '@ktag/shared';
 import { Tooltip } from '../../../components/ui';
 import { cn } from '../../../lib/utils';
@@ -11,7 +11,7 @@ export const TONE_TEXT: Record<StatusTone, string> = { success: 'text-success', 
 
 export type StatusItem = { key: 'active' | 'comm' | 'ignition' | 'blocked' | 'power'; Icon: LucideIcon; tone: StatusTone; text: string; label: string };
 
-const COMM_ICON = { online: Wifi, up_to_24h: SignalMedium, up_to_36h: SignalMedium, over_36h: WifiOff, never: WifiOff, unknown: HelpCircle } as const;
+const COMM_ICON = { online: Wifi, up_to_24h: Clock, up_to_36h: Clock, over_36h: WifiOff, never: WifiOff, unknown: HelpCircle } as const;
 const COMM_TONE: Record<TrackerRow['band'], StatusTone> = { online: 'success', up_to_24h: 'info', up_to_36h: 'warning', over_36h: 'danger', never: 'danger', unknown: 'neutral' };
 
 /** Os cinco estados do equipamento; campo sem dado vira "Sem informação" (nunca some). */

@@ -39,7 +39,7 @@ export function toCsv(data: ExportRow[]): string {
     if (/^[=+\-@]/.test(text)) text = `'${text}`;
     return `"${text.replace(/"/g, '""')}"`;
   };
-  return `﻿${[headers.map(cell).join(';'), ...data.map(row => headers.map(header => cell(row[header])).join(';'))].join('\r\n')}`;
+  return `${'\uFEFF'}${[headers.map(cell).join(';'), ...data.map(row => headers.map(header => cell(row[header])).join(';'))].join('\r\n')}`;
 }
 
 export const PDF_COLUMNS = ['Código', 'Marca', 'Modelo', 'IMEI', 'Chip', 'Veículo', 'Estoque', 'Comunicação', 'Última conexão'] as const;

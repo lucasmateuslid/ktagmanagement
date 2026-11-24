@@ -57,9 +57,9 @@ export function TrackersTable({ rows, columns, sort, onSort, selection, handlers
               const key = SORTABLE[column.key];
               const active = key && sort.key === key;
               return (
-                <th key={column.key} scope="col" aria-sort={active ? (sort.direction === 'asc' ? 'ascending' : 'descending') : undefined} className="px-3 py-1 text-caption font-medium text-fg-2">
+                <th key={column.key} scope="col" aria-sort={active ? (sort.direction === 'asc' ? 'ascending' : 'descending') : undefined} className="whitespace-nowrap px-2 py-1 text-caption font-medium text-fg-2">
                   {key ? (
-                    <button type="button" onClick={() => onSort(key)} className="inline-flex min-h-10 items-center gap-1 rounded-md font-medium hover:text-fg-1">
+                    <button type="button" onClick={() => onSort(key)} className="inline-flex min-h-10 min-w-10 items-center gap-1 rounded-md font-medium hover:text-fg-1">
                       {column.label}
                       {active ? (sort.direction === 'asc' ? <ArrowUp size={14} aria-hidden /> : <ArrowDown size={14} aria-hidden />) : null}
                     </button>
@@ -83,7 +83,7 @@ export function TrackersTable({ rows, columns, sort, onSort, selection, handlers
                       icon={<ChevronRight size={18} aria-hidden className={cn('transition-transform duration-quick', isOpen && 'rotate-90')} />} />
                   </td>
                   {visible.map(column => (
-                    <td key={column.key} className="max-w-56 px-3 py-2 align-middle">
+                    <td key={column.key} className="max-w-56 whitespace-nowrap px-2 py-2 align-middle">
                       {column.key === 'code' && <span className="font-mono text-caption">{row.code}</span>}
                       {column.key === 'model' && <Cells.Model row={row} />}
                       {column.key === 'imei' && <ImeiButton row={row} onOpen={onOpenDetails} />}

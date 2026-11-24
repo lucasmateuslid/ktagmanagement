@@ -24,10 +24,10 @@ export function useTrackersData() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const mounted = useRef(true);
-  useEffect(() => () => { mounted.current = false; }, []);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
   const refreshStatus = useCallback(async (force = false) => {
-    setStatusLoading(true);
+    if (force) setStatusLoading(true);
     try {
       const response = await trackersApi<TrackerStatusResponse>(`/api/trackers/status${force ? '?refresh=1' : ''}`);
       if (!mounted.current) return;
@@ -39,19 +39,19 @@ export function useTrackersData() {
   }, []);
 
   const load = useCallback(async () => {
-    setLoading(true); setError('');
     try {
       const [rows, modelRows, chips, simRows, supplierRows, vehicleRows] = await Promise.all([
         trackersApi<ManagedTracker[]>('/api/trackers'), trackersApi<TrackerModel[]>('/api/trackers/models'),
         trackersApi<AvailableSim[]>('/api/trackers/available-sim-cards'), storage.getSimCards(), storage.getEquipmentSuppliers(), storage.getVehicles(),
       ]);
       if (!mounted.current) return;
-      setTrackers(rows); setModels(modelRows); setAvailableSims(chips); setSims(simRows); setSuppliers(supplierRows); setVehicles(vehicleRows);
+      setError(''); setTrackers(rows); setModels(modelRows); setAvailableSims(chips); setSims(simRows); setSuppliers(supplierRows); setVehicles(vehicleRows);
     } catch (err: any) { if (mounted.current) setError(err.message || 'Falha ao carregar os equipamentos.'); }
     finally { if (mounted.current) setLoading(false); }
     void refreshStatus();
   }, [refreshStatus]);
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- busca inicial dos dados
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
     trackersApi<TrackerServerConfig>('/api/trackers/server-config').then(config => { if (mounted.current) setServerConfig(config); }).catch(() => undefined);

@@ -139,18 +139,20 @@ export function distinctOptions(rows: TrackerRow[], pick: (row: TrackerRow) => s
 
 /* ---- Colunas configuráveis ---- */
 export const COLUMN_DEFS = [
-  { key: 'code', label: 'Código', locked: false },
+  { key: 'code', label: 'Código', locked: false, defaultVisible: false },
   { key: 'model', label: 'Modelo e marca', locked: true },
   { key: 'imei', label: 'IMEI', locked: true },
   { key: 'chip', label: 'Chip e operadora', locked: false },
   { key: 'vehicle', label: 'Veículo', locked: false },
   { key: 'stock', label: 'Estoque', locked: false },
-  { key: 'lastConnection', label: 'Última conexão', locked: false },
-  { key: 'lastPosition', label: 'Última posição', locked: false },
+  { key: 'lastConnection', label: 'Últ. conexão', locked: false },
+  { key: 'lastPosition', label: 'Últ. posição', locked: false },
   { key: 'status', label: 'Status', locked: false },
 ] as const;
 export type ColumnKey = typeof COLUMN_DEFS[number]['key'];
-export const DEFAULT_COLUMNS: ColumnKey[] = COLUMN_DEFS.map(column => column.key);
+export const ALL_COLUMNS: ColumnKey[] = COLUMN_DEFS.map(column => column.key);
+/** `Código` fica oculto por padrão: o IMEI já identifica o equipamento e a tabela cabe em 1440 px com a barra lateral. */
+export const DEFAULT_COLUMNS: ColumnKey[] = COLUMN_DEFS.filter(column => !('defaultVisible' in column)).map(column => column.key);
 
 /** Aceita só chaves conhecidas; colunas travadas voltam sempre; entrada inválida cai no padrão. */
 export function parseColumnPrefs(raw: string | null | undefined): ColumnKey[] {
@@ -158,9 +160,9 @@ export function parseColumnPrefs(raw: string | null | undefined): ColumnKey[] {
   try {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [...DEFAULT_COLUMNS];
-    const wanted = new Set(parsed.filter((item): item is ColumnKey => DEFAULT_COLUMNS.includes(item)));
+    const wanted = new Set(parsed.filter((item): item is ColumnKey => ALL_COLUMNS.includes(item)));
     COLUMN_DEFS.filter(column => column.locked).forEach(column => wanted.add(column.key));
-    return DEFAULT_COLUMNS.filter(key => wanted.has(key));
+    return ALL_COLUMNS.filter(key => wanted.has(key));
   } catch { return [...DEFAULT_COLUMNS]; }
 }
 

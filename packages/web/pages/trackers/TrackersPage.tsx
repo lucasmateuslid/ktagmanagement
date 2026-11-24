@@ -125,7 +125,7 @@ export function TrackersPage() {
       <ModuleHeader title="Equipamentos rastreadores" subtitle="Estoque, lotes, chips, vínculos e comunicação dos rastreadores."
         actions={<><Button type="button" variant="outline" onClick={() => { setForm(emptyForm(defaultModelId)); setBatchResult(''); setBatchOpen(true); }}><PackagePlus size={16} aria-hidden /> Importar lista</Button><Button type="button" onClick={openCreate}><Plus size={16} aria-hidden /> Adicionar</Button></>} />
       {data.error && <Alert tone="danger" title="Não foi possível concluir" onDismiss={() => data.setError('')}>{data.error}</Alert>}
-      {(data.statusWarning || data.statusError) && <Alert tone="warning" title="Status em tempo real indisponível">{data.statusError || data.statusWarning} As faixas de comunicação usam os últimos dados conhecidos.</Alert>}
+      {(data.statusWarning || data.statusError) && <Alert tone="warning" title="Status em tempo real indisponível">{data.statusError ? `${data.statusError} As faixas usam os últimos dados conhecidos.` : data.statusWarning}</Alert>}
       <TrackerServerStrip config={data.serverConfig} />
       <TrackerStatusSummary counts={list.counts} selected={list.filters.band} loading={data.loading || data.statusLoading} onSelect={band => list.updateFilters({ band })} />
       <TrackerFilters applied={list.filters} onApply={filters => list.updateFilters(filters)} models={data.models} suppliers={data.suppliers} stocks={list.stocks} batches={list.batches} />

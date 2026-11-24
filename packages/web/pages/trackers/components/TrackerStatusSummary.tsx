@@ -1,5 +1,5 @@
 import React from 'react';
-import { HelpCircle, Wifi, SignalMedium, WifiOff } from 'lucide-react';
+import { HelpCircle, Wifi, Clock, WifiOff } from 'lucide-react';
 import { cn } from '../../../lib/utils';
 import { TONE_TEXT, type StatusTone } from './trackerStatus';
 import type { BandGroup } from '../utils/trackerList';
@@ -8,8 +8,8 @@ type Counts = Record<BandGroup, number> & { unknown: number };
 
 const CARDS: Array<{ key: BandGroup; label: string; hint: string; Icon: typeof Wifi; tone: StatusTone }> = [
   { key: 'online', label: 'Online', hint: 'Comunicou nos últimos 5 minutos', Icon: Wifi, tone: 'success' },
-  { key: 'up_to_24h', label: 'Até 24 h', hint: 'Última comunicação há até 24 horas', Icon: SignalMedium, tone: 'info' },
-  { key: 'up_to_36h', label: 'Até 36 h', hint: 'Última comunicação há até 36 horas', Icon: SignalMedium, tone: 'warning' },
+  { key: 'up_to_24h', label: 'Até 24 h', hint: 'Última comunicação há até 24 horas', Icon: Clock, tone: 'info' },
+  { key: 'up_to_36h', label: 'Até 36 h', hint: 'Última comunicação há até 36 horas', Icon: Clock, tone: 'warning' },
   { key: 'over_36h', label: 'Mais de 36 h ou nunca', hint: 'Sem comunicar há mais de 36 horas', Icon: WifiOff, tone: 'danger' },
 ];
 

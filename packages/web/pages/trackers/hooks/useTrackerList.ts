@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   bandCounts, distinctOptions, emptyFilters, filterRows, loadColumnPrefs, paginateRows, parseColumnPrefs, saveColumnPrefs, sortRows,
   type ColumnKey, type SortKey, type SortState, type TrackerFilters, type TrackerRow,
@@ -11,7 +11,7 @@ export function useTrackerList(rows: TrackerRow[]) {
   const [sort, setSort] = useState<SortState>({ key: 'lastConnection', direction: 'desc' });
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [rawSelected, setSelected] = useState<Set<string>>(new Set());
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [columns, setColumns] = useState<ColumnKey[]>(() => loadColumnPrefs());
 
@@ -21,13 +21,14 @@ export function useTrackerList(rows: TrackerRow[]) {
   const stocks = useMemo(() => distinctOptions(rows, row => row.tracker.stockId), [rows]);
   const batches = useMemo(() => distinctOptions(rows, row => row.tracker.batch), [rows]);
 
-  useEffect(() => { setPage(1); }, [filters, pageSize]);
-  useEffect(() => {
+  // A seleção só vale para equipamentos que ainda existem (ex.: depois de excluir).
+  const selected = useMemo(() => {
     const ids = new Set(rows.map(row => row.tracker.id));
-    setSelected(previous => (previous.size && [...previous].some(id => !ids.has(id)) ? new Set([...previous].filter(id => ids.has(id))) : previous));
-  }, [rows]);
+    return new Set([...rawSelected].filter(id => ids.has(id)));
+  }, [rows, rawSelected]);
 
-  const updateFilters = useCallback((patch: Partial<TrackerFilters> | TrackerFilters) => setFilters(previous => ({ ...previous, ...patch })), []);
+  const updateFilters = useCallback((patch: Partial<TrackerFilters> | TrackerFilters) => { setFilters(previous => ({ ...previous, ...patch })); setPage(1); }, []);
+  const changePageSize = useCallback((size: number) => { setPageSize(size); setPage(1); }, []);
   const toggleSort = useCallback((key: SortKey) => setSort(previous => (previous.key === key ? { key, direction: previous.direction === 'asc' ? 'desc' : 'asc' } : { key, direction: key === 'lastConnection' || key === 'lastPosition' ? 'desc' : 'asc' })), []);
   const toggleColumn = useCallback((key: ColumnKey) => setColumns(previous => {
     const wanted = previous.includes(key) ? previous.filter(item => item !== key) : [...previous, key];
@@ -43,6 +44,6 @@ export function useTrackerList(rows: TrackerRow[]) {
     toggleExpanded: id => setExpanded(previous => toggle(previous, id)),
     togglePage: (ids, checked) => setSelected(previous => { const next = new Set(previous); ids.forEach(id => (checked ? next.add(id) : next.delete(id))); return next; }),
   };
-  return { filters, updateFilters, sort, toggleSort, page: paged.page, setPage, pageSize, setPageSize, paged, filtered, counts, stocks, batches, selection, clearSelection: () => setSelected(new Set()), columns, toggleColumn };
+  return { filters, updateFilters, sort, toggleSort, page: paged.page, setPage, pageSize, setPageSize: changePageSize, paged, filtered, counts, stocks, batches, selection, clearSelection: () => setSelected(new Set()), columns, toggleColumn };
 }
 

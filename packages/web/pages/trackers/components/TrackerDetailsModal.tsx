@@ -41,14 +41,14 @@ function CommandsTab({ row, canCommand, onSent }: { row: TrackerRow; canCommand:
   const [success, setSuccess] = React.useState('');
 
   const load = React.useCallback(async () => {
-    setError('');
     try {
       const data = await trackersApi<{ available: TrackerCommandOption[]; recent: TrackerCommandRecord[] }>(`/api/trackers/${encodeURIComponent(id)}/commands`);
-      setOptions(data.available); setRecent(data.recent);
+      setOptions(data.available); setRecent(data.recent); setError('');
     } catch (err: any) { setError(err.message || 'Não foi possível carregar os comandos.'); }
     finally { setLoading(false); }
   }, [id]);
-  React.useEffect(() => { setLoading(true); setSelected(''); setSuccess(''); void load(); }, [load]);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- busca inicial dos dados
+  React.useEffect(() => { void load(); }, [load]);
 
   const chosen = options.find(option => option.key === selected);
   const allDisabled = options.length > 0 && options.every(option => option.disabledReason);
@@ -80,13 +80,14 @@ function CommandsTab({ row, canCommand, onSent }: { row: TrackerRow; canCommand:
           : (
             <ul className="mt-2 divide-y divide-line rounded-xl border border-line">
               {recent.map(item => (
-                <li key={item.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2.5 text-sm">
-                  <span className="min-w-0 flex-1 font-medium text-fg-1">{item.label}</span>
-                  <span className="text-caption text-fg-2">{item.userName || 'Usuário'}</span>
-                  <span className="font-mono text-caption tabular-nums text-fg-2">{dateTime(item.at)}</span>
-                  {item.status === 'sent'
-                    ? <Badge tone="emerald" size="xs" icon={<CheckCircle2 size={12} aria-hidden />}>Enviado</Badge>
-                    : <Badge tone="red" size="xs" icon={<XCircle size={12} aria-hidden />}>Falhou</Badge>}
+                <li key={item.id} className="px-3 py-2.5 text-sm">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="min-w-0 font-medium text-fg-1">{item.label}</span>
+                    {item.status === 'sent'
+                      ? <Badge tone="emerald" size="xs" icon={<CheckCircle2 size={12} aria-hidden />}>Enviado</Badge>
+                      : <Badge tone="red" size="xs" icon={<XCircle size={12} aria-hidden />}>Falhou</Badge>}
+                  </div>
+                  <p className="mt-0.5 text-caption text-fg-2">{item.userName || 'Usuário'} · <span className="font-mono tabular-nums">{dateTime(item.at)}</span></p>
                 </li>
               ))}
             </ul>
@@ -109,18 +110,17 @@ function LogsTab({ row }: { row: TrackerRow }) {
   const [error, setError] = React.useState('');
 
   const load = React.useCallback(async (before?: number) => {
-    if (before) setMore(true); else setLoading(true);
-    setError('');
     try {
       const data = await trackersApi<{ items: TrackerLogEntry[]; nextCursor: number | null }>(`/api/trackers/${encodeURIComponent(id)}/log?limit=15${before ? `&before=${before}` : ''}`);
-      setItems(previous => (before ? [...previous, ...data.items] : data.items)); setCursor(data.nextCursor);
+      setItems(previous => (before ? [...previous, ...data.items] : data.items)); setCursor(data.nextCursor); setError('');
     } catch (err: any) { setError(err.message || 'Não foi possível carregar o log.'); }
     finally { setLoading(false); setMore(false); }
   }, [id]);
-  React.useEffect(() => { setItems([]); void load(); }, [load]);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- busca inicial dos dados
+  React.useEffect(() => { void load(); }, [load]);
 
   if (loading) return <div className="space-y-2"><Skeleton className="h-14 w-full" /><Skeleton className="h-14 w-full" /><Skeleton className="h-14 w-full" /></div>;
-  if (error && !items.length) return <Alert tone="danger" title="Não foi possível carregar o log" action={<Button type="button" variant="outline" size="sm" onClick={() => void load()}>Tentar novamente</Button>}>{error}</Alert>;
+  if (error && !items.length) return <Alert tone="danger" title="Não foi possível carregar o log" action={<Button type="button" variant="outline" size="sm" onClick={() => { setLoading(true); void load(); }}>Tentar novamente</Button>}>{error}</Alert>;
   if (!items.length) return <EmptyState icon={<ClipboardList size={22} aria-hidden />} title="Nenhum registro ainda" description="Cadastro, vínculos, bloqueios e comandos deste equipamento aparecem aqui." />;
   return (
     <div className="space-y-3">
@@ -133,7 +133,7 @@ function LogsTab({ row }: { row: TrackerRow }) {
         ))}
       </ol>
       {error && <Alert tone="danger">{error}</Alert>}
-      {cursor && <Button type="button" variant="outline" loading={more} onClick={() => void load(cursor)}>Carregar mais</Button>}
+      {cursor && <Button type="button" variant="outline" loading={more} onClick={() => { setMore(true); void load(cursor); }}>Carregar mais</Button>}
     </div>
   );
 }
@@ -142,12 +142,12 @@ function LogsTab({ row }: { row: TrackerRow }) {
 export function TrackerDetailsModal({ row, tab, onTabChange, onClose, canCommand, onSent }: Props) {
   const subtitle = row ? `${row.tracker.manufacturer} ${row.tracker.modelName} · Chip ${row.sim?.phoneNumber || row.sim?.iccid || 'sem chip'}` : undefined;
   return (
-    <Modal open={!!row} onOpenChange={open => { if (!open) onClose(); }} size="xl" title={row ? <span className="font-mono">IMEI {row.tracker.imei}</span> : 'Equipamento'} description={subtitle}>
+    <Modal open={!!row} onOpenChange={open => { if (!open) onClose(); }} size="xl" className="max-w-4xl" title={row ? <span className="font-mono">IMEI {row.tracker.imei}</span> : 'Equipamento'} description={subtitle}>
       {row && (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(15rem,1fr)]">
           <Tabs aria-label="Detalhes do equipamento" value={tab} onChange={onTabChange} tabs={[
-            { key: 'commands', label: 'Comandos', content: <CommandsTab row={row} canCommand={canCommand} onSent={onSent} /> },
-            { key: 'logs', label: 'Logs', content: <LogsTab row={row} /> },
+            { key: 'commands', label: 'Comandos', content: <CommandsTab key={row.tracker.id} row={row} canCommand={canCommand} onSent={onSent} /> },
+            { key: 'logs', label: 'Logs', content: <LogsTab key={row.tracker.id} row={row} /> },
           ]} />
           <StatusPanel row={row} />
         </div>

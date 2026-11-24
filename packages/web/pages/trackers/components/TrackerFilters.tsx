@@ -25,7 +25,6 @@ export function TrackerFilters({ applied, onApply, models, suppliers, stocks, ba
   const [draft, setDraft] = React.useState<Filters>(applied);
   const panelId = React.useId();
   const count = activeFilterCount(applied);
-  React.useEffect(() => { if (open) setDraft(applied); }, [open, applied]);
   const set = <K extends keyof Filters>(key: K, value: Filters[K]) => setDraft(previous => ({ ...previous, [key]: value }));
   const fromAll = (value: string) => (value === ALL ? '' : value);
 
@@ -35,7 +34,7 @@ export function TrackerFilters({ applied, onApply, models, suppliers, stocks, ba
         type="button"
         aria-expanded={open}
         aria-controls={panelId}
-        onClick={() => setOpen(value => !value)}
+        onClick={() => { if (!open) setDraft(applied); setOpen(value => !value); }}
         className="flex min-h-12 w-full items-center gap-2 rounded-2xl px-4 text-left text-sm font-semibold text-fg-1"
       >
         <Filter size={16} aria-hidden className="text-fg-2" />
