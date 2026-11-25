@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Schedule, Technician } from '../../../types';
-import { applyKanbanMove, canMoveKanban, laneForSchedule } from './scheduleKanban';
-import { countQueues, firstName, getDelayState, scheduleMatchesSearch, sortQueue, statusTone } from './scheduleDomain';
+import { KANBAN_LANES, applyKanbanMove, canMoveKanban, emptyKanbanFilters, filterKanban, kanbanConsultants, laneForSchedule, moveBlockedReason } from './scheduleKanban';
+import { countQueues, firstName, getDelayState, scheduleMatchesSearch, statusTone } from './scheduleDomain';
 import { buildTechnicianWeek } from './technicianWeek';
 
 const base = (over: Partial<Schedule> = {}): Schedule => ({
@@ -26,10 +26,6 @@ describe('atraso', () => {
 });
 
 describe('fila', () => {
-  const items = [base({ id: 'novo', createdAt: 3000, confirmedTime: '15:00' }), base({ id: 'velho', createdAt: 1000, confirmedTime: '14:00' }), base({ id: 'atrasado', createdAt: 2000, confirmedTime: '08:00' })];
-  it('prioridade coloca atrasados primeiro', () => expect(sortQueue(items, 'priority', at(10)).map(i => i.id)).toEqual(['atrasado', 'velho', 'novo']));
-  it('chegada ordena por criação', () => expect(sortQueue(items, 'arrival').map(i => i.id)).toEqual(['velho', 'atrasado', 'novo']));
-  it('data ordena por horário', () => expect(sortQueue(items, 'date').map(i => i.id)).toEqual(['atrasado', 'velho', 'novo']));
   it('conta as filas', () => {
     const counts = countQueues([base(), base({ status: 'Solicitada', technicianId: undefined }), base({ status: 'Concluída' })], at(10));
     expect(counts).toEqual({ pending: 1, scheduled: 1, history: 1, overdue: 1, unassigned: 1 });
@@ -43,21 +39,63 @@ describe('fila', () => {
 });
 
 describe('quadro', () => {
-  it('agendar exige técnico, data e hora', () => {
+  it('mapeia os status do app nas 5 raias do Lock (pelo motor canônico)', () => {
+    expect(laneForSchedule(base({ status: 'Solicitada' }))).toBe('solicitadas');
     expect(laneForSchedule(base({ status: 'Em análise' }))).toBe('solicitadas');
+    expect(laneForSchedule(base({ status: 'Autorizada' }))).toBe('solicitadas');
+    expect(laneForSchedule(base({ status: 'Confirmada' }))).toBe('agendadas');
+    expect(laneForSchedule(base({ status: 'Reagendada' }))).toBe('agendadas');
+    expect(laneForSchedule(base({ status: 'Técnico no local' }))).toBe('em_servico');
+    expect(laneForSchedule(base({ status: 'Em andamento' }))).toBe('em_servico');
+    expect(laneForSchedule(base({ status: 'Aguardando Vínculo' }))).toBe('concluidas');
+    expect(laneForSchedule(base({ status: 'Concluída' }))).toBe('finalizadas');
+    expect(laneForSchedule(base({ status: 'Cancelada' }))).toBeNull();
+    expect(KANBAN_LANES.map(l => l.id)).toEqual(['solicitadas', 'agendadas', 'em_servico', 'concluidas', 'finalizadas']);
+  });
+  it('agendar exige técnico, data e hora', () => {
     expect(canMoveKanban(base({ status: 'Em análise' }), 'agendadas')).toBe(true);
     expect(canMoveKanban(base({ status: 'Em análise', technicianId: undefined }), 'agendadas')).toBe(false);
+    expect(moveBlockedReason(base({ status: 'Em análise', technicianId: undefined }), 'agendadas')).toMatch(/técnico, data e horário/);
   });
-  it('não pula etapas nem move para a mesma coluna', () => {
+  it('regras do Lock: volta para solicitadas, equipamento passa por concluídas, finalizadas não voltam', () => {
+    expect(canMoveKanban(base(), 'solicitadas')).toBe(true);
+    expect(canMoveKanban(base(), 'em_servico')).toBe(true);
+    expect(canMoveKanban(base(), 'finalizadas')).toBe(false);
     expect(canMoveKanban(base({ status: 'Solicitada' }), 'em_servico')).toBe(false);
     expect(canMoveKanban(base(), 'agendadas')).toBe(false);
     expect(canMoveKanban(base({ status: 'Em andamento' }), 'concluidas')).toBe(true);
+    expect(canMoveKanban(base({ status: 'Em andamento' }), 'finalizadas')).toBe(false);
+    expect(canMoveKanban(base({ status: 'Em andamento', deviceType: 'Não precisa' }), 'finalizadas')).toBe(true);
+    expect(canMoveKanban(base({ status: 'Em andamento', deviceType: 'Não precisa' }), 'concluidas')).toBe(false);
+    expect(canMoveKanban(base({ status: 'Aguardando Vínculo' }), 'finalizadas')).toBe(true);
+    expect(canMoveKanban(base({ status: 'Aguardando Vínculo' }), 'solicitadas')).toBe(false);
     expect(canMoveKanban(base({ status: 'Concluída' }), 'solicitadas')).toBe(false);
+    expect(canMoveKanban(base({ status: 'Cancelada' }), 'solicitadas')).toBe(false);
   });
-  it('registra o movimento no histórico', () => {
+  it('registra o movimento no histórico e carimba confirmação/conclusão', () => {
     const moved = applyKanbanMove(base(), 'em_servico', 'Admin', 5);
     expect(moved.status).toBe('Em andamento');
     expect(moved.history[moved.history.length - 1]).toMatchObject({ actionBy: 'Admin', statusSnapshot: 'Em andamento' });
+    expect(applyKanbanMove(base({ status: 'Em análise' }), 'agendadas', 'Admin', 7)).toMatchObject({ status: 'Confirmada', firstConfirmedAt: 7 });
+    expect(applyKanbanMove(base({ status: 'Aguardando Vínculo' }), 'finalizadas', 'Admin', 9)).toMatchObject({ status: 'Concluída', completedAt: 9 });
+  });
+  it('filtra por período, técnico, consultor (por chave), serviço, instalação e busca', () => {
+    const rows = [
+      base({ id: '1', confirmedDate: '2026-11-24', responsibleAdmin: 'u1', responsibleName: 'Ana' }),
+      base({ id: '2', confirmedDate: '2026-11-26', technicianId: 't2', serviceType: 'Manutenção' }),
+      base({ id: '3', confirmedDate: '2026-12-02', deviceType: 'Tag', osNumber: 'OS-9' }),
+    ];
+    const f = emptyKanbanFilters('2026-11-24');
+    expect(filterKanban(rows, f)).toHaveLength(3);
+    expect(filterKanban(rows, { ...f, period: 'day' }).map(r => r.id)).toEqual(['1']);
+    expect(filterKanban(rows, { ...f, period: 'week' }).map(r => r.id)).toEqual(['1', '2']);
+    expect(filterKanban(rows, { ...f, period: 'month' }).map(r => r.id)).toEqual(['1', '2']);
+    expect(filterKanban(rows, { ...f, technicianId: 't2' }).map(r => r.id)).toEqual(['2']);
+    expect(filterKanban(rows, { ...f, consultantKey: 'u1' }).map(r => r.id)).toEqual(['1']);
+    expect(filterKanban(rows, { ...f, serviceType: 'Manutenção' }).map(r => r.id)).toEqual(['2']);
+    expect(filterKanban(rows, { ...f, installationType: 'Tag' }).map(r => r.id)).toEqual(['3']);
+    expect(filterKanban(rows, { ...f, search: 'os-9' }).map(r => r.id)).toEqual(['3']);
+    expect(kanbanConsultants(rows)).toEqual([['u1', 'Ana']]);
   });
 });
 

@@ -1,57 +1,74 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { CalendarClock, ChevronLeft, ChevronRight, ClipboardList, Plus, RotateCw, UserRound } from 'lucide-react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, ClipboardList, Columns3, LayoutGrid, Plus, RotateCw, UserCircle2 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNotification } from '../../contexts/NotificationContext';
 import { storage } from '../../services/storage';
+import { schedulingApi } from '../../services/schedulingApi';
 import { Schedule, Technician, Company } from '../../types';
 import { TrackingModal } from '../../components/TrackingModal';
 import { TechnicianAvailabilityAlert } from '../../components/TechnicianAvailabilityAlert';
 import { whatsappService } from '../../services/whatsappService';
-import { Alert, Button, EmptyState, IconButton, PageContainer, PageHeader, SegmentedControl, Select, Skeleton, KpiCard } from '../../components/ui';
+import { Alert, Button, EmptyState, IconButton, PageContainer, Skeleton } from '../../components/ui';
 import { Calendar as OperationalCalendar } from '../Calendar';
+import { useNow } from '../../hooks/useNow';
+import { useSchedulingContext } from '../../hooks/useSchedulingContext';
 import { cn } from '../../lib/utils';
+import { formatBrDate } from '../../utils/scheduleDates';
 
 import { useScheduleStats } from './hooks/useScheduleStats';
 import { useScheduleFilters } from './hooks/useScheduleFilters';
 import { useScheduleExport } from './hooks/useScheduleExport';
+import { ScheduleTabs } from './components/filters/ScheduleTabs';
 import { ScheduleSearchBar } from './components/filters/ScheduleSearchBar';
 import { ScheduleDropdownFilters } from './components/filters/ScheduleDropdownFilters';
 import { AdminScheduleCard } from './components/cards/AdminScheduleCard';
 import { UserScheduleCard } from './components/cards/UserScheduleCard';
 import { StatBlocks } from './components/dashboard/StatBlocks';
 import { ScheduleKanban } from './components/ScheduleKanban';
-import { OverduePanel } from './components/OverduePanel';
-import { applyKanbanMove, KanbanLaneId, moveBlockedReason } from './utils/scheduleKanban';
-import { firstName, getDelayState, isFinalStatus, QueueOrder, scheduleMatchesSearch, sortQueue } from './utils/scheduleDomain';
-import { formatBrDate } from '../../utils/scheduleDates';
+import { OverdueVehiclesPanel } from './components/OverdueVehiclesPanel';
+import { TransferResponsibleModal } from './components/TransferResponsibleModal';
+import { nativeFieldClass } from './components/fieldStyles';
+import { applyKanbanMove, canMoveKanban, KanbanLaneId, moveBlockedReason } from './utils/scheduleKanban';
+import { completionMissing, firstName, getDelayState } from './utils/scheduleDomain';
+import {
+  DEFAULT_QUEUE_FILTERS, SCHEDULE_WINDOW_DAYS, deadlineFor, describeClaimError, isInDisplayWindow, isRequestedBy, sortQueue,
+  type QueueContext, type QueueOrder,
+} from './utils/scheduleQueue';
+import { effectiveStatus } from './utils/scheduleStatusUtils';
 
-type CentralView = 'fila' | 'quadro' | 'calendario' | 'indicadores';
-type AdminTab = 'pendentes' | 'agendados' | 'historico';
+type CentralView = 'list' | 'calendar' | 'kanban';
 
-const PAGE_SIZE = 12;
+const PAGE_SIZE = 50;
 
-/** KPI que também é filtro: botão com aria-pressed; clicar de novo desmarca (quando `onClear` existe). */
-const FilterKpi: React.FC<{ label: string; value: number; pressed: boolean; onClick: () => void; tone?: 'danger' }> = ({ label, value, pressed, onClick, tone }) => (
-  <button
-    type="button"
-    aria-pressed={pressed}
-    onClick={onClick}
-    className={cn(
-      'm-card flex min-h-24 flex-col items-start justify-between gap-2 text-left active:scale-[0.99]',
-      pressed ? 'border-accent ring-2 ring-accent-ring' : '',
-    )}
-    style={{ padding: 16 }}
-  >
-    <span className="text-caption text-fg-2">{label}</span>
-    <span className={cn('font-display text-3xl font-semibold tracking-tight tabular-nums', tone === 'danger' && value > 0 ? 'text-danger' : 'text-fg-1')}>{value}</span>
-  </button>
+const VIEW_OPTIONS: Array<{ id: CentralView; label: string; icon: typeof LayoutGrid }> = [
+  { id: 'list', label: 'Central', icon: LayoutGrid },
+  { id: 'calendar', label: 'Calendário', icon: CalendarIcon },
+  { id: 'kanban', label: 'Kanban', icon: Columns3 },
+];
+
+const ORDER_HINT: Record<QueueOrder, string> = {
+  priority: 'atrasos primeiro, depois ordem de chegada',
+  arrival: 'ordem de chegada',
+  deadline: 'prazos vencidos e perto de vencer primeiro',
+};
+
+const toggleBase = 'flex min-h-11 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2 py-2.5 text-2xs font-black uppercase tracking-widest transition-all duration-quick focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 sm:flex-none sm:gap-2 sm:px-4';
+
+const UserStat: React.FC<{ label: string; value: number; tone?: string }> = ({ label, value, tone }) => (
+  <div className="rounded-2xl border border-line bg-surface p-4 shadow-sm">
+    <span className={cn('text-2xs font-black uppercase tracking-widest text-fg-3', tone)}>{label}</span>
+    <p className={cn('mt-1 text-2xl font-black text-fg-1', tone)}>{value}</p>
+  </div>
 );
 
 export const SchedulesPage = () => {
   const { user, isAdmin } = useAuth();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { addNotification } = useNotification();
+  const now = useNow(30_000);
+  const { config } = useSchedulingContext();
 
   const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [technicians, setTechnicians] = useState<Technician[]>([]);
@@ -61,12 +78,13 @@ export const SchedulesPage = () => {
   const [reloadKey, setReloadKey] = useState(0);
   const [selectedSchedule, setSelectedSchedule] = useState<Schedule | null>(null);
   const [viewDate, setViewDate] = useState(new Date());
-  const [view, setView] = useState<CentralView>('fila');
   const [queueOrder, setQueueOrder] = useState<QueueOrder>('priority');
   const [limitState, setLimitState] = useState({ key: '', limit: PAGE_SIZE });
   const [movingId, setMovingId] = useState('');
+  const [busyId, setBusyId] = useState('');
+  const [transferTarget, setTransferTarget] = useState<Schedule | null>(null);
 
-  // --- DADOS ---
+  // --- DADOS (assinatura em tempo real; a janela de 120 dias é um recorte de exibição) ---
   useEffect(() => {
     let unsubscribe = () => {};
     let cancelled = false;
@@ -98,36 +116,88 @@ export const SchedulesPage = () => {
     return () => { cancelled = true; unsubscribe(); };
   }, [user, isAdmin, reloadKey]);
 
-  // --- FILTROS E INDICADORES ---
+  // --- FILTROS, JANELA E INDICADORES ---
   const {
-    filteredList, isPrivileged, searchTerm, setSearchTerm, statusFilter, setStatusFilter, adminTab, setAdminTab,
-    showMyRequests, setShowMyRequests, filterTech, setFilterTech, filterService, setFilterService,
-    filterStatusDropdown, setFilterStatusDropdown, filterDevice, setFilterDevice, filterDate, setFilterDate,
-    filterOverdue, setFilterOverdue, queueCounts,
-  } = useScheduleFilters(schedules, technicians, user, viewDate);
+    filters, setFilter, resetFilters, adminTab, setAdminTab, statusFilter, setStatusFilter, showMyRequests, setShowMyRequests,
+    filteredList, tabCounts, isPrivileged, history, windowStart,
+  } = useScheduleFilters(schedules, technicians, user, now, { overdue: searchParams.get('overdue') === '1' });
 
   const stats = useScheduleStats(schedules, technicians, viewDate, isPrivileged);
   const { handleExportPDF, handleExportExcel, isExporting } = useScheduleExport(filteredList, technicians, companies, user, viewDate, stats);
+
+  const centralView: CentralView = (() => {
+    const raw = searchParams.get('view');
+    return raw === 'calendar' || raw === 'calendario' ? 'calendar' : raw === 'kanban' ? 'kanban' : 'list';
+  })();
+  const centralArea = searchParams.get('area') === 'dados' ? 'data' : 'operation';
   const adminMode = isPrivileged && !showMyRequests;
 
-  const overdueItems = useMemo(() => schedules.filter(s => getDelayState(s).isOverdue), [schedules]);
-  const orderedList = useMemo(() => (adminMode ? sortQueue(filteredList, queueOrder) : filteredList), [filteredList, queueOrder, adminMode]);
-  const kanbanList = useMemo(
-    () => schedules.filter(s => scheduleMatchesSearch(s, searchTerm) && (filterTech === 'Todos Técnicos' || (filterTech === 'Sem Técnico' ? !s.technicianId : s.technicianId === technicians.find(t => t.name === filterTech)?.id))),
-    [schedules, searchTerm, filterTech, technicians],
-  );
-  const userStats = useMemo(() => {
-    // Na visão "Minhas solicitações" de um administrador, só as que ele pediu ou tocou.
-    const mine = isPrivileged ? schedules.filter(s => s.requesterId === user?.id || (s.history || []).some(h => h.actionBy === user?.name)) : schedules;
-    const total = mine.length;
-    const completed = mine.filter(s => s.status === 'Concluída').length;
-    const canceled = mine.filter(s => s.status === 'Cancelada').length;
-    return { total, completed, canceled, pending: total - completed - canceled };
-  }, [schedules, isPrivileged, user]);
+  const queueCtx: QueueContext = useMemo(() => ({
+    now,
+    deadlines: { claimDeadlineMinutes: config.claimDeadlineMinutes, confirmationDeadlineMinutes: config.confirmationDeadlineMinutes, deadlineWarningMinutes: config.deadlineWarningMinutes },
+    timeZone: config.timezone,
+  }), [now, config]);
 
-  // O limite de "Mostrar mais" volta ao padrão quando qualquer filtro muda.
-  const filterKey = [adminTab, statusFilter, searchTerm, filterTech, filterService, filterStatusDropdown, filterDevice, filterDate, filterOverdue, showMyRequests, queueOrder, view].join('|');
+  const overdueItems = useMemo(() => schedules
+    .map(schedule => ({ schedule, delay: getDelayState(schedule, now) }))
+    .filter(item => item.delay.isOverdue)
+    .sort((a, b) => b.delay.overdueMinutes - a.delay.overdueMinutes), [schedules, now]);
+
+  const orderedList = useMemo(
+    () => (adminMode ? sortQueue(filteredList, queueOrder, queueCtx) : [...filteredList].sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0) || b.id.localeCompare(a.id))),
+    [filteredList, adminMode, queueOrder, queueCtx],
+  );
+  const kanbanList = useMemo(
+    () => sortQueue(schedules.filter(s => isInDisplayWindow(s, windowStart)), queueOrder, queueCtx),
+    [schedules, windowStart, queueOrder, queueCtx],
+  );
+
+  const userStats = useMemo(() => {
+    const mine = isPrivileged ? schedules.filter(s => isRequestedBy(s, user?.id)) : schedules;
+    const completed = mine.filter(s => effectiveStatus(s) === 'CONCLUIDO').length;
+    const canceled = mine.filter(s => effectiveStatus(s) === 'CANCELADO').length;
+    return { total: mine.length, completed, canceled, pending: mine.length - completed - canceled };
+  }, [schedules, isPrivileged, user?.id]);
+
+  const filtering = useMemo(() => JSON.stringify(filters) !== JSON.stringify(DEFAULT_QUEUE_FILTERS), [filters]);
+  // "Mostrar mais" volta ao padrão quando qualquer filtro muda.
+  const filterKey = [adminTab, statusFilter, JSON.stringify(filters), showMyRequests, queueOrder, centralView].join('|');
   const visibleLimit = limitState.key === filterKey ? limitState.limit : PAGE_SIZE;
+
+  // --- URL: ?view=, ?area=, ?overdue=1 e ?schedule=<id> ---
+  const updateParams = (change: (next: URLSearchParams) => void) => {
+    const next = new URLSearchParams(searchParams);
+    change(next);
+    setSearchParams(next, { replace: true });
+  };
+  const setCentralView = (view: CentralView) => {
+    setShowMyRequests(false);
+    if (view !== 'list' && filters.overdue) setFilter('overdue', false);
+    updateParams(next => {
+      next.delete('area'); next.delete('overdue');
+      if (view === 'list') next.delete('view'); else next.set('view', view);
+    });
+  };
+  const setCentralArea = (area: 'operation' | 'data') => updateParams(next => { if (area === 'data') next.set('area', 'dados'); else next.delete('area'); next.delete('view'); });
+  const toggleOverdueFilter = () => {
+    const enabled = !filters.overdue;
+    setFilter('overdue', enabled);
+    updateParams(next => { if (enabled) next.set('overdue', '1'); else next.delete('overdue'); });
+  };
+  const toggleMyRequests = () => {
+    const next = !showMyRequests;
+    setShowMyRequests(next);
+    if (next && filters.overdue) setFilter('overdue', false);
+    if (next && centralView !== 'list') updateParams(params => params.delete('view'));
+  };
+
+  const overdueParam = searchParams.get('overdue') === '1';
+
+  const scheduleParam = searchParams.get('schedule');
+  const closeSelectedSchedule = () => {
+    setSelectedSchedule(null);
+    if (scheduleParam) updateParams(next => next.delete('schedule'));
+  };
 
   // --- AÇÕES ---
   const handleNavigateMonth = (direction: 'prev' | 'next') => {
@@ -178,14 +248,49 @@ export const SchedulesPage = () => {
   };
 
   const handleKanbanMove = async (schedule: Schedule, target: KanbanLaneId) => {
+    if (movingId) return;
     const blocked = moveBlockedReason(schedule, target);
-    if (blocked) { addNotification('error', 'Movimento não permitido', blocked); return; }
+    if (blocked) { addNotification('error', 'Movimento não permitido', blocked); setSelectedSchedule(schedule); return; }
     setMovingId(schedule.id);
     try {
       await persistSchedule(applyKanbanMove(schedule, target, user?.name || 'Operador'), false);
-      addNotification('success', 'Atualizado', `${schedule.vehiclePlate} movido no quadro.`);
-    } catch { addNotification('error', 'Erro', 'Falha ao mover a solicitação.'); }
+      addNotification('success', 'Etapa atualizada', `${schedule.vehiclePlate} foi movido no quadro.`);
+    } catch { addNotification('error', 'Não foi possível mover', 'Abra a ficha e confira os dados necessários para esta etapa.'); }
     finally { setMovingId(''); }
+  };
+
+  /** Valida o serviço que aguardava vínculo (vai para Concluída). */
+  const handleValidate = async (schedule: Schedule) => {
+    const missing = completionMissing(schedule);
+    if (missing.length || !canMoveKanban(schedule, 'finalizadas')) {
+      addNotification('error', 'Ficha incompleta', missing.length ? `Falta: ${missing.join(', ')}.` : 'Abra a ficha e confira os dados necessários.');
+      setSelectedSchedule(schedule);
+      return;
+    }
+    await handleKanbanMove(schedule, 'finalizadas');
+  };
+
+  const handleClaim = async (schedule: Schedule) => {
+    if (busyId) return;
+    setBusyId(schedule.id);
+    try {
+      await schedulingApi.claim(schedule.id);
+      addNotification('success', 'Solicitação assumida', `Você é o responsável pela análise de ${schedule.vehiclePlate}.`);
+    } catch (error) {
+      addNotification('error', 'Não foi possível assumir', describeClaimError(error));
+    } finally { setBusyId(''); }
+  };
+
+  const handleTransfer = async (schedule: Schedule, userId: string) => {
+    if (busyId) return;
+    setBusyId(schedule.id);
+    try {
+      await schedulingApi.assign(schedule.id, userId);
+      addNotification('success', 'Responsável transferido', `A análise de ${schedule.vehiclePlate} mudou de responsável.`);
+      setTransferTarget(null);
+    } catch (error) {
+      addNotification('error', 'Não foi possível transferir', describeClaimError(error));
+    } finally { setBusyId(''); }
   };
 
   const handleDeleteSchedule = async (id: string) => {
@@ -197,43 +302,20 @@ export const SchedulesPage = () => {
   };
 
   // --- RENDER ---
-  const total = schedules.length;
-  const subtitle = adminMode
-    ? `${total} ${total === 1 ? 'solicitação' : 'solicitações'}, ${queueCounts.pending} aguardando análise e ${queueCounts.scheduled} agendadas.`
-    : 'Acompanhe o andamento dos serviços da sua frota.';
-
-  const actions = (
-    <>
-      {isPrivileged && (
-        <Button variant="outline" aria-pressed={showMyRequests} onClick={() => setShowMyRequests(!showMyRequests)} className={showMyRequests ? 'border-accent' : ''}>
-          <UserRound size={16} aria-hidden /> Minhas solicitações
-        </Button>
-      )}
-      <Button onClick={() => navigate('/schedule/new')}><Plus size={16} aria-hidden /> Nova solicitação</Button>
-    </>
-  );
-
-  const monthNav = (
-    <div className="flex items-center gap-1 rounded-xl border border-line bg-surface p-1">
-      <IconButton aria-label="Mês anterior" icon={<ChevronLeft size={18} aria-hidden />} onClick={() => handleNavigateMonth('prev')} />
-      <span className="min-w-36 text-center text-sm font-medium text-fg-1 first-letter:uppercase" aria-live="polite">{viewDate.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })}</span>
-      <IconButton aria-label="Próximo mês" icon={<ChevronRight size={18} aria-hidden />} onClick={() => handleNavigateMonth('next')} />
-    </div>
-  );
+  const listColumns = adminMode ? 'grid grid-cols-1 gap-6 xl:grid-cols-[repeat(2,minmax(0,1fr))]' : 'space-y-4';
 
   const renderList = () => {
-    if (loading) return <div className="grid grid-cols-1 gap-4 xl:grid-cols-2" aria-busy="true" aria-label="Carregando agendamentos">{[0, 1, 2, 3].map(i => <Skeleton key={i} h={240} rounded="2xl" />)}</div>;
+    if (loading) return <div className={listColumns} aria-busy="true" aria-label="Carregando agendamentos">{[0, 1, 2, 3].map(i => <Skeleton key={i} h={300} rounded="2xl" />)}</div>;
     if (loadError) return <Alert tone="danger" title="Falha ao carregar" action={<Button size="sm" variant="outline" onClick={() => setReloadKey(k => k + 1)}><RotateCw size={14} aria-hidden /> Tentar de novo</Button>}>{loadError}</Alert>;
     if (filteredList.length === 0) {
-      const filtering = !!(searchTerm || filterDate || filterOverdue || filterTech !== 'Todos Técnicos' || filterService !== 'Todos Serviços' || filterDevice !== 'Todos Dispositivos' || filterStatusDropdown !== 'Todos Status');
       return (
         <div className="rounded-2xl border border-line bg-surface">
           <EmptyState
             icon={<ClipboardList size={22} aria-hidden />}
-            title={filtering ? 'Nenhuma solicitação com esses filtros' : total === 0 ? 'Nenhuma solicitação ainda' : 'Nada por aqui'}
-            description={filtering ? 'Ajuste a busca ou limpe os filtros para ver mais resultados.' : total === 0 ? 'Crie a primeira solicitação de serviço para acompanhá-la aqui.' : 'Não há solicitações nesta lista.'}
+            title={filtering ? 'Nenhuma solicitação com esses filtros' : schedules.length === 0 ? 'Nenhuma solicitação ainda' : 'Nenhuma solicitação por aqui'}
+            description={filtering ? 'Ajuste a busca ou limpe os filtros para ver mais resultados.' : schedules.length === 0 ? 'Crie a primeira solicitação de serviço para acompanhá-la aqui.' : 'Não há solicitações nesta lista.'}
             action={filtering
-              ? <Button variant="outline" onClick={() => { setSearchTerm(''); setFilterDate(''); setFilterOverdue(false); setFilterTech('Todos Técnicos'); setFilterService('Todos Serviços'); setFilterDevice('Todos Dispositivos'); setFilterStatusDropdown('Todos Status'); }}>Limpar filtros</Button>
+              ? <Button variant="outline" onClick={() => { resetFilters(); if (overdueParam) updateParams(next => next.delete('overdue')); }}>Limpar filtros</Button>
               : <Button onClick={() => navigate('/schedule/new')}><Plus size={16} aria-hidden /> Nova solicitação</Button>}
           />
         </div>
@@ -242,132 +324,182 @@ export const SchedulesPage = () => {
     const visible = orderedList.slice(0, visibleLimit);
     return (
       <>
-        <div className={cn('grid gap-4', adminMode ? 'grid-cols-1 xl:grid-cols-2' : 'grid-cols-1')}>
+        <div className={listColumns}>
           {visible.map((item, index) => adminMode
-            ? <AdminScheduleCard key={item.id} item={item} position={index + 1} technicians={technicians} onClick={setSelectedSchedule} />
-            : <UserScheduleCard key={item.id} item={item} technicians={technicians} onClick={setSelectedSchedule} onCopy={handleCopyConfirmation} />)}
+            ? <AdminScheduleCard
+                key={item.id} item={item} queuePosition={index + 1} technicians={technicians} now={now}
+                onClick={setSelectedSchedule} onValidate={handleValidate} onClaim={handleClaim} onTransfer={setTransferTarget}
+                deadline={deadlineFor(item, queueCtx)} busy={busyId === item.id}
+              />
+            : <UserScheduleCard key={item.id} item={item} listPosition={index + 1} technicians={technicians} now={now} onClick={setSelectedSchedule} onCopy={handleCopyConfirmation} />)}
         </div>
         {orderedList.length > visibleLimit && (
           <div className="flex flex-col items-center gap-2 py-2">
-            <p className="text-caption text-fg-2">Mostrando {visible.length} de {orderedList.length}</p>
-            <Button variant="outline" onClick={() => setLimitState({ key: filterKey, limit: visibleLimit + PAGE_SIZE })}>Mostrar mais</Button>
+            <p className="text-xs font-medium text-fg-2">Mostrando {visible.length} de {orderedList.length}</p>
+            <Button variant="outline" size="lg" onClick={() => setLimitState({ key: filterKey, limit: visibleLimit + PAGE_SIZE })}>Mostrar mais</Button>
           </div>
         )}
       </>
     );
   };
 
-  const queueKpis = (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      {([['pendentes', 'Pendentes', queueCounts.pending], ['agendados', 'Agendados', queueCounts.scheduled], ['historico', 'Histórico', queueCounts.history]] as [AdminTab, string, number][]).map(([key, label, count]) => (
-        <FilterKpi key={key} label={label} value={count} pressed={!filterOverdue && adminTab === key} onClick={() => { setFilterOverdue(false); setAdminTab(key); }} />
-      ))}
-      <FilterKpi label="Atrasados" value={overdueItems.length} tone="danger" pressed={filterOverdue} onClick={() => setFilterOverdue(!filterOverdue)} />
+  const queueHeader = (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-3">
+      <div>
+        <p className="text-sm font-black text-fg-1">{centralView === 'kanban' ? 'Ordem dos cards' : 'Fila de serviços'}</p>
+        <p className="text-xs text-fg-2" aria-live="polite">{centralView === 'kanban' ? kanbanList.length : filteredList.length} solicitações · {ORDER_HINT[queueOrder]}</p>
+      </div>
+      <label className="flex items-center gap-2 text-xs font-bold text-fg-2">
+        Ordenar
+        <select value={queueOrder} onChange={event => setQueueOrder(event.target.value as QueueOrder)} className={cn(nativeFieldClass, 'w-auto text-xs font-bold')}>
+          <option value="priority">Prioridade e chegada</option>
+          <option value="arrival">Ordem de chegada</option>
+          <option value="deadline">Prazo vencendo</option>
+        </select>
+      </label>
     </div>
   );
 
-  const userKpis = (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      <KpiCard label="Total" value={userStats.total} />
-      <KpiCard label="Pendentes" value={userStats.pending} />
-      <KpiCard label="Concluídas" value={userStats.completed} />
-      <KpiCard label="Canceladas" value={userStats.canceled} />
+  const historyNotice = history.windowed && centralView !== 'calendar' && (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-line px-4 py-3 text-xs text-fg-2">
+      <span>Mostrando as OS em aberto e as criadas nos últimos {SCHEDULE_WINDOW_DAYS} dias{history.revealedCount ? `, mais ${history.revealedCount} do histórico` : ''}. Filtros de data mais antigos carregam o histórico automaticamente.</span>
+      <Button variant="secondary" size="sm" onClick={history.loadMore} disabled={history.hiddenCount === 0} className="normal-case tracking-normal text-xs font-bold">Carregar histórico (mais 12 meses)</Button>
     </div>
   );
+
+  const header = adminMode || (isPrivileged && showMyRequests) ? (
+    <div className="flex flex-col items-start justify-between gap-6 xl:flex-row xl:items-end">
+      <div>
+        <h1 className="font-display text-2xl font-black uppercase tracking-tight text-fg-1 sm:text-3xl xl:whitespace-nowrap">Central de Agendamentos</h1>
+        <p className="mt-1 text-xs font-medium text-fg-2">Gerencie solicitações, orçamentos e agenda da equipe.</p>
+      </div>
+      <div className="flex w-full flex-wrap gap-3 xl:w-auto xl:justify-end">
+        {!showMyRequests && (
+          <div role="group" aria-label="Visão da central" className="no-scrollbar flex w-full overflow-x-auto rounded-2xl border border-line bg-surface-2 p-1 sm:inline-flex sm:w-auto">
+            {VIEW_OPTIONS.map(option => {
+              const Icon = option.icon;
+              const selected = centralView === option.id;
+              return (
+                <button key={option.id} type="button" aria-pressed={selected} onClick={() => setCentralView(option.id)} className={cn(toggleBase, selected ? 'bg-surface text-fg-1 shadow-sm' : 'text-fg-2 hover:text-fg-1')}>
+                  <Icon size={15} aria-hidden className={selected && option.id !== 'list' ? 'text-primary-500' : ''} /> {option.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        <button
+          type="button"
+          aria-pressed={showMyRequests}
+          onClick={toggleMyRequests}
+          className={cn('flex min-h-11 items-center gap-2 rounded-2xl border px-5 py-3 text-2xs font-black uppercase tracking-widest transition-all duration-quick focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500', showMyRequests ? 'border-transparent bg-fg-1 text-surface' : 'border-line bg-surface text-fg-2 hover:border-line-strong')}
+        >
+          <UserCircle2 size={16} aria-hidden /> Minhas Solicitações
+        </button>
+        {centralArea === 'data' && centralView === 'list' && !showMyRequests && (
+          <div className="flex items-center rounded-2xl border border-line bg-surface p-1 shadow-sm">
+            <IconButton aria-label="Mês anterior" icon={<ChevronLeft size={16} aria-hidden />} onClick={() => handleNavigateMonth('prev')} />
+            <div className="flex w-28 flex-col items-center sm:w-32">
+              <span className="text-2xs font-black uppercase tracking-widest text-fg-3">Período</span>
+              <span className="text-xs font-black uppercase text-fg-1">{viewDate.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })}</span>
+            </div>
+            <IconButton aria-label="Próximo mês" icon={<ChevronRight size={16} aria-hidden />} onClick={() => handleNavigateMonth('next')} />
+          </div>
+        )}
+      </div>
+    </div>
+  ) : (
+    <div className="flex flex-col items-start justify-between gap-6 xl:flex-row xl:items-end">
+      <div>
+        <h1 className="font-display text-2xl font-black uppercase tracking-tight text-fg-1 sm:text-3xl xl:whitespace-nowrap">Minhas Solicitações</h1>
+        <p className="mt-1 text-xs font-medium text-fg-2">Acompanhe o andamento dos serviços em sua frota.</p>
+      </div>
+      <Button size="lg" onClick={() => navigate('/schedule/new')} className="w-full xl:w-auto"><Plus size={18} strokeWidth={3} aria-hidden /> Nova Solicitação</Button>
+    </div>
+  );
+
+  const showUserStats = !isPrivileged || showMyRequests;
+  const showOperationalList = !isPrivileged || showMyRequests || (centralArea === 'operation' && centralView !== 'calendar');
+  // A ficha acompanha a versão ao vivo da OS; `?schedule=<id>` abre a ficha direto pelo link.
+  const selectedNamed = selectedSchedule ? (schedules.find(s => s.id === selectedSchedule.id) ?? selectedSchedule) : (scheduleParam ? schedules.find(s => s.id === scheduleParam) ?? null : null);
 
   return (
-    <PageContainer className="space-y-6">
-      <PageHeader
-        title={adminMode ? 'Central de agendamentos' : 'Minhas solicitações'}
-        subtitle={subtitle}
-        icon={<CalendarClock size={22} aria-hidden />}
-        actions={actions}
-        className="!mb-0"
-      />
+    <PageContainer className="min-w-0 space-y-6">
+      {header}
 
-      {adminMode && (
-        <SegmentedControl<CentralView>
-          aria-label="Visão da central"
-          value={view}
-          onChange={setView}
-          className="sm:w-fit"
-          options={[{ value: 'fila', label: 'Fila' }, { value: 'quadro', label: 'Quadro' }, { value: 'calendario', label: 'Calendário' }, { value: 'indicadores', label: 'Indicadores' }]}
-        />
+      {adminMode && centralView === 'list' && (
+        <div role="group" aria-label="Área da central" className="inline-flex w-full rounded-2xl bg-surface-2 p-1.5 sm:w-auto">
+          {([['operation', 'Área operacional'], ['data', 'Área de dados']] as const).map(([id, label]) => (
+            <button key={id} type="button" aria-pressed={centralArea === id} onClick={() => setCentralArea(id)} className={cn('min-h-11 flex-1 rounded-xl px-3 py-3 text-2xs font-black uppercase tracking-widest transition-all duration-quick focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 sm:flex-none sm:px-7', centralArea === id ? 'bg-surface text-fg-1 shadow-sm' : 'text-fg-2')}>{label}</button>
+          ))}
+        </div>
       )}
 
-      {adminMode && (view === 'fila' || view === 'quadro') && <TechnicianAvailabilityAlert technicians={technicians} />}
+      {adminMode && centralView === 'list' && centralArea === 'operation' && <TechnicianAvailabilityAlert technicians={technicians} />}
 
-      {adminMode && view === 'fila' && (
-        <>
-          <OverduePanel items={overdueItems} technicians={technicians} active={filterOverdue} onToggle={() => setFilterOverdue(!filterOverdue)} onOpen={setSelectedSchedule} />
-          {queueKpis}
-          <ScheduleSearchBar searchTerm={searchTerm} setSearchTerm={setSearchTerm} isPrivileged onExportPDF={handleExportPDF} onExportExcel={handleExportExcel} isExporting={isExporting} filterDate={filterDate} setFilterDate={setFilterDate} />
-          <ScheduleDropdownFilters technicians={technicians} filterTech={filterTech} setFilterTech={setFilterTech} filterService={filterService} setFilterService={setFilterService} filterStatusDropdown={filterStatusDropdown} setFilterStatusDropdown={setFilterStatusDropdown} filterDevice={filterDevice} setFilterDevice={setFilterDevice} />
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-fg-2" aria-live="polite">{filteredList.length} {filteredList.length === 1 ? 'solicitação' : 'solicitações'}</p>
-            <div className="flex items-center gap-2">
-              <span className="text-caption text-fg-2">Ordenar</span>
-              <Select id="queue-order" className="w-56" value={queueOrder} onChange={setQueueOrder} options={[
-                { value: 'priority', label: 'Atrasados e chegada' }, { value: 'arrival', label: 'Ordem de chegada' }, { value: 'date', label: 'Data do serviço' },
-              ]} />
-            </div>
+      {adminMode && centralView === 'list' && centralArea === 'data' && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+            <UserStat label="Total no mês" value={stats.total} />
+            <UserStat label="Agendadas" value={stats.scheduled} tone="text-blue-600 dark:text-blue-400" />
+            <UserStat label="Concluídas" value={stats.completed} tone="text-emerald-600 dark:text-emerald-400" />
+            <UserStat label="Canceladas" value={stats.canceled} tone="text-red-600 dark:text-red-400" />
           </div>
-          {renderList()}
-        </>
+          <StatBlocks data={stats} />
+        </div>
       )}
 
-      {adminMode && view === 'quadro' && (
-        <>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_16rem]">
-            <ScheduleSearchBar searchTerm={searchTerm} setSearchTerm={setSearchTerm} isPrivileged={false} onExportPDF={handleExportPDF} onExportExcel={handleExportExcel} isExporting={isExporting} />
-            <Select id="board-tech" value={filterTech} onChange={setFilterTech} options={[{ value: 'Todos Técnicos', label: 'Todos os técnicos' }, { value: 'Sem Técnico', label: 'Sem técnico' }, ...technicians.map(t => ({ value: t.name, label: t.name }))]} />
-          </div>
-          {loading ? <Skeleton h={320} rounded="2xl" /> : loadError ? <Alert tone="danger" title="Falha ao carregar" action={<Button size="sm" variant="outline" onClick={() => setReloadKey(k => k + 1)}>Tentar de novo</Button>}>{loadError}</Alert>
-            : <ScheduleKanban schedules={kanbanList.filter(s => !isFinalStatus(s.status) || s.status === 'Concluída')} technicians={technicians} onOpen={setSelectedSchedule} onMove={handleKanbanMove} movingId={movingId} />}
-        </>
+      {showUserStats && (
+        <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+          <UserStat label="Total" value={userStats.total} />
+          <UserStat label="Pendentes" value={userStats.pending} tone="text-yellow-600 dark:text-yellow-400" />
+          <UserStat label="Concluídas" value={userStats.completed} tone="text-emerald-600 dark:text-emerald-400" />
+          <UserStat label="Canceladas" value={userStats.canceled} tone="text-red-600 dark:text-red-400" />
+        </div>
       )}
 
-      {adminMode && view === 'calendario' && (
+      {adminMode && centralView === 'calendar' && (
         <OperationalCalendar embedded sourceSchedules={schedules} sourceTechnicians={technicians} sourceCompanies={companies} onOpenSchedule={setSelectedSchedule} />
       )}
 
-      {adminMode && view === 'indicadores' && (
+      {showOperationalList && (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="font-display text-lg font-semibold tracking-tight text-fg-1">Resultados do período</h2>
-            {monthNav}
+          <div className="flex flex-col gap-4">
+            {adminMode && centralView === 'list' && !loading && (
+              <OverdueVehiclesPanel items={overdueItems} technicians={technicians} active={filters.overdue} onToggle={toggleOverdueFilter} onOpen={setSelectedSchedule} />
+            )}
+            {centralView !== 'kanban' && (
+              <div className="flex flex-col gap-4 xl:flex-row xl:items-center">
+                <ScheduleTabs isPrivileged={adminMode} adminTab={adminTab} setAdminTab={setAdminTab} statusFilter={statusFilter} setStatusFilter={setStatusFilter} counts={tabCounts} overdueActive={adminMode && filters.overdue} />
+                <ScheduleSearchBar
+                  searchTerm={filters.search} setSearchTerm={value => setFilter('search', value)} isPrivileged={adminMode}
+                  onExportPDF={handleExportPDF} onExportExcel={handleExportExcel} isExporting={isExporting}
+                  filterStartDate={filters.startDate} setFilterStartDate={value => setFilter('startDate', value)}
+                  filterEndDate={filters.endDate} setFilterEndDate={value => setFilter('endDate', value)}
+                />
+              </div>
+            )}
+            {adminMode && centralView !== 'kanban' && <ScheduleDropdownFilters technicians={technicians} filters={filters} setFilter={setFilter} />}
           </div>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <KpiCard label="Total no mês" value={stats.total} />
-            <KpiCard label="Agendadas" value={stats.scheduled} />
-            <KpiCard label="Concluídas" value={stats.completed} />
-            <KpiCard label="Canceladas" value={stats.canceled} />
-          </div>
-          <StatBlocks data={stats} />
+
+          {adminMode && queueHeader}
+          {adminMode && historyNotice}
+
+          {adminMode && centralView === 'kanban' ? (
+            loading ? <Skeleton h={320} rounded="2xl" />
+              : loadError ? <Alert tone="danger" title="Falha ao carregar" action={<Button size="sm" variant="outline" onClick={() => setReloadKey(k => k + 1)}>Tentar de novo</Button>}>{loadError}</Alert>
+              : <ScheduleKanban schedules={kanbanList} technicians={technicians} onOpen={setSelectedSchedule} onMove={handleKanbanMove} movingId={movingId} now={now} />
+          ) : renderList()}
         </>
       )}
 
-      {!adminMode && (
-        <>
-          {userKpis}
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            {!isPrivileged || showMyRequests ? (
-              <SegmentedControl aria-label="Filtrar solicitações" className="sm:w-72" value={statusFilter} onChange={setStatusFilter} options={[{ value: 'active', label: 'Em andamento' }, { value: 'completed', label: 'Histórico' }]} />
-            ) : null}
-            <div className="min-w-0 flex-1">
-              <ScheduleSearchBar searchTerm={searchTerm} setSearchTerm={setSearchTerm} isPrivileged={false} onExportPDF={handleExportPDF} onExportExcel={handleExportExcel} isExporting={isExporting} />
-            </div>
-          </div>
-          {renderList()}
-        </>
-      )}
+      <TransferResponsibleModal schedule={transferTarget} busy={!!transferTarget && busyId === transferTarget.id} onClose={() => setTransferTarget(null)} onConfirm={handleTransfer} />
 
-      {selectedSchedule && (
+      {selectedNamed && (
         <TrackingModal
-          schedule={selectedSchedule}
+          schedule={selectedNamed}
           technicians={technicians}
           companies={companies}
-          onClose={() => setSelectedSchedule(null)}
+          onClose={closeSelectedSchedule}
           onUpdate={handleUpdateSchedule}
           onDelete={handleDeleteSchedule}
           currentUser={user}

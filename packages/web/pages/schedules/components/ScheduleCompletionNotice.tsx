@@ -1,19 +1,17 @@
 import React from 'react';
-import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { Schedule } from '../../../types';
 import { completionMissing } from '../utils/scheduleDomain';
+import { fichaMissing } from '../utils/scheduleQueue';
 
-/** Aviso de conclusão no cartão: o que falta para fechar a ficha, ou confirmação de ficha completa. */
+/** Faixa de ficha do cartão: verde "Ficha completa" ou amarela com o que falta. Cancelada e frustrada não mostram. */
 export const ScheduleCompletionNotice: React.FC<{ schedule: Schedule }> = ({ schedule }) => {
-  if (!['Aguardando Vínculo', 'Concluída'].includes(schedule.status) || !['Instalação', 'Manutenção'].includes(schedule.serviceType)) return null;
-  const missing = completionMissing(schedule);
-  if (missing.length === 0) {
-    return <p className="flex items-center gap-2 text-caption text-success"><CheckCircle2 size={14} aria-hidden />Ficha completa</p>;
-  }
+  if (['Cancelada', 'Frustrada'].includes(schedule.status)) return null;
+  const missing = [...fichaMissing(schedule), ...completionMissing(schedule)];
+  if (!missing.length) return <p className="rounded-xl bg-emerald-500/10 p-3 text-xs font-bold text-emerald-700 dark:text-emerald-300">Ficha completa</p>;
   return (
-    <p role="status" className="flex items-start gap-2 rounded-lg bg-warning-soft px-3 py-2 text-caption text-fg-1">
-      <AlertTriangle size={14} aria-hidden className="mt-0.5 shrink-0 text-warning" />
-      <span>Ficha incompleta. Falta: {missing.join(', ')}.</span>
-    </p>
+    <div role="status" className="rounded-xl border border-yellow-500/30 bg-yellow-500/10 p-3 text-xs text-yellow-800 dark:text-yellow-200">
+      <strong className="font-black">Ficha incompleta</strong>
+      <p className="mt-1">Falta: {missing.join(', ')}.</p>
+    </div>
   );
 };

@@ -1,6 +1,6 @@
 import { normalizePhone } from '@ktag/shared';
 import type { Schedule, ScheduleStatus, Technician } from '../../../types';
-import { scheduleDateKey, scheduleStartMs, toLocalISODate } from '../../../utils/scheduleDates';
+import { scheduleStartMs, toLocalISODate } from '../../../utils/scheduleDates';
 
 export const PENDING_STATUSES: ScheduleStatus[] = ['Solicitada', 'Em análise', 'Em orçamento', 'Autorizada'];
 export const SCHEDULED_STATUSES: ScheduleStatus[] = ['Confirmada', 'Reagendada', 'Técnico no local', 'Cliente no local', 'Em andamento', 'Aguardando Vínculo'];
@@ -42,27 +42,6 @@ export const getDelayState = (schedule: Schedule, now: number = Date.now()): Del
   return { isOverdue: diff < 0 && !isWaitingConfirmation, overdueMinutes: diff < 0 ? -diff : 0, minutesToStart: diff };
 };
 
-export type QueueOrder = 'priority' | 'arrival' | 'date';
-
-/** Ordena a fila: prioridade (atrasados e depois ordem de chegada), chegada (mais antigos primeiro) ou data do serviço. */
-export const sortQueue = (items: Schedule[], order: QueueOrder, now: number = Date.now()): Schedule[] => {
-  const arrival = (a: Schedule, b: Schedule) => (a.createdAt || 0) - (b.createdAt || 0);
-  const byDate = (a: Schedule, b: Schedule) => {
-    const ka = `${scheduleDateKey(a) || '9999-99-99'} ${a.confirmedTime || a.preferredTime || '99:99'}`;
-    const kb = `${scheduleDateKey(b) || '9999-99-99'} ${b.confirmedTime || b.preferredTime || '99:99'}`;
-    return ka.localeCompare(kb) || arrival(a, b);
-  };
-  const copy = [...items];
-  if (order === 'arrival') return copy.sort(arrival);
-  if (order === 'date') return copy.sort(byDate);
-  return copy.sort((a, b) => {
-    const oa = getDelayState(a, now), ob = getDelayState(b, now);
-    if (oa.isOverdue !== ob.isOverdue) return oa.isOverdue ? -1 : 1;
-    if (oa.isOverdue && ob.isOverdue) return ob.overdueMinutes - oa.overdueMinutes;
-    return arrival(a, b);
-  });
-};
-
 export interface QueueCounts { pending: number; scheduled: number; history: number; overdue: number; unassigned: number }
 
 export const countQueues = (items: Schedule[], now: number = Date.now()): QueueCounts => ({
@@ -88,9 +67,10 @@ export const isTechnicianUnavailable = (technician: Technician, date: Date | str
 export const scheduleMatchesSearch = (s: Schedule, term: string): boolean => {
   const lower = term.trim().toLowerCase();
   if (!lower) return true;
-  const phoneTerm = normalizePhone(term);
+  // Só trata como telefone quando o termo é numérico (com máscara) e tem dígitos suficientes: "ZZZ9" não casa com todo mundo.
+  const phoneTerm = /^[\d\s()+\-.]+$/.test(term.trim()) ? normalizePhone(term) : '';
   return [s.vehiclePlate, s.vehicleModel, s.requesterName, s.clientName, s.locationAddress, s.osNumber, s.installedImei, s.installedTagImei]
-    .some(v => safeText(v).toLowerCase().includes(lower)) || (phoneTerm.length > 0 && normalizePhone(s.clientPhone).includes(phoneTerm));
+    .some(v => safeText(v).toLowerCase().includes(lower)) || (phoneTerm.length >= 4 && normalizePhone(s.clientPhone).includes(phoneTerm));
 };
 
 /**
