@@ -18,7 +18,9 @@ const MapController = ({ center }: { center: L.LatLngExpression }) => {
   useEffect(() => {
     map.setView(center, 16, { animate: true });
     // Força resize para evitar área cinza se o modal abrir pequeno
-    setTimeout(() => { map.invalidateSize(); }, 300);
+    const timer = window.setTimeout(() => { map.invalidateSize(); }, 300);
+    // Sem isto, sair da tela antes dos 300 ms chamava invalidateSize num mapa já removido.
+    return () => window.clearTimeout(timer);
   }, [center, map]);
   return null;
 };

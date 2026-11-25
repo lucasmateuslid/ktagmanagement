@@ -45,6 +45,7 @@ const ScheduleRequest = lazy(() => import('./pages/ScheduleRequest').then(m => (
 const Schedules = lazy(() => import('./pages/Schedules').then(m => ({ default: m.Schedules })));
 const Calendar = lazy(() => import('./pages/Calendar').then(m => ({ default: m.Calendar })));
 const Technicians = lazy(() => import('./pages/Technicians').then(m => ({ default: m.Technicians })));
+const TechnicianFormPage = lazy(() => import('./pages/technicians/TechnicianFormPage').then(m => ({ default: m.TechnicianFormPage })));
 const TechnicianRegistration = lazy(() => import('./pages/TechnicianRegistration').then(m => ({ default: m.TechnicianRegistration })));
 const TechnicianFinancials = lazy(() => import('./pages/TechnicianFinancials').then(m => ({ default: m.TechnicianFinancials })));
 
@@ -160,6 +161,8 @@ const TenantRoutes = () => (
       <Route path="/schedules" element={<RoleProtectedRoute module="scheduling" permission="ROUTE_SCHEDULES"><Schedules /></RoleProtectedRoute>} />
       <Route path="/calendar" element={<RoleProtectedRoute module="scheduling" permission="ROUTE_CALENDAR"><Calendar /></RoleProtectedRoute>} />
       <Route path="/technicians" element={<RoleProtectedRoute module="scheduling" permission="ROUTE_TECHNICIANS"><Technicians /></RoleProtectedRoute>} />
+      <Route path="/technicians/new" element={<RoleProtectedRoute module="scheduling" permission="ROUTE_TECHNICIANS"><TechnicianFormPage /></RoleProtectedRoute>} />
+      <Route path="/technicians/:id/edit" element={<RoleProtectedRoute module="scheduling" permission="ROUTE_TECHNICIANS"><TechnicianFormPage /></RoleProtectedRoute>} />
       <Route path="/technicians/financials" element={<RoleProtectedRoute module="scheduling" permission="ROUTE_FINANCIAL"><TechnicianFinancials /></RoleProtectedRoute>} />
 
       {/* Envios */}

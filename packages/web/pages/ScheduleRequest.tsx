@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Check, ChevronLeft, ChevronRight, Pencil, Search, Send } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, MapPin, Pencil, Search, Send } from 'lucide-react';
+import { resolveOperationalRegion, timeToMinutes, windowForMinute } from '@ktag/shared';
 import { storage } from '../services/storage';
 import { hinovaService } from '../services/hinova';
 import { Schedule, DeviceType, ServiceType, Vehicle, User, Company, Technician } from '../types';
@@ -8,15 +9,20 @@ import { useAuth } from '../contexts/AuthContext';
 import { useNotification } from '../contexts/NotificationContext';
 import { LocationPicker } from '../components/LocationPicker';
 import { TechnicianAvailabilityAlert } from '../components/TechnicianAvailabilityAlert';
+import { useSchedulingContext } from '../hooks/useSchedulingContext';
+import { schedulingApi } from '../services/schedulingApi';
 import { Alert, Button, Combobox, Detail, Field, FormPage, FormSection, Input, SegmentedControl, Select, Textarea } from '../components/ui';
 import { BrazilianPhoneInput } from '../components/ui/brazilian-phone-input';
 import { inputClassName } from '../components/ui/input';
 import { Spinner } from '../components/ui/spinner';
 import { formatBrDate, toLocalISODate } from '../utils/scheduleDates';
 import {
-  STEP_LABELS, firstInvalidStep, validateScheduleRequest, validateStep,
-  ScheduleRequestErrors, ScheduleRequestStep, ScheduleRequestValues,
+  STEP_LABELS, buildScheduleTimes, firstInvalidStep, isWindowStillAvailable, localOsNumber, parseOsNumber, validateScheduleRequest, validateStep,
+  ScheduleRequestErrors, ScheduleRequestStep, ScheduleRequestValues, WindowOption,
 } from '../utils/scheduleRequestForm';
+import { attendsAtFixedPoint } from './technicians/utils/technicianForm';
+import { ScheduleWindowPicker } from './scheduleRequest/ScheduleWindowPicker';
+import { useWindowAvailability } from './scheduleRequest/useWindowAvailability';
 import { safeText } from './schedules/utils/scheduleDomain';
 import { cn } from '../lib/utils';
 
@@ -54,6 +60,8 @@ export const ScheduleRequest = () => {
   const [technicians, setTechnicians] = useState<Technician[]>([]);
   const [sgaStatus, setSgaStatus] = useState<'idle' | 'loading'>('idle');
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const scheduling = useSchedulingContext();
+  const config = scheduling.config;
 
   const [values, setValues] = useState<ScheduleRequestValues>({
     vehiclePlate: editSchedule?.vehiclePlate ?? '',
@@ -69,6 +77,7 @@ export const ScheduleRequest = () => {
     locationAddress: editSchedule && editSchedule.locationAddress !== 'Ponto Fixo' ? editSchedule.locationAddress : '',
     preferredDate: editSchedule?.preferredDate ?? '',
     preferredTime: editSchedule?.preferredTime ?? '',
+    windowCode: editSchedule?.operationalWindowCode ?? '',
   });
   const [extra, setExtra] = useState({
     requesterId: editSchedule?.requesterId ?? '',
@@ -79,9 +88,12 @@ export const ScheduleRequest = () => {
     locationLat: editSchedule?.locationLat ?? 0,
     locationLng: editSchedule?.locationLng ?? 0,
   });
+  // Trocar data, local ou técnico muda as vagas: a janela escolhida antes deixa de valer.
+  const resetsWindow = (changes: Partial<ScheduleRequestValues>) => !isEditing && ('preferredDate' in changes || 'place' in changes || 'technicianId' in changes);
   const patch = (changes: Partial<ScheduleRequestValues>) => {
-    setValues(prev => ({ ...prev, ...changes }));
-    setErrors(prev => { const next = { ...prev }; (Object.keys(changes) as (keyof ScheduleRequestValues)[]).forEach(k => delete next[k]); return next; });
+    const applied = resetsWindow(changes) && !('preferredTime' in changes) ? { ...changes, preferredTime: '', windowCode: '' } : changes;
+    setValues(prev => ({ ...prev, ...applied }));
+    setErrors(prev => { const next = { ...prev }; (Object.keys(applied) as (keyof ScheduleRequestValues)[]).forEach(k => delete next[k]); return next; });
     setSummaryError('');
   };
 
@@ -106,18 +118,32 @@ export const ScheduleRequest = () => {
     return () => { cancelled = true; };
   }, [canPickRequester, addNotification]);
 
-  const fixedTechnicians = useMemo(() => technicians.filter(t => t.active && t.serviceLocationType === 'Ponto Fixo'), [technicians]);
+  const fixedTechnicians = useMemo(() => technicians.filter(t => t.active && attendsAtFixedPoint(t)), [technicians]);
   // Com um único técnico de ponto fixo ele já vem escolhido.
   const effective: ScheduleRequestValues = {
     ...values,
     technicianId: values.technicianId || (values.place === 'ponto_fixo' && fixedTechnicians.length === 1 ? fixedTechnicians[0].id : ''),
   };
+  const windowAvailability = useWindowAvailability({
+    enabled: !isEditing, place: values.place, date: values.preferredDate,
+    lat: extra.locationLat, lng: extra.locationLng, technicianId: effective.technicianId, config,
+  });
+  const availabilityState = windowAvailability.state;
+  // Horário livre só na edição ou quando a consulta de vagas falha.
+  const windowMode = !isEditing && availabilityState.status !== 'error';
   const requesterId = extra.requesterId || user?.id || '';
   const requesterName = extra.requesterName || safeText(user?.name);
 
   const selectedCompany = companies.find(c => c.id === extra.companyId);
-  const ctx = { requiresClientName: selectedCompany?.hasSgaIntegration === false, isEditing };
+  const ctx = { requiresClientName: selectedCompany?.hasSgaIntegration === false, isEditing, windowMode };
   const sgaAvailable = selectedCompany?.hasSgaIntegration !== false;
+
+  // Se as vagas mudarem (outro endereço, vaga tomada), a janela escolhida some quando já não está livre.
+  if (availabilityState.status === 'ready' && values.windowCode && !isWindowStillAvailable(availabilityState.options, values.windowCode)) {
+    setValues(prev => ({ ...prev, preferredTime: '', windowCode: '' }));
+  }
+
+  const chooseWindow = (option: WindowOption) => patch({ preferredTime: option.startTime, windowCode: option.code });
 
   const handlePlateChange = (raw: string) => patch({ vehiclePlate: raw.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 7) });
 
@@ -179,7 +205,19 @@ export const ScheduleRequest = () => {
     setIsSaving(true);
     try {
       const pontoFixo = values.place === 'ponto_fixo';
+      const duration = editSchedule?.estimatedServiceDurationMinutes ?? config.defaultServiceDurationMinutes;
+      const times = buildScheduleTimes(values.preferredDate, values.preferredTime, duration, config.timezone);
+      const hasCoords = Number.isFinite(extra.locationLat) && Number.isFinite(extra.locationLng) && !(extra.locationLat === 0 && extra.locationLng === 0);
+      const apiRegion = availabilityState.status === 'ready' ? availabilityState.region?.id : undefined;
+      const regionId = pontoFixo ? undefined : apiRegion || (hasCoords ? resolveOperationalRegion(extra.locationLat, extra.locationLng, scheduling.regions)?.id : undefined);
+      const operationalWindowCode = values.windowCode || windowForMinute(timeToMinutes(values.preferredTime), config)?.code;
       const common = {
+        estimatedServiceDurationMinutes: duration,
+        scheduledStart: times?.scheduledStart,
+        scheduledEnd: times?.scheduledEnd,
+        operationalWindowCode,
+        regionId,
+        fixedPointId: pontoFixo ? effective.technicianId : undefined,
         requesterId, requesterName,
         clientName: values.clientName.trim() || undefined,
         clientPhone: values.clientPhone || undefined,
@@ -212,19 +250,24 @@ export const ScheduleRequest = () => {
         return;
       }
 
-      const company = companies.find(c => c.id === extra.companyId);
-      const now = new Date();
-      const dd = String(now.getDate()).padStart(2, '0');
-      const mm = String(now.getMonth() + 1).padStart(2, '0');
-      const todayPrefix = `OS:${company?.prefix || 'GEN'}/${dd}/${mm}/${String(now.getFullYear()).slice(-2)}-`;
-      const all2 = await storage.getSchedules(user.role || '', user.id || '');
-      const osNumber = `${todayPrefix}${String(all2.filter(s => s.osNumber?.startsWith(todayPrefix)).length + 1).padStart(4, '0')}`;
+      // Numeração pelo servidor (sem corrida entre usuários); se a API não responder, usa a contagem local do dia.
+      let osNumber = '';
+      try {
+        osNumber = parseOsNumber(await schedulingApi.nextOsNumber(extra.companyId || undefined));
+      } catch {
+        // Qualquer falha (404, rede, resposta que não é JSON) cai na contagem local.
+      }
+      if (!osNumber) {
+        const company = companies.find(c => c.id === extra.companyId);
+        const existing = await storage.getSchedules(user.role || '', user.id || '');
+        osNumber = localOsNumber(company?.prefix, new Date(), existing);
+      }
 
       const schedule: Schedule = {
         id: crypto.randomUUID(), ...common,
         status: pontoFixo ? 'Confirmada' : 'Solicitada',
         technicianId: pontoFixo ? effective.technicianId : undefined,
-        osNumber, createdAt: Date.now(),
+        osNumber, createdAt: Date.now(), submittedAt: Date.now(),
         history: [{ action: 'Solicitou', actionBy: safeText(user.name), timestamp: Date.now(), details: user.id !== requesterId ? `Solicitado por Admin em nome de ${requesterName}` : 'Solicitação criada via portal' }],
       };
       if (pontoFixo) {
@@ -251,6 +294,7 @@ export const ScheduleRequest = () => {
 
   const today = toLocalISODate(new Date());
   const technicianName = technicians.find(t => t.id === effective.technicianId)?.name;
+  const chosenWindow = values.windowCode ? config.windows.find(w => w.code === values.windowCode) : undefined;
 
   const stepper = (
     <nav aria-label="Passos da solicitação" className="mx-auto w-full max-w-3xl">
@@ -370,35 +414,88 @@ export const ScheduleRequest = () => {
 
         {step === 3 && (
           <FormSection title="Data e local" description="Quando e onde o técnico atende.">
-            <Field label="Data" required error={errors.preferredDate}>
-              <Input type="date" min={isEditing ? undefined : today} value={values.preferredDate} onChange={e => patch({ preferredDate: e.target.value })} />
-            </Field>
-            <Field label="Horário" required error={errors.preferredTime}>
-              <Input type="time" value={values.preferredTime} onChange={e => patch({ preferredTime: e.target.value })} />
-            </Field>
             <ChoiceField label="Local de atendimento" error={errors.place} className="sm:col-span-2">
-              <SegmentedControl<'volante' | 'ponto_fixo'> aria-label="Local de atendimento" value={values.place ?? undefined} onChange={place => patch({ place, ...(place === 'volante' ? { technicianId: '' } : {}) })} options={[{ value: 'volante', label: 'Volante (endereço do cliente)' }, { value: 'ponto_fixo', label: 'Ponto fixo' }]} />
+              <SegmentedControl<'volante' | 'ponto_fixo'> aria-label="Local de atendimento" value={values.place ?? undefined} onChange={place => patch({ place, ...(place === 'volante' ? { technicianId: '' } : {}) })} options={[{ value: 'volante', label: 'Domicílio (endereço do cliente)' }, { value: 'ponto_fixo', label: 'Ponto fixo' }]} />
             </ChoiceField>
+
             {values.place === 'ponto_fixo' && (
-              <Field label="Técnico do ponto fixo" required className="sm:col-span-2" hint={fixedTechnicians.length === 0 ? 'Nenhum técnico ativo com ponto fixo. Cadastre um em Técnicos.' : undefined}>
-                <Select value={effective.technicianId || undefined} onChange={technicianId => patch({ technicianId })} placeholder="Selecione o técnico" options={fixedTechnicians.map(t => ({ value: t.id, label: t.name }))} error={errors.technicianId} />
-              </Field>
+              <div className="space-y-2 sm:col-span-2">
+                <span className="text-sm font-medium text-fg-1">Ponto fixo<span className="ml-1 text-danger" aria-hidden>*</span></span>
+                {fixedTechnicians.length === 0 ? (
+                  <Alert tone="warning">Nenhum técnico ativo com ponto fixo. Cadastre um em Técnicos, com tipo de local “Ponto fixo” ou “Ambos”.</Alert>
+                ) : (
+                  <div role="radiogroup" aria-label="Ponto fixo" className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {fixedTechnicians.map(t => {
+                      const selected = effective.technicianId === t.id;
+                      return (
+                        <button key={t.id} type="button" role="radio" aria-checked={selected} onClick={() => patch({ technicianId: t.id })}
+                          className={cn('flex min-h-16 items-start gap-3 rounded-xl border p-3 text-left transition-colors duration-quick active:scale-[0.99]', selected ? 'border-accent bg-accent-soft ring-2 ring-primary-500/30' : 'border-line bg-surface hover:border-line-strong')}>
+                          <MapPin size={18} aria-hidden className={cn('mt-0.5 shrink-0', selected ? 'text-accent' : 'text-fg-3')} />
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm font-black uppercase text-fg-1">{t.fixedServiceLocation?.name || t.name}</span>
+                            {t.fixedServiceLocation?.address && <span className="block truncate text-caption text-fg-2">{t.fixedServiceLocation.address}</span>}
+                            <span className="block truncate text-caption text-fg-3">Técnico: {t.name}</span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+                {errors.technicianId && <p role="alert" className="text-caption font-medium text-danger">{errors.technicianId}</p>}
+              </div>
             )}
+
             {values.place === 'volante' && (
               <div className="space-y-2 sm:col-span-2">
                 <span className="text-sm font-medium text-fg-1">Endereço do atendimento<span className="ml-1 text-danger" aria-hidden>*</span></span>
-                <LocationPicker
-                  onLocationSelect={(locationAddress, lat, lng) => { patch({ locationAddress }); setExtra(prev => ({ ...prev, locationLat: lat, locationLng: lng })); }}
-                  initialLat={extra.locationLat || -5.79448}
-                  initialLng={extra.locationLng || -35.211}
-                  tileProvider="google"
-                />
+                <div className="isolate">
+                  <LocationPicker
+                    onLocationSelect={(locationAddress, lat, lng) => { patch({ locationAddress, ...(!isEditing ? { preferredTime: '', windowCode: '' } : {}) }); setExtra(prev => ({ ...prev, locationLat: lat, locationLng: lng })); }}
+                    initialLat={extra.locationLat || config.mapCenter?.lat}
+                    initialLng={extra.locationLng || config.mapCenter?.lng}
+                    tileProvider="google"
+                  />
+                </div>
                 {values.locationAddress
                   ? <p className="flex items-start gap-2 text-sm text-fg-1"><Check size={16} aria-hidden className="mt-0.5 shrink-0 text-success" />{values.locationAddress}</p>
                   : <p className="text-caption text-fg-2">Busque o endereço ou toque no mapa para escolher o ponto.</p>}
                 {errors.locationAddress && <p role="alert" className="text-caption font-medium text-danger">{errors.locationAddress}</p>}
               </div>
             )}
+
+            <Field label="Data" required error={errors.preferredDate} className="sm:max-w-xs">
+              <Input type="date" min={isEditing ? undefined : today} value={values.preferredDate} onChange={e => patch({ preferredDate: e.target.value })} />
+            </Field>
+
+            {isEditing ? (
+              <Field label="Horário" required error={errors.preferredTime}>
+                <Input type="time" value={values.preferredTime} onChange={e => patch({ preferredTime: e.target.value, windowCode: '' })} />
+              </Field>
+            ) : (
+              <div className="space-y-3 sm:col-span-2">
+                <span className="m-eyebrow">Janela de atendimento</span>
+                {!values.place ? (
+                  <p className="rounded-xl border border-dashed border-line px-4 py-3 text-sm text-fg-2">Escolha o local de atendimento para ver as janelas.</p>
+                ) : values.place === 'ponto_fixo' && !effective.technicianId ? (
+                  <p className="rounded-xl border border-dashed border-line px-4 py-3 text-sm text-fg-2">Escolha o ponto fixo para ver as janelas.</p>
+                ) : (
+                  <ScheduleWindowPicker
+                    state={availabilityState}
+                    place={values.place}
+                    date={values.preferredDate}
+                    hasAddress={Boolean(extra.locationLat || extra.locationLng)}
+                    windowCode={values.windowCode}
+                    onSelect={chooseWindow}
+                    onPickDate={preferredDate => patch({ preferredDate })}
+                    onRetry={windowAvailability.reload}
+                    manualTime={values.preferredTime}
+                    onManualTime={preferredTime => patch({ preferredTime, windowCode: '' })}
+                    error={errors.preferredTime}
+                  />
+                )}
+              </div>
+            )}
+
             <Field label="Observações" className="sm:col-span-2" hint="Detalhes úteis para o técnico.">
               <Textarea rows={3} maxLength={500} value={extra.notes} onChange={e => setExtra(prev => ({ ...prev, notes: e.target.value }))} />
             </Field>
@@ -410,7 +507,7 @@ export const ScheduleRequest = () => {
             {([
               { title: 'Veículo e cliente', to: 1 as const, rows: [['Placa', values.vehiclePlate], ['Modelo', values.vehicleModel], ['Cliente', values.clientName || 'Não informado'], ['Telefone', values.clientPhone || 'Não informado']] },
               { title: 'Serviço', to: 2 as const, rows: [['Serviço', values.serviceType], ['Dispositivo', values.deviceType ?? ''], ['Vistoria', values.needsInspection ? 'Sim' : 'Não'], ['Pagamento no local', values.paymentOnSite ? 'Sim' : 'Não']] },
-              { title: 'Data e local', to: 3 as const, rows: [['Data', formatBrDate(values.preferredDate)], ['Horário', values.preferredTime], ['Atendimento', values.place === 'ponto_fixo' ? `Ponto fixo${technicianName ? ` (${technicianName})` : ''}` : values.locationAddress || 'Não informado'], ['Observações', extra.notes || 'Nenhuma']] },
+              { title: 'Data e local', to: 3 as const, rows: [['Data', formatBrDate(values.preferredDate)], ['Horário', chosenWindow ? `Janela ${chosenWindow.code} · ${chosenWindow.startTime}–${chosenWindow.endTime}` : values.preferredTime], ['Atendimento', values.place === 'ponto_fixo' ? `Ponto fixo${technicianName ? ` (${technicianName})` : ''}` : values.locationAddress || 'Não informado'], ['Observações', extra.notes || 'Nenhuma']] },
             ]).map(section => (
               <section key={section.title} className="rounded-2xl border border-line bg-surface p-5 shadow-sm">
                 <div className="flex items-center justify-between gap-3">
@@ -423,6 +520,7 @@ export const ScheduleRequest = () => {
               </section>
             ))}
             {values.place === 'ponto_fixo' && <Alert tone="info">Em ponto fixo o agendamento já nasce confirmado, com o técnico escolhido.</Alert>}
+            {values.place === 'volante' && windowMode && <Alert tone="info">Em domicílio, a equipe confirma o técnico da janela escolhida depois que a solicitação for enviada.</Alert>}
           </div>
         )}
       </div>
