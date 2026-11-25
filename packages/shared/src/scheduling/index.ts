@@ -6,3 +6,5 @@ export * from './managed';
 export * from './availability';
 export * from './conflicts';
 export * from './deadlines';
+
+export * from './commit';
