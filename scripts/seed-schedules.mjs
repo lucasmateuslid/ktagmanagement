@@ -89,5 +89,36 @@ plan.forEach(([offset, status], i) => {
     ...(status === 'Concluída' ? { technicianPaid: i % 2 === 0, technicianPaymentAmount: 80 } : {}),
   }, { merge: false });
 });
+
+// ---- Agenda operacional por empresa (janelas, regiões, escalas, bloqueios e gestora) ----
+batch.set(db.doc(path('schedule_config/main')), { timezone: 'America/Fortaleza', slotMinutes: 60, defaultDailyCapacity: 8 }, { merge: true });
+const box = (south, north) => [{ lat: south, lng: -35.35 }, { lat: south, lng: -35.10 }, { lat: north, lng: -35.10 }, { lat: north, lng: -35.35 }];
+[
+  { id: 'zona-sul', code: 'ZONA_SUL', name: 'Zona Sul', groupName: 'Zona Sul / Parnamirim', color: '#10b981', priority: 30, enabled: true, polygon: box(-5.95, -5.82) },
+  { id: 'central', code: 'CENTRAL', name: 'Central', groupName: 'Central / Zona Norte', color: '#3b82f6', priority: 20, enabled: true, polygon: box(-5.82, -5.78) },
+  { id: 'zona-norte', code: 'ZONA_NORTE', name: 'Zona Norte', groupName: 'Central / Zona Norte', color: '#6366f1', priority: 30, enabled: true, polygon: box(-5.78, -5.65) },
+  { id: 'outras', code: 'OTHER', name: 'Outras regiões', color: '#71717a', priority: -1, enabled: true, fallback: true },
+].forEach(region => batch.set(db.doc(path(`schedule_regions/${region.id}`)), region, { merge: true }));
+const MORNING = ['M1', 'M2', 'M3', 'M4'], AFTERNOON = ['T1', 'T2', 'T3', 'T4'];
+['tec-1', 'tec-2', 'tec-4'].forEach(technicianId => {
+  [1, 2, 3, 4, 5].forEach(dayOfWeek => {
+    const id = `${technicianId}-w${dayOfWeek}`;
+    batch.set(db.doc(path(`technician_availability/${id}`)), {
+      id, technicianId, scope: 'WEEKLY', dayOfWeek, startTime: '08:00', endTime: '17:00', enabled: true, breaks: [],
+      allowedWindows: [...MORNING, ...AFTERNOON],
+    }, { merge: true });
+  });
+});
+batch.set(db.doc(path('technicians/tec-g1')), {
+  id: 'tec-g1', name: 'Gestora Alfa', companyName: 'Gestora Alfa Serviços', phone: '84991110099', email: 'alfa@local.test', active: true, color: '#7c3aed',
+  providerType: 'MANAGEMENT_COMPANY', serviceLocationType: 'Domicílio', services: ['Rastreador', 'Rastreador + Tag', 'Tag'], dailyCapacity: 6,
+  managedTechnicians: [{ id: 'm1', name: 'Diego Alfa', phone: '84991110098' }, { id: 'm2', name: 'Eduarda Alfa', phone: '84991110097' }],
+  serviceRates: { installation: 80, maintenance: 60, removal: 40, inspection: 30 }, balanceInHand: 0,
+}, { merge: true });
+[
+  { id: 'seed-bloq-1', technicianId: 'tec-1', date: iso(today), period: 'CUSTOM', startTime: '11:00', endTime: '12:00', reason: 'Consulta médica' },
+  { id: 'seed-bloq-2', technicianId: 'tec-5', date: iso(today), period: 'CUSTOM', startTime: '08:00', endTime: '19:00', reason: 'Serviços apenas em João Pessoa' },
+  { id: 'seed-bloq-3', technicianId: 'tec-4', date: day(2), period: 'MORNING', reason: 'Treinamento' },
+].forEach(block => batch.set(db.doc(path(`schedule_blocks/${block.id}`)), block, { merge: true }));
 await batch.commit();
-console.log(`seed-schedules: ${technicians.length} técnicos e ${plan.length} agendamentos em ${tenant}`);
+console.log(`seed-schedules: ${technicians.length + 1} técnicos, ${plan.length} agendamentos, 4 regiões, escalas e 3 bloqueios em ${tenant}`);
