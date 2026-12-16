@@ -3,5 +3,5 @@ export const LANDING_SEO = {
   siteName: "Monitora 360",
   title: "Gestão de chips, rastreadores e tags e recuperação de veículos | Monitora 360",
   description:
-    "Localização, rastreamento, estoque, chips e ocorrências para empresas de rastreamento e proteção veicular. Monitora 360: gestão de chips, rastreadores e tags e recuperação de veículos com rota e pontos de interesse. Encontre chip pago sem uso e rastreador parado. Peça o diagnóstico grátis da sua operação.",
+    "Monitora 360: gestão de chips, rastreadores e tags e recuperação de veículos. Com o veículo marcado como roubado, mapeia pontos de interesse e cria pontos de calor onde ele fica parado. Encontre chip pago sem uso e rastreador parado. Peça o diagnóstico grátis da sua operação.",
 } as const;

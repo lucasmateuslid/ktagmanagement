@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type CSSProperties } from "react";
-import { Cpu, Link2Off, MapPin, PackageSearch, Radio, Route, ShieldCheck, Tag, type LucideIcon } from "lucide-react";
+import { Cpu, Flame, Link2Off, MapPin, PackageSearch, Radio, ShieldCheck, Tag, type LucideIcon } from "lucide-react";
 
 /**
  * Anel de cards de vidro curvo em volta de um chip. Cada card é fatiado em tiras
@@ -27,11 +27,11 @@ interface Panel {
 const PANELS: Panel[] = [
   { phi: 0, arc: 44, y: 30, h: 92, tone: "ok", icon: Radio, label: "CHIPS ATIVOS", value: "1.500", sub: "linhas na base" },
   { phi: 45, arc: 44, y: 30, h: 92, tone: "warn", icon: Link2Off, label: "CHIP SEM VÍNCULO", value: "212", sub: "pagando sem veículo" },
-  { phi: 90, arc: 44, y: 30, h: 92, tone: "ok", icon: Route, label: "ROTA MONTADA", value: "14 km", sub: "por onde passou" },
+  { phi: 90, arc: 44, y: 30, h: 92, tone: "ok", icon: MapPin, label: "PONTOS DE INTERESSE", value: "Mapeados", sub: "com o veículo a recuperar" },
   { phi: 135, arc: 44, y: 30, h: 92, tone: "warn", icon: Cpu, label: "SEM FUNCIONAR", value: "87", sub: "rastreadores parados" },
   { phi: 180, arc: 44, y: 30, h: 92, tone: "warn", icon: PackageSearch, label: "ESTOQUE PARADO", value: "164", sub: "chips na gaveta" },
   { phi: 225, arc: 44, y: 30, h: 92, tone: "ok", icon: Tag, label: "1 TAG RASTREIA", value: "Sem linha", sub: "sem mensalidade de chip" },
-  { phi: 270, arc: 44, y: 30, h: 92, tone: "ok", icon: MapPin, label: "PONTO CRIADO", value: "Parou 3 h", sub: "automaticamente" },
+  { phi: 270, arc: 44, y: 30, h: 92, tone: "ok", icon: Flame, label: "PONTO DE CALOR", value: "Parou 3 h", sub: "onde o veículo fica" },
   { phi: 315, arc: 44, y: 30, h: 92, tone: "dark", icon: ShieldCheck, label: "RECUPERADO", value: "R$ 60 mil", sub: "veículo de volta" },
 ];
 
@@ -117,11 +117,20 @@ export default function OrbitScene() {
         <div className="op-core">
           <span className="op-halo" />
           <svg viewBox="0 0 200 244" className="op-chip">
+            <defs>
+              <radialGradient id="op-heat">
+                <stop offset="0" stopColor="#f59e0b" stopOpacity=".95" />
+                <stop offset=".45" stopColor="#f59e0b" stopOpacity=".38" />
+                <stop offset="1" stopColor="#f59e0b" stopOpacity="0" />
+              </radialGradient>
+            </defs>
             <rect x="1" y="1" width="198" height="242" rx="26" fill="#09090b" stroke="#f59e0b" strokeOpacity=".5" />
-            <path d="M34 196 C64 186 70 142 104 138 S150 150 166 98 S172 62 168 46" fill="none" stroke="#f59e0b" strokeWidth="4" strokeLinecap="round" strokeDasharray="7 8" className="op-route" />
-            <circle cx="34" cy="196" r="6" fill="#fafafa" />
-            <circle cx="104" cy="138" r="5" fill="#f59e0b" />
-            <circle cx="168" cy="46" r="9" fill="#fff" stroke="#f59e0b" strokeWidth="4" className="op-led" />
+            <circle cx="62" cy="168" r="40" fill="url(#op-heat)" />
+            <circle cx="132" cy="84" r="52" fill="url(#op-heat)" className="op-heat" />
+            <circle cx="140" cy="176" r="30" fill="url(#op-heat)" />
+            <circle cx="62" cy="168" r="4" fill="#fde68a" />
+            <circle cx="140" cy="176" r="4" fill="#fde68a" />
+            <circle cx="132" cy="84" r="9" fill="#fff" stroke="#f59e0b" strokeWidth="4" className="op-led" />
           </svg>
         </div>
         <div className="op-ringwrap">

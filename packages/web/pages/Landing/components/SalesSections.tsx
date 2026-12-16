@@ -32,8 +32,8 @@ export function ReferenceCompanies() {
   const featured = [
     { src: "/brand/clients/lock.png", name: "Lock", alt: "Logo da Lock Proteção Veicular", w: 160, h: 94, tone: "color" },
     { src: "/brand/clients/mercosul.png", name: "Mercosul", alt: "Logo da Mercosul Proteção Veicular", w: 420, h: 201, tone: "color" },
-    { src: "/brand/clients/previna.png", name: "Previna", alt: "Logo da Previna Proteção Veicular", w: 116, h: 59, tone: "plate" },
-    { src: "/brand/clients/alo.png", name: "Alô Rastreamento", alt: "Logo da Alô Rastreamento", w: 420, h: 295, tone: "color" },
+    { src: "/brand/clients/previna.png", name: "Previna", alt: "Logo da Previna Proteção Veicular", w: 116, h: 59, tone: "original" },
+    { src: "/brand/clients/alo.png", name: "Alô Rastreamento", alt: "Logo da Alô Rastreamento", w: 420, h: 295, tone: "original" },
     { src: "/brand/clients/inovar.png", name: "Inovar", alt: "Logo da Inovar Associação de Proteção Patrimonial Mutualista", w: 384, h: 222, tone: "color" },
   ];
   return (
@@ -156,8 +156,8 @@ export function GrowthSection() {
     },
     {
       icon: ShieldCheck,
-      title: "Recuperação com rota e pontos.",
-      text: "O sistema monta a rota, cria pontos de interesse sozinho e soma o que foi recuperado. Uma recuperação já pode pagar o sistema.",
+      title: "Recuperação com pontos de calor.",
+      text: "Marcou o veículo como roubado, o sistema mapeia pontos de interesse, vê onde ele fica parado e cria pontos de calor. Uma recuperação já pode pagar o sistema.",
     },
     {
       icon: TrendingUp,
@@ -344,7 +344,7 @@ export const FAQS = [
   ],
   [
     "Como a tag economiza e ajuda a recuperar veículos?",
-    "A tag rastreia o veículo sem depender de uma linha com mensalidade de chip, então onde ela atende você troca linha paga por tag. Junto com a rota e os pontos de interesse criados automaticamente, ela ajuda a equipe a chegar ao veículo. A cobertura depende do modelo e do local, e a gente confirma isso no diagnóstico.",
+    "A tag rastreia o veículo sem depender de uma linha com mensalidade de chip, então onde ela atende você troca linha paga por tag. Com o veículo marcado como roubado, o sistema mapeia pontos de interesse e cria pontos de calor onde ele fica parado, o que ajuda a equipe a chegar até ele. A cobertura depende do modelo e do local, e a gente confirma isso no diagnóstico.",
   ],
   [
     "O que preciso levar para o diagnóstico?",
@@ -352,7 +352,7 @@ export const FAQS = [
   ],
   [
     "Como funciona a gestão de roubos e recuperações?",
-    "Você organiza as ocorrências, os veículos envolvidos, o histórico e o status de recuperação. A plataforma apoia o acompanhamento da equipe; a execução do atendimento e das ações de recuperação continua sob responsabilidade da operação.",
+    "Você marca o veículo como roubado ou a recuperar. O sistema passa a mapear pontos de interesse, verifica onde o veículo fica parado e cria pontos de calor, além de organizar as ocorrências, o histórico e o status de recuperação. A plataforma apoia o acompanhamento da equipe; a execução do atendimento e das ações de recuperação continua sob responsabilidade da operação.",
   ],
 ];
 

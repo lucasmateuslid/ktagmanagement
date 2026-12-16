@@ -13,10 +13,10 @@ export default function HeroSection() {
             <span>Recuperação de veículos.</span>
           </h1>
           <p>
-            O Monitora 360 acha chip pago sem uso e rastreador parado na gaveta,
-            monta a rota e os pontos de interesse para recuperar veículos e
-            mostra onde uma tag substitui a linha. Pare de perder dinheiro com
-            uma operação que não funciona.
+            O Monitora 360 acha chip pago sem uso e rastreador parado na gaveta.
+            Com o veículo marcado como roubado, ele mapeia pontos de interesse e
+            mostra onde o veículo fica parado, em pontos de calor. Uma só tag já
+            rastreia, sem mensalidade de linha.
           </p>
           <div className="hero-actions">
             <Button asChild className="sales-button" size="lg">

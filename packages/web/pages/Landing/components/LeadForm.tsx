@@ -30,7 +30,7 @@ export const LEAD_STEPS: {
   { field: "company", question: "Qual é a sua empresa?", hint: "Empresa ou associação", placeholder: "Nome da empresa ou associação", autoComplete: "organization", action: "Continuar" },
   { field: "city", question: "Em qual cidade você opera?", hint: "Cidade onde opera", placeholder: "Ex.: Natal/RN", autoComplete: "address-level2", action: "Continuar" },
   { field: "phone", question: "Qual o seu WhatsApp?", hint: "WhatsApp com DDD", placeholder: "(00) 00000-0000", autoComplete: "tel", type: "tel", action: "Continuar" },
-  { field: "pain", question: "Nos conte a sua dor.", hint: "O que mais pesa na sua operação hoje", placeholder: "Ex.: pago chip de rastreador que não está mais em campo e não sei quantos são.", long: true, action: "Finalizar" },
+  { field: "pain", question: "Nos conte a sua dor.", hint: "O que mais pesa na sua operação hoje", placeholder: "Ex.: pago chip sem uso, tenho rastreador parado e não consigo recuperar veículos roubados.", long: true, action: "Finalizar" },
 ];
 
 /** Mensagem de erro do passo, ou "" quando o valor serve. */
@@ -119,8 +119,8 @@ export default function LeadForm({
             <span>operação perde dinheiro.</span>
           </h2>
           <p>
-            Conte como sua operação funciona. Voltamos com o mapa do
-            desperdício e uma proposta feita só para a sua empresa.
+            Conte como sua operação funciona. Voltamos com o diagnóstico
+            da operação e uma proposta feita só para a sua empresa.
           </p>
           <div className="contact-benefits">
             <span>
