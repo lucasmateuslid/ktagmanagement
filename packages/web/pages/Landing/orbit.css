@@ -139,12 +139,9 @@
 .refs-track { display: flex; align-items: center; gap: 72px; width: max-content; margin: 0; padding: 0 36px; list-style: none; animation: refs-roll 42s linear infinite; }
 .refs-band:hover .refs-track { animation-play-state: paused; }
 .refs-item { flex: none; display: flex; align-items: center; }
-.refs-logo { display: block; height: 44px; width: auto; max-width: 150px; object-fit: contain; opacity: .72; transition: opacity .25s, filter .25s; }
-.refs-logo--color, .refs-logo--square { filter: grayscale(1); }
+.refs-logo { display: block; height: 44px; width: auto; max-width: 150px; object-fit: contain; opacity: .72; filter: grayscale(1); transition: opacity .25s, filter .25s; }
 .refs-logo--square { border-radius: 10px; }
-.refs-logo--original { opacity: 1; filter: drop-shadow(0 0 .6px rgba(9,9,11,.45)); }
-.refs-item:hover .refs-logo { opacity: 1; }
-.refs-item:hover .refs-logo--color, .refs-item:hover .refs-logo--square { filter: none; }
+.refs-item:hover .refs-logo { opacity: 1; filter: none; }
 @keyframes refs-roll { to { transform: translateX(calc(-50% - 36px)); } }
 @media (max-width: 700px) { .refs-track { gap: 48px; } .refs-logo { height: 36px; } }
 @media (prefers-reduced-motion: reduce) { .refs-track { animation: none; flex-wrap: wrap; justify-content: center; width: auto; gap: 32px 48px; } .refs-item[aria-hidden="true"] { display: none; } }
