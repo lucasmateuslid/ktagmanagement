@@ -1176,6 +1176,13 @@ async function startServer() {
   // O backend só serve arquivos estáticos em produção.
   if (process.env.NODE_ENV === "production") {
     const distPath = path.join(process.cwd(), 'dist');
+    // Apex comercial: entrega a landing pré-renderizada (SEO). Subdomínios de
+    // tenant e demais rotas seguem com o index.html do app.
+    const apexHosts = new Set(['monitora360.online', 'www.monitora360.online', 'ktagfinder.app', 'www.ktagfinder.app']);
+    app.get('/', (req, res, next) => {
+      if (!apexHosts.has(req.hostname.toLowerCase())) return next();
+      res.sendFile(path.join(distPath, 'landing.html'), (err) => { if (err) next(); });
+    });
     app.use(express.static(distPath));
     app.get(/.*/, (req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));

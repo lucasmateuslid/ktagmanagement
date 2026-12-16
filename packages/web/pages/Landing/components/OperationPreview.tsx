@@ -316,15 +316,14 @@ export default function OperationPreview() {
     <section id="produto" className="sales-section product-section">
       <div className="sales-shell">
         <div className="section-heading">
-          <span className="sales-kicker">01 / VISIBILIDADE PARA PROTEGER</span>
           <h2>
-            Enxergue mais.
+            Do ponto no mapa
             <br />
-            <span>Cuide melhor de cada ativo.</span>
+            <span>ao chip dentro do rastreador.</span>
           </h2>
           <p>
-            Do ponto no mapa ao chip dentro do rastreador. Entenda o que está
-            ativo, o que está parado e o que precisa da sua atenção.
+            Veja o que está ativo, o que está parado e o que precisa de ação.
+            Cada aba abaixo troca a tela do produto.
           </p>
         </div>
         <div className="product-explorer">
@@ -343,7 +342,6 @@ export default function OperationPreview() {
                 >
                   <Icon size={18} />
                   {label}
-                  <ArrowUpRight size={16} />
                 </button>
               ))}
             </div>

@@ -1,27 +1,33 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowUpRight } from "lucide-react";
 import Navbar from "./components/Navbar";
 import HeroSection from "./components/HeroSection";
+import ScrollStory from "./components/ScrollStory";
+import RecoveryStory from "./components/RecoveryStory";
 import OperationPreview from "./components/OperationPreview";
 import {
+  DiagnosticSteps,
   GrowthSection,
-  ReferenceCompanies,
-  ImplementationSteps,
   OperationModes,
+  ProblemSection,
+  ReferenceCompanies,
   SalesFAQ,
 } from "./components/SalesSections";
-import Pricing from "./components/Pricing";
-import UsageCalculator from "./components/UsageCalculator";
 import LeadForm from "./components/LeadForm";
 import Footer from "./components/Footer";
-import type { BillingPeriod, CommercialQuote, OperationMode } from "./pricing";
+import type { OperationMode } from "./modes";
+import { LANDING_SEO } from "./seo";
+import { useScrollReveal } from "./useScrollReveal";
 import "./landing.css";
+import "./consult.css";
+import "./orbit.css";
 export default function Landing() {
-  const [period, setPeriod] = useState<BillingPeriod>("monthly");
   const [mode, setMode] = useState<OperationMode>("integrated");
-  const [quote, setQuote] = useState<CommercialQuote | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const { progress, stickyCta } = useScrollReveal(root);
   useEffect(() => {
     const previousTitle = document.title;
-    document.title = "Monitora 360 — Proteja muito mais, gastando bem menos";
+    document.title = LANDING_SEO.title;
     const existingMeta = document.querySelector<HTMLMetaElement>(
       'meta[name="description"]',
     );
@@ -31,24 +37,20 @@ export default function Landing() {
       meta.name = "description";
       document.head.appendChild(meta);
     }
-    meta.content =
-      "Localização, rastreamento, estoque, chips e ocorrências para empresas de rastreamento e proteção veicular. Integre sua operação, simule o uso e encontre seu plano Monitora 360.";
+    meta.content = LANDING_SEO.description;
     return () => {
       document.title = previousTitle;
       if (existingMeta) meta.content = previousDescription;
       else meta.remove();
     };
   }, []);
-  const changePeriod = (value: BillingPeriod) => {
-    setPeriod(value);
-    setQuote((current) => (current ? { ...current, period: value } : null));
-  };
-  const changeMode = (value: OperationMode) => {
-    setMode(value);
-    setQuote((current) => (current ? { ...current, mode: value } : null));
-  };
   return (
-    <div className="sales-landing">
+    <div className="sales-landing" ref={root}>
+      <div
+        className="scroll-progress"
+        aria-hidden="true"
+        style={{ transform: `scaleX(${progress})` }}
+      />
       <a className="sales-skip-link" href="#conteudo">
         Pular para o conteúdo
       </a>
@@ -56,26 +58,25 @@ export default function Landing() {
       <main id="conteudo">
         <HeroSection />
         <ReferenceCompanies />
+        <ScrollStory />
+        <ProblemSection />
+        <RecoveryStory />
         <OperationPreview />
-        <OperationModes mode={mode} onModeChange={changeMode} />
         <GrowthSection />
-        <UsageCalculator
-          period={period}
-          onPeriodChange={changePeriod}
-          mode={mode}
-          onSelect={setQuote}
-        />
-        <Pricing
-          period={period}
-          onPeriodChange={changePeriod}
-          mode={mode}
-          onSelect={setQuote}
-        />
-        <ImplementationSteps />
+        <DiagnosticSteps />
+        <OperationModes mode={mode} onModeChange={setMode} />
         <SalesFAQ />
-        <LeadForm quote={quote} mode={mode} />
+        <LeadForm mode={mode} />
       </main>
       <Footer />
+      <a
+        className={`sticky-cta ${stickyCta ? "is-visible" : ""}`}
+        href="#demonstracao"
+        tabIndex={stickyCta ? 0 : -1}
+        aria-hidden={!stickyCta}
+      >
+        Quero o diagnóstico grátis da minha operação <ArrowUpRight size={18} />
+      </a>
     </div>
   );
 }
