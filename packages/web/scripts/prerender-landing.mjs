@@ -34,7 +34,11 @@ try {
     `<meta property="og:title" content="${esc(seo.title)}" />`,
     `<meta property="og:description" content="${esc(seo.description)}" />`,
     `<meta property="og:url" content="${seo.siteUrl}" />`,
-    `<meta name="twitter:card" content="summary" />`,
+    `<meta property="og:image" content="${seo.siteUrl}og-image-1200x630.png" />`,
+    `<meta property="og:image:width" content="1200" />`,
+    `<meta property="og:image:height" content="630" />`,
+    `<meta name="twitter:card" content="summary_large_image" />`,
+    `<meta name="twitter:image" content="${seo.siteUrl}og-image-1200x630.png" />`,
     `<meta name="twitter:title" content="${esc(seo.title)}" />`,
     `<meta name="twitter:description" content="${esc(seo.description)}" />`,
   ].join('\n    ');

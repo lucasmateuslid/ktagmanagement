@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type CSSProperties } from "react";
-import { Cpu, Link2Off, PackageSearch, Radio, ShieldCheck, Tag, type LucideIcon } from "lucide-react";
+import { Cpu, Link2Off, MapPin, PackageSearch, Radio, Route, ShieldCheck, Tag, type LucideIcon } from "lucide-react";
 
 /**
  * Anel de cards de vidro curvo em volta de um chip. Cada card é fatiado em tiras
@@ -25,12 +25,14 @@ interface Panel {
 }
 
 const PANELS: Panel[] = [
-  { phi: 0, arc: 54, y: 36, h: 92, tone: "ok", icon: Radio, label: "CHIPS ATIVOS", value: "1.500", sub: "linhas na base" },
-  { phi: 60, arc: 54, y: 36, h: 92, tone: "warn", icon: Link2Off, label: "CHIP SEM VÍNCULO", value: "212", sub: "pagando sem veículo" },
-  { phi: 120, arc: 54, y: 36, h: 92, tone: "warn", icon: Cpu, label: "SEM FUNCIONAR", value: "87", sub: "rastreadores parados" },
-  { phi: 180, arc: 54, y: 36, h: 92, tone: "warn", icon: PackageSearch, label: "ESTOQUE PARADO", value: "164", sub: "chips na gaveta" },
-  { phi: 240, arc: 54, y: 36, h: 92, tone: "ok", icon: Tag, label: "1 TAG RASTREIA", value: "Sem linha", sub: "sem mensalidade de chip" },
-  { phi: 300, arc: 54, y: 36, h: 92, tone: "dark", icon: ShieldCheck, label: "RECUPERADO", value: "R$ 60 mil", sub: "veículo de volta" },
+  { phi: 0, arc: 44, y: 20, h: 92, tone: "ok", icon: Radio, label: "CHIPS ATIVOS", value: "1.500", sub: "linhas na base" },
+  { phi: 45, arc: 44, y: 54, h: 92, tone: "warn", icon: Link2Off, label: "CHIP SEM VÍNCULO", value: "212", sub: "pagando sem veículo" },
+  { phi: 90, arc: 44, y: 18, h: 92, tone: "ok", icon: Route, label: "ROTA MONTADA", value: "14 km", sub: "por onde passou" },
+  { phi: 135, arc: 44, y: 56, h: 92, tone: "warn", icon: Cpu, label: "SEM FUNCIONAR", value: "87", sub: "rastreadores parados" },
+  { phi: 180, arc: 44, y: 20, h: 92, tone: "warn", icon: PackageSearch, label: "ESTOQUE PARADO", value: "164", sub: "chips na gaveta" },
+  { phi: 225, arc: 44, y: 54, h: 92, tone: "ok", icon: Tag, label: "1 TAG RASTREIA", value: "Sem linha", sub: "sem mensalidade de chip" },
+  { phi: 270, arc: 44, y: 18, h: 92, tone: "ok", icon: MapPin, label: "PONTO CRIADO", value: "Parou 3 h", sub: "automaticamente" },
+  { phi: 315, arc: 44, y: 56, h: 92, tone: "dark", icon: ShieldCheck, label: "RECUPERADO", value: "R$ 60 mil", sub: "veículo de volta" },
 ];
 
 function PanelBody({ p, w }: { p: Panel; w: number }) {
@@ -96,7 +98,7 @@ export default function OrbitScene() {
     const el = box.current;
     if (!el || typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(([e]) => {
-      const s = Math.min(1.22, Math.max(0.62, e.contentRect.width / 900));
+      const s = Math.min(0.86, Math.max(0.62, e.contentRect.width / 900));
       el.style.setProperty("--op-s", s.toFixed(3));
     });
     ro.observe(el);

@@ -2,25 +2,25 @@
 .sales-landing .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 .orbit-hero {
-  padding-top: 56px;
+  padding-top: 34px;
   overflow: hidden;
   background:
     radial-gradient(ellipse at 50% 74%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 52%),
     var(--bg-app);
 }
-.orbit-hero__copy { max-width: 760px; margin-inline: auto; text-align: center; display: flex; flex-direction: column; align-items: center; position: relative; z-index: 2; }
-.orbit-hero h1 { font: 800 clamp(32px, 4.6vw, 64px)/1.04 var(--font-display); letter-spacing: -0.05em; max-width: 19ch; margin-inline: auto; text-wrap: balance; }
+.orbit-hero__copy { max-width: 900px; margin-inline: auto; text-align: center; display: flex; flex-direction: column; align-items: center; position: relative; z-index: 2; }
+.orbit-hero h1 { font: 800 clamp(30px, 3.5vw, 50px)/1.06 var(--font-display); letter-spacing: -0.05em; max-width: 29ch; margin-inline: auto; text-wrap: balance; }
 .orbit-hero h1 > span { color: var(--m360-primary-600); }
-.orbit-hero__copy > p { font-size: 17px; color: var(--fg-2); line-height: 1.7; max-width: 540px; margin-top: 22px; }
+.orbit-hero__copy > p { font-size: 16px; color: var(--fg-2); line-height: 1.6; max-width: 520px; margin-top: 14px; }
 .orbit-hero .hero-actions { justify-content: center; flex-wrap: wrap; }
 .orbit-hero .hero-checks { justify-content: center; }
-.orbit-hero__note { text-align: center; color: var(--fg-3); font: 600 12px var(--font-mono); letter-spacing: 0.08em; padding: 4px 16px 36px; text-transform: uppercase; }
+.orbit-hero__note { text-align: center; color: var(--fg-3); font: 600 12px var(--font-mono); letter-spacing: 0.08em; padding: 0 16px 28px; text-transform: uppercase; }
 
 /* palco 900x640 escalado pela largura (--op-s) */
-.op-scene { --op-s: 1; position: relative; width: 100%; max-width: 1100px; margin: -34px auto 0; height: calc(620px * var(--op-s)); }
+.op-scene { --op-s: 1; position: relative; width: 100%; max-width: 1100px; margin: -6px auto 0; height: calc(560px * var(--op-s)); }
 @media (max-width: 700px) { .op-scene { --op-s: 0.62; } }
 .op-stage {
-  position: absolute; left: 50%; top: 0; width: 900px; height: 620px;
+  position: absolute; left: 50%; top: 0; width: 900px; height: 560px;
   transform: translateX(-50%) scale(var(--op-s)); transform-origin: 50% 0;
   perspective: 1500px; perspective-origin: 450px 330px; color: var(--fg-1);
 }
