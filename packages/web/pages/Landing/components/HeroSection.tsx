@@ -26,6 +26,7 @@ function HeroMap() {
         <rect width="620" height="300" rx="22" fill="url(#hm-grid)" />
         <path d="M0 210 C140 180 260 240 620 90" fill="none" stroke="#1f1f23" strokeWidth="14" />
         <path d="M200 0 C220 110 250 200 220 300" fill="none" stroke="#1f1f23" strokeWidth="10" />
+        <path d="M150 190 C210 150 270 100 330 84 S 450 130 470 176" fill="none" stroke="#f59e0b" strokeOpacity=".8" strokeWidth="3" strokeLinecap="round" className="hero-map__link" />
         {SPOTS.map((s) => (
           <circle key={`h${s.label}`} cx={s.x} cy={s.y} r={s.r} fill="url(#hm-heat)" className="hero-map__heat" />
         ))}

@@ -154,3 +154,7 @@
 .hero-map__heat { transform-box: fill-box; transform-origin: center; animation: op-halo 3.6s ease-in-out infinite; }
 .hero-map__car { animation: op-led 2s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .hero-map__heat, .hero-map__car { animation: none; } }
+
+.hero-map__link { stroke-dasharray: 6 8; animation: hm-dash 2.6s linear infinite; }
+@keyframes hm-dash { to { stroke-dashoffset: -56; } }
+@media (prefers-reduced-motion: reduce) { .hero-map__link { animation: none; } }

@@ -11,6 +11,7 @@ const gentle = (t: number) => t * t * (3 - 2 * t);
 const win = (p: number, a: number, b: number) => gentle(clamp((p - a) / (b - a)));
 
 const VEHICLE = { x: 430, y: 292 };
+const LINK = "M150 318 C215 230 270 150 350 120 S 425 215 430 292";
 const SPOTS = [
   { x: 150, y: 318, r: 70, label: "Local recorrente", sub: "ponto mapeado", at: 0.2, heat: 0.5 },
   { x: 350, y: 120, r: 60, label: "Parou 3 h", sub: "ponto de calor", at: 0.3, heat: 0.58 },
@@ -33,6 +34,7 @@ export default function RecoveryStory() {
   const frame = useRef<HTMLDivElement>(null);
   const beats = useRef<Record<string, HTMLElement | null>>({});
   const vehicle = useRef<SVGGElement>(null);
+  const link = useRef<SVGPathElement>(null);
   const spots = useRef<(SVGGElement | null)[]>([]);
   const heats = useRef<(SVGCircleElement | null)[]>([]);
   const cards = useRef<(HTMLElement | null)[]>([]);
@@ -45,6 +47,9 @@ export default function RecoveryStory() {
     const box = frame.current;
     if (!el || !box || typeof IntersectionObserver === "undefined") return;
     const reduce = !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const lp = link.current;
+    const llen = lp && typeof lp.getTotalLength === "function" ? lp.getTotalLength() : 0;
+    if (lp && llen) lp.style.strokeDasharray = `${llen} ${llen}`;
     let p = reduce ? 1 : 0;
     let shown = -1;
     let raf = 0;
@@ -63,6 +68,7 @@ export default function RecoveryStory() {
           h.style.transform = `scale(${(0.35 + 0.65 * k).toFixed(3)})`;
         }
       });
+      if (lp && llen) lp.style.strokeDashoffset = `${llen * (1 - win(t, 0.34, 0.66))}`;
       let acc = 0;
       CARS.forEach((c, i) => {
         const on = win(t, 0.76 + i * 0.06, 0.82 + i * 0.06);
@@ -147,6 +153,7 @@ export default function RecoveryStory() {
               <rect width="620" height="460" rx="22" fill="url(#rec-grid)" />
               <path d="M0 330 C140 300 260 360 620 190" fill="none" stroke="#1f1f23" strokeWidth="14" />
               <path d="M180 0 C200 160 240 300 210 460" fill="none" stroke="#1f1f23" strokeWidth="10" />
+              <path ref={link} d={LINK} fill="none" stroke="#f59e0b" strokeOpacity=".75" strokeWidth="3" strokeLinecap="round" strokeDasharray="6 8" />
               {SPOTS.map((s, i) => (
                 <circle
                   key={`h${s.label}`}
