@@ -1,69 +1,114 @@
-import { FormEvent, useEffect, useState } from "react";
-import { ArrowUpRight, Check, MessageCircle } from "lucide-react";
+import { FormEvent, useEffect, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Check, MessageCircle } from "lucide-react";
 import { formatPhone, isValidPhone, normalizePhone } from "@ktag/shared";
 import { Button } from "../../../components/ui/button";
 import { Input } from "../../../components/ui/input";
+import { Textarea } from "../../../components/ui/textarea";
 import { WHATSAPP_URL } from "../brand";
 import { OperationMode, modeLabel } from "../modes";
-type Lead = {
+export type Lead = {
   name: string;
   company: string;
+  city: string;
   phone: string;
-  email: string;
-  vehicles?: string;
+  pain: string;
 };
-const initialLead: Lead = { name: "", company: "", phone: "", email: "" };
+type Field = keyof Lead;
+const initialLead: Lead = { name: "", company: "", city: "", phone: "", pain: "" };
+
+export const LEAD_STEPS: {
+  field: Field;
+  question: string;
+  hint: string;
+  placeholder: string;
+  autoComplete?: string;
+  type?: string;
+  long?: boolean;
+  action: string;
+}[] = [
+  { field: "name", question: "Como podemos chamar você?", hint: "Seu nome", placeholder: "Seu nome", autoComplete: "name", action: "Continuar" },
+  { field: "company", question: "Qual é a sua empresa?", hint: "Empresa ou associação", placeholder: "Nome da empresa ou associação", autoComplete: "organization", action: "Continuar" },
+  { field: "city", question: "Em qual cidade você opera?", hint: "Cidade onde opera", placeholder: "Ex.: Natal/RN", autoComplete: "address-level2", action: "Continuar" },
+  { field: "phone", question: "Qual o seu WhatsApp?", hint: "WhatsApp com DDD", placeholder: "(00) 00000-0000", autoComplete: "tel", type: "tel", action: "Continuar" },
+  { field: "pain", question: "Nos conte a sua dor.", hint: "O que mais pesa na sua operação hoje", placeholder: "Ex.: pago chip de rastreador que não está mais em campo e não sei quantos são.", long: true, action: "Finalizar" },
+];
+
+/** Mensagem de erro do passo, ou "" quando o valor serve. */
+export function validateStep(field: Field, lead: Lead): string {
+  const value = lead[field].trim();
+  switch (field) {
+    case "name":
+      return value.length >= 2 ? "" : "Diga seu nome para começarmos.";
+    case "company":
+      return value.length >= 2 ? "" : "Informe o nome da sua empresa ou associação.";
+    case "city":
+      return value.length >= 2 ? "" : "Informe a cidade onde você opera.";
+    case "phone":
+      return isValidPhone(normalizePhone(lead.phone))
+        ? ""
+        : "Informe um WhatsApp válido, com DDD.";
+    case "pain":
+      return value.length >= 5 ? "" : "Conte em uma frase o que mais pesa na sua operação.";
+  }
+}
+
 export function buildWhatsAppLeadUrl(lead: Lead, mode?: OperationMode) {
   const message = [
     "Olá! Quero o diagnóstico grátis dos meus chips no Monitora 360.",
     "",
     `Nome: ${lead.name.trim()}`,
     `Empresa: ${lead.company.trim()}`,
+    `Cidade onde opera: ${lead.city.trim()}`,
     `WhatsApp: ${formatPhone(lead.phone)}`,
-    `E-mail corporativo: ${lead.email.trim()}`,
-    ...(lead.vehicles?.trim()
-      ? [`Tamanho da operação: ${lead.vehicles.trim()}`]
-      : []),
-    ...(mode ? [`Modo de uso: ${modeLabel(mode)}`] : []),
+    "",
+    `Minha dor: ${lead.pain.trim()}`,
+    ...(mode ? ["", `Modo de uso: ${modeLabel(mode)}`] : []),
   ].join("\n");
   return `${WHATSAPP_URL}?text=${encodeURIComponent(message)}`;
 }
+
 export default function LeadForm({
   mode = "integrated",
 }: {
   mode?: OperationMode;
 }) {
   const [lead, setLead] = useState(initialLead);
+  const [step, setStep] = useState(0);
+  const [done, setDone] = useState(false);
   const [error, setError] = useState("");
-  const [contactUrl, setContactUrl] = useState("");
+  const fieldRef = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
+  const moved = useRef(false);
+  const current = LEAD_STEPS[step];
   useEffect(() => {
-    setContactUrl("");
-  }, [mode]);
-  const update = (field: keyof Lead, value: string) => {
-    setLead((current) => ({ ...current, [field]: value }));
-    setContactUrl("");
+    if (moved.current && !done) fieldRef.current?.focus();
+  }, [step, done]);
+  const update = (value: string) => {
+    setLead((previous) => ({ ...previous, [current.field]: value }));
+    if (error) setError("");
+  };
+  const go = (next: number) => {
+    moved.current = true;
+    setError("");
+    setStep(next);
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (
-      !lead.name.trim() ||
-      !lead.company.trim() ||
-      !isValidPhone(normalizePhone(lead.phone)) ||
-      !/^\S+@\S+\.\S+$/.test(lead.email.trim())
-    ) {
-      setError(
-        "Revise os campos. Informe nome, empresa, WhatsApp com DDD e e-mail válido.",
-      );
+    const problem = validateStep(current.field, lead);
+    if (problem) {
+      setError(problem);
       return;
     }
-    setError("");
-    const url = buildWhatsAppLeadUrl(
-      { ...lead, phone: normalizePhone(lead.phone) },
-      mode,
-    );
-    setContactUrl(url);
-    window.open(url, "_blank", "noopener,noreferrer");
+    if (step < LEAD_STEPS.length - 1) go(step + 1);
+    else {
+      moved.current = true;
+      setDone(true);
+    }
   };
+  const url = buildWhatsAppLeadUrl(
+    { ...lead, phone: normalizePhone(lead.phone) },
+    mode,
+  );
+  const firstName = lead.name.trim().split(/\s+/)[0];
   return (
     <section id="demonstracao" className="sales-section contact-section">
       <div className="sales-shell contact-grid">
@@ -104,99 +149,112 @@ export default function LeadForm({
             </span>
           </a>
         </div>
-        <form className="sales-lead-form" onSubmit={submit}>
-          <span className="sales-kicker">VAMOS CONHECER SUA OPERAÇÃO</span>
-          <h3>Peça seu diagnóstico.</h3>
-          <p className="lead-mode">
-            {modeLabel(mode)} <a href="#modos">Alterar</a>
-          </p>
-          <div className="lead-fields">
-            <label htmlFor="lead-name">
-              Seu nome
-              <Input
-                id="lead-name"
-                name="name"
-                autoComplete="name"
-                placeholder="Como podemos chamar você?"
-                required
-                maxLength={100}
-                value={lead.name}
-                onChange={(event) => update("name", event.target.value)}
-              />
-            </label>
-            <label htmlFor="lead-company">
-              Empresa
-              <Input
-                id="lead-company"
-                name="company"
-                autoComplete="organization"
-                placeholder="Nome da sua empresa ou associação"
-                required
-                maxLength={150}
-                value={lead.company}
-                onChange={(event) => update("company", event.target.value)}
-              />
-            </label>
-            <label htmlFor="lead-phone">
-              WhatsApp
-              <Input
-                id="lead-phone"
-                name="phone"
-                type="tel"
-                autoComplete="tel"
-                placeholder="(00) 00000-0000"
-                required
-                maxLength={20}
-                aria-describedby={error ? "lead-error" : undefined}
-                value={formatPhone(lead.phone)}
-                onChange={(event) => update("phone", event.target.value)}
-              />
-            </label>
-            <label htmlFor="lead-email">
-              E-mail corporativo
-              <Input
-                id="lead-email"
-                name="email"
-                type="email"
-                autoComplete="email"
-                placeholder="voce@empresa.com.br"
-                required
-                maxLength={180}
-                value={lead.email}
-                onChange={(event) => update("email", event.target.value)}
-              />
-            </label>
-            <label htmlFor="lead-size">
-              Tamanho da operação (opcional)
-              <Input
-                id="lead-size"
-                name="size"
-                placeholder="Ex.: 1.200 veículos e 1.500 chips"
-                maxLength={120}
-                value={lead.vehicles ?? ""}
-                onChange={(event) => update("vehicles", event.target.value)}
-              />
-            </label>
-          </div>
-          {error && (
-            <p id="lead-error" className="form-error" role="alert">
-              {error}
-            </p>
-          )}
-          <Button className="sales-button" type="submit">
-            Quero o diagnóstico grátis dos meus chips <ArrowUpRight size={18} />
-          </Button>
-          <small>
-            Ao continuar, você abre o WhatsApp com os dados preenchidos para
-            falar com a equipe comercial. O diagnóstico é grátis. Nenhuma contratação é feita aqui.
-          </small>
-          {contactUrl && (
-            <p className="contact-fallback" role="status">
-              Conversa preparada.{" "}
-              <a href={contactUrl} target="_blank" rel="noopener noreferrer">
-                Se o WhatsApp não abriu, continue por aqui.
-              </a>
-            </p>
+        <form
+          className="sales-lead-form step-form"
+          onSubmit={submit}
+          noValidate
+          aria-labelledby="step-title"
+        >
+          {done ? (
+            <div className="step-form__done" role="status">
+              <span className="sales-kicker">TUDO CERTO, {firstName.toUpperCase()}</span>
+              <h3 id="step-title">Agora vem falar com a gente.</h3>
+              <p>
+                Já temos o essencial sobre a sua operação. Toque no botão e
+                continue a conversa com a nossa equipe no WhatsApp: a mensagem
+                vai pronta.
+              </p>
+              <Button asChild className="sales-button" size="lg">
+                <a href={url} target="_blank" rel="noopener noreferrer">
+                  Falar com a equipe no WhatsApp <ArrowUpRight size={18} />
+                </a>
+              </Button>
+              <button
+                type="button"
+                className="step-form__back"
+                onClick={() => {
+                  setDone(false);
+                  go(0);
+                }}
+              >
+                <ArrowLeft size={16} /> Revisar minhas respostas
+              </button>
+            </div>
+          ) : (
+            <>
+              <span className="sales-kicker">
+                PASSO {step + 1} DE {LEAD_STEPS.length}
+              </span>
+              <div
+                className="step-form__bar"
+                role="progressbar"
+                aria-valuemin={1}
+                aria-valuemax={LEAD_STEPS.length}
+                aria-valuenow={step + 1}
+                aria-label="Progresso do diagnóstico"
+              >
+                <span style={{ width: `${((step + 1) / LEAD_STEPS.length) * 100}%` }} />
+              </div>
+              <h3 id="step-title">{current.question}</h3>
+              <label className="step-form__label" htmlFor="lead-field">
+                {current.hint}
+              </label>
+              {current.long ? (
+                <Textarea
+                  ref={fieldRef}
+                  id="lead-field"
+                  name={current.field}
+                  rows={4}
+                  maxLength={600}
+                  placeholder={current.placeholder}
+                  value={lead[current.field]}
+                  invalid={!!error}
+                  aria-describedby={error ? "lead-error" : undefined}
+                  onChange={(event) => update(event.target.value)}
+                />
+              ) : (
+                <Input
+                  ref={fieldRef}
+                  id="lead-field"
+                  name={current.field}
+                  type={current.type ?? "text"}
+                  autoComplete={current.autoComplete}
+                  placeholder={current.placeholder}
+                  maxLength={150}
+                  value={
+                    current.field === "phone"
+                      ? formatPhone(lead.phone)
+                      : lead[current.field]
+                  }
+                  invalid={!!error}
+                  aria-describedby={error ? "lead-error" : undefined}
+                  onChange={(event) => update(event.target.value)}
+                />
+              )}
+              {error && (
+                <p id="lead-error" className="form-error" role="alert">
+                  {error}
+                </p>
+              )}
+              <div className="step-form__actions">
+                {step > 0 && (
+                  <button
+                    type="button"
+                    className="step-form__back"
+                    onClick={() => go(step - 1)}
+                  >
+                    <ArrowLeft size={16} /> Voltar
+                  </button>
+                )}
+                <Button className="sales-button" type="submit" size="lg">
+                  {current.action} <ArrowRight size={18} />
+                </Button>
+              </div>
+              <small>
+                Modo escolhido: {modeLabel(mode)}. O diagnóstico é grátis. Nenhuma contratação
+                é feita aqui; ao final você escolhe abrir o WhatsApp.
+              </small>
+            </>
           )}
         </form>
       </div>

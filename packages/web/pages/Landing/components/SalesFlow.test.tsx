@@ -38,4 +38,23 @@ describe("landing consultiva", () => {
     expect(names).toEqual(["SGA", "Ileva", "Rastrosystem", "RedeVeiculos", "Siprov"]);
     expect(container.textContent).not.toMatch(/Traccar|K-TAG/i);
   });
+  it("o formulário pergunta uma coisa por vez e termina no WhatsApp", () => {
+    render(<Landing />);
+    const answer = (label: RegExp, value: string, button: RegExp) => {
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+      fireEvent.click(screen.getByRole("button", { name: button }));
+    };
+    fireEvent.click(screen.getByRole("button", { name: /^Continuar/ }));
+    expect(screen.getByRole("alert").textContent).toContain("nome");
+    answer(/Seu nome/, "Lucas Silva", /^Continuar/);
+    answer(/Empresa ou associação/, "Proteção Sul", /^Continuar/);
+    answer(/Cidade onde opera/, "Natal/RN", /^Continuar/);
+    answer(/WhatsApp com DDD/, "84999999999", /^Continuar/);
+    expect(screen.getByRole("heading", { name: "Nos conte a sua dor." })).toBeTruthy();
+    answer(/O que mais pesa/, "Pago chip parado todo mês", /^Finalizar/);
+    expect(screen.getByRole("heading", { name: "Agora vem falar com a gente." })).toBeTruthy();
+    const link = screen.getByRole("link", { name: /Falar com a equipe no WhatsApp/ });
+    expect(link.getAttribute("href")).toMatch(/^https:\/\/wa\.me\/558440028922\?text=/);
+    expect(decodeURIComponent(link.getAttribute("href")!)).toContain("Cidade onde opera: Natal/RN");
+  });
 });
