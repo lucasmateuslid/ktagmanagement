@@ -29,4 +29,13 @@ describe("landing consultiva", () => {
     fireEvent.click(screen.getByRole("button", { name: /Não tem\? Comece completo/ }));
     expect(screen.getAllByText(/Monitora 360 como sistema de rastreamento/).length).toBeGreaterThan(0);
   });
+  it("lista as conexões pedidas e não cita Traccar nem K-TAG", () => {
+    const { container } = render(<Landing />);
+    const strip = container.querySelector(".integration-strip")!;
+    const names = Array.from(strip.querySelectorAll("strong")).map(
+      (node) => node.textContent,
+    );
+    expect(names).toEqual(["SGA", "Ileva", "Rastrosystem", "RedeVeiculos", "Siprov"]);
+    expect(container.textContent).not.toMatch(/Traccar|K-TAG/i);
+  });
 });

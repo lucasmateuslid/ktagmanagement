@@ -287,10 +287,10 @@ export function OperationModes({
         </div>
         <div className="integration-strip" data-reveal>
           <span>CONEXÕES PARA SUA OPERAÇÃO</span>
-          <strong>Traccar</strong>
-          <strong>K-TAG</strong>
-          <strong>SGA Hinova</strong>
+          <strong>SGA</strong>
           <strong>Ileva</strong>
+          <strong>Rastrosystem</strong>
+          <strong>RedeVeiculos</strong>
           <strong>Siprov</strong>
           <small>Compatibilidade e escopo validados na implantação.</small>
         </div>
@@ -353,7 +353,7 @@ const FAQS = [
   ],
   [
     "Preciso abandonar meu sistema de rastreamento?",
-    "Não. O Monitora 360 pode funcionar como uma camada de gestão integrada à sua plataforma atual. Há integrações com SGA Hinova, Ileva e Siprov; compatibilidade e escopo de cada conexão são avaliados com nossa equipe.",
+    "Não. O Monitora 360 pode funcionar como uma camada de gestão integrada à sua plataforma atual. Há integrações com SGA, Ileva, Rastrosystem, RedeVeiculos e Siprov; compatibilidade e escopo de cada conexão são avaliados com nossa equipe.",
   ],
   [
     "Também posso usar o Monitora 360 para rastrear?",
