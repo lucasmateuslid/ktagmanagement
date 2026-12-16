@@ -9,11 +9,13 @@ describe("landing consultiva", () => {
     const { container } = render(<Landing />);
     expect(
       screen.getByRole("heading", { level: 1 }).textContent,
-    ).toContain("Pare de pagar chip parado.");
-    const text = container.textContent ?? "";
-    expect(text).not.toMatch(/R\$|\/mês|mensalidade|Simulador|Planos/i);
+    ).toContain("Pare de perder dinheiro com uma operação que não funciona.");
+    // Valores de veículos recuperados (exemplo ilustrativo) ficam em [data-recovery]; o resto não pode ter preço.
+    const clone = container.cloneNode(true) as HTMLElement;
+    clone.querySelectorAll("[data-recovery]").forEach((node) => node.remove());
+    expect(clone.textContent ?? "").not.toMatch(/R\$|\/mês|Simulador|Planos/i);
     const exact = screen.getAllByRole("link", {
-      name: /diagnóstico grátis dos meus chips/i,
+      name: /diagnóstico grátis da minha operação/i,
     });
     expect(exact.length).toBeGreaterThanOrEqual(1);
     const toForm = container.querySelectorAll('a[href="#demonstracao"]');

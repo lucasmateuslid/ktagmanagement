@@ -7,7 +7,7 @@ export default function Footer() {
         <div className="footer-top">
           <BrandMark />
           <p>
-            Menos chip parado.
+            Menos desperdício.
             <br />
             Mais operação rodando.
           </p>

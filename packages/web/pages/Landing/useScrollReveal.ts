@@ -46,7 +46,9 @@ export function useScrollReveal(root: RefObject<HTMLElement | null>) {
       const form = el.querySelector("#demonstracao")?.getBoundingClientRect();
       const pastHero = !!hero && hero.bottom < 0;
       const onForm = !!form && form.top < window.innerHeight * 0.6;
-      setStickyCta(pastHero && !onForm);
+      const story = el.querySelector(".story__seg")?.getBoundingClientRect();
+      const inStory = !!story && story.top < window.innerHeight * 0.5 && story.bottom > window.innerHeight * 0.5;
+      setStickyCta(pastHero && !onForm && !inStory);
     };
     const onScroll = () => {
       if (!frame) frame = requestAnimationFrame(update);

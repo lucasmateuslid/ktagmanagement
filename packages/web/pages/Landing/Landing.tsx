@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight } from "lucide-react";
 import Navbar from "./components/Navbar";
 import HeroSection from "./components/HeroSection";
+import ScrollStory from "./components/ScrollStory";
+import RecoveryStory from "./components/RecoveryStory";
 import OperationPreview from "./components/OperationPreview";
 import {
   DiagnosticSteps,
@@ -18,6 +20,7 @@ import { LANDING_SEO } from "./seo";
 import { useScrollReveal } from "./useScrollReveal";
 import "./landing.css";
 import "./consult.css";
+import "./orbit.css";
 export default function Landing() {
   const [mode, setMode] = useState<OperationMode>("integrated");
   const root = useRef<HTMLDivElement>(null);
@@ -55,7 +58,9 @@ export default function Landing() {
       <main id="conteudo">
         <HeroSection />
         <ReferenceCompanies />
+        <ScrollStory />
         <ProblemSection />
+        <RecoveryStory />
         <OperationPreview />
         <GrowthSection />
         <DiagnosticSteps />
@@ -70,7 +75,7 @@ export default function Landing() {
         tabIndex={stickyCta ? 0 : -1}
         aria-hidden={!stickyCta}
       >
-        Quero o diagnóstico grátis dos meus chips <ArrowUpRight size={18} />
+        Quero o diagnóstico grátis da minha operação <ArrowUpRight size={18} />
       </a>
     </div>
   );

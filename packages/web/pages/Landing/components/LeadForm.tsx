@@ -54,7 +54,7 @@ export function validateStep(field: Field, lead: Lead): string {
 
 export function buildWhatsAppLeadUrl(lead: Lead, mode?: OperationMode) {
   const message = [
-    "Olá! Quero o diagnóstico grátis dos meus chips no Monitora 360.",
+    "Olá! Quero o diagnóstico grátis da minha operação no Monitora 360.",
     "",
     `Nome: ${lead.name.trim()}`,
     `Empresa: ${lead.company.trim()}`,

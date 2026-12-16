@@ -38,6 +38,13 @@ export default defineConfig(({ mode }) => {
 
     build: {
       outDir: 'dist',
+      rollupOptions: {
+        // Duas entradas: o app (index.html) e a landing enxuta (lp.html, vira dist/landing.html no prerender).
+        input: {
+          main: path.resolve(__dirname, 'index.html'),
+          lp: path.resolve(__dirname, 'lp.html'),
+        },
+      },
       sourcemap: mode !== 'production',
     },
 

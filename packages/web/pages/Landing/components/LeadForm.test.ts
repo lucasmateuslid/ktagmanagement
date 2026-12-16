@@ -13,7 +13,7 @@ describe("contato comercial", () => {
     const url = buildWhatsAppLeadUrl(lead, "standalone");
     const text = messageFrom(url);
     expect(url).toMatch(/^https:\/\/wa\.me\/558440028922\?text=/);
-    expect(text).toContain("diagnóstico grátis dos meus chips");
+    expect(text).toContain("diagnóstico grátis da minha operação");
     expect(text).toContain("Nome: Lucas\n");
     expect(text).toContain("Empresa: Operação & Proteção");
     expect(text).toContain("Cidade onde opera: Natal/RN");
