@@ -13,6 +13,8 @@ interface CurrencyInputProps
   /** Mostra a barra "R$" embutida no lado esquerdo. */
   showSymbol?: boolean;
   error?: string;
+  /** Injetado por <Field>: marca o campo como inválido (estilo + aria) sem vazar para o DOM. */
+  invalid?: boolean;
   className?: string;
   containerClassName?: string;
 }
@@ -34,7 +36,7 @@ function displayToCents(display: string): number {
 }
 
 export const CurrencyInput = React.forwardRef<HTMLInputElement, CurrencyInputProps>(
-  ({ value, onChange, minCents, maxCents, showSymbol = true, error, className, containerClassName, disabled, onBlur, ...props }, ref) => {
+  ({ value, onChange, minCents, maxCents, showSymbol = true, error, invalid, className, containerClassName, disabled, onBlur, ...props }, ref) => {
     const [display, setDisplay] = React.useState<string>(centsToDisplay(value));
     const [focused, setFocused] = React.useState(false);
 
@@ -50,7 +52,7 @@ export const CurrencyInput = React.forwardRef<HTMLInputElement, CurrencyInputPro
       onChange(cents);
     };
 
-    const showError = !!error || (minCents !== undefined && value > 0 && value < minCents);
+    const showError = !!error || !!invalid || (minCents !== undefined && value > 0 && value < minCents);
     const errorMsg = error || (minCents !== undefined && value > 0 && value < minCents
       ? `Valor mínimo: R$ ${(minCents / 100).toFixed(2).replace('.', ',')}`
       : undefined);
@@ -59,16 +61,16 @@ export const CurrencyInput = React.forwardRef<HTMLInputElement, CurrencyInputPro
       <div className="w-full">
         <div
           className={cn(
-            'flex w-full items-stretch overflow-hidden rounded-xl border bg-white/[0.03] transition-all',
-            'border-white/5 hover:border-white/10',
-            focused && 'border-amber-500/40 bg-white/[0.05]',
-            showError && 'border-red-500/40',
+            'flex h-11 w-full items-stretch overflow-hidden rounded-lg border bg-surface-2 transition-colors',
+            'border-line hover:border-line-2',
+            focused && 'border-accent ring-2 ring-primary-500/30',
+            showError && 'border-danger',
             disabled && 'opacity-50 cursor-not-allowed',
             containerClassName,
           )}
         >
           {showSymbol && (
-            <span className="flex items-center px-3 text-[11px] font-black uppercase tracking-widest text-amber-500/80 select-none border-r border-white/5">
+            <span className="flex items-center border-r border-line px-3 text-2xs font-black uppercase tracking-widest text-accent select-none">
               R$
             </span>
           )}
@@ -86,15 +88,16 @@ export const CurrencyInput = React.forwardRef<HTMLInputElement, CurrencyInputPro
               onBlur?.(e);
             }}
             placeholder="0,00"
+            aria-invalid={showError || undefined}
             className={cn(
-              'flex-1 bg-transparent px-3 py-2.5 text-sm font-mono text-white placeholder:text-zinc-600 focus:outline-none',
+              'min-w-0 flex-1 bg-transparent px-3 text-sm font-mono text-fg-1 placeholder:text-fg-3 focus:outline-none',
               className,
             )}
             {...props}
           />
         </div>
         {showError && errorMsg && (
-          <p className="mt-1 text-[10px] font-bold uppercase tracking-widest text-red-400">{errorMsg}</p>
+          <p className="mt-1 text-2xs font-bold uppercase tracking-widest text-danger">{errorMsg}</p>
         )}
       </div>
     );

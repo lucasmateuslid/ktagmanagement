@@ -28,6 +28,8 @@ const VehicleDetails = lazy(() => import('./pages/VehicleDetails').then(m => ({ 
 const LiveMap = lazy(() => import('./pages/LiveMap').then(m => ({ default: m.LiveMap })));
 const Settings = lazy(() => import('./pages/Settings').then(m => ({ default: m.Settings })));
 const Security = lazy(() => import('./pages/Security').then(m => ({ default: m.Security })));
+const NewIncidentPage = lazy(() => import('./pages/security/NewIncidentPage').then(m => ({ default: m.NewIncidentPage })));
+const IncidentDetailPage = lazy(() => import('./pages/security/IncidentDetailPage').then(m => ({ default: m.IncidentDetailPage })));
 const Users = lazy(() => import('./pages/Users').then(m => ({ default: m.Users })));
 const Reports = lazy(() => import('./pages/Reports').then(m => ({ default: m.Reports })));
 const AuditLogs = lazy(() => import('./pages/AuditLogs').then(m => ({ default: m.AuditLogs })));
@@ -143,6 +145,8 @@ const TenantRoutes = () => (
       <Route path="/vehicles/:id/edit" element={<RoleProtectedRoute permission="ROUTE_VEHICLES"><VehicleFormPage /></RoleProtectedRoute>} />
       <Route path="/vehicles/:id" element={<RoleProtectedRoute permission="ROUTE_VEHICLES"><VehicleDetails /></RoleProtectedRoute>} />
       <Route path="/security" element={<RoleProtectedRoute permission="ROUTE_SECURITY"><Security /></RoleProtectedRoute>} />
+      <Route path="/security/new" element={<RoleProtectedRoute permission="ROUTE_SECURITY"><NewIncidentPage /></RoleProtectedRoute>} />
+      <Route path="/security/incidents/:incidentId" element={<RoleProtectedRoute permission="ROUTE_SECURITY"><IncidentDetailPage /></RoleProtectedRoute>} />
       {/* /settings é acessível por qualquer usuário autenticado — a tela
           interna gateia cards por hasPermission(). */}
       <Route path="/settings" element={<Settings />} />

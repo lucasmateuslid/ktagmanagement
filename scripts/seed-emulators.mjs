@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
@@ -60,13 +61,15 @@ put('tenants/empresa-a/tags/ktag-demo-local', {
   linkedEntityId: 'veiculo-a', linkedEntityName: 'AAA0A00', createdAt: seededAt,
   lastPosition: demoPosition,
 });
+// Blind index de placa, igual ao gravado pelo cadastro (web/services/security.ts).
+const plateHash = plate => createHash('sha256').update(`${plate}KTAG_BLIND_INDEX_KEY_X9`).digest('hex');
 put('tenants/empresa-a/vehicles/veiculo-a', {
-  id: 'veiculo-a', clientId: 'cliente-a', plate: 'AAA0A00',
+  id: 'veiculo-a', clientId: 'cliente-a', plate: 'AAA0A00', plateHash: plateHash('AAA0A00'),
   model: 'Veículo demonstrativo local', type: 'carros', status: 'active',
   tagId: 'ktag-demo-local', createdAt: seededAt, lastPosition: demoPosition,
 });
 put('tenants/empresa-a/vehicles/veiculo-b', {
-  id: 'veiculo-b', clientId: 'cliente-b', plate: 'BBB0B00',
+  id: 'veiculo-b', clientId: 'cliente-b', plate: 'BBB0B00', plateHash: plateHash('BBB0B00'),
   model: 'Veículo sem rastreador', type: 'carros', status: 'active', createdAt: seededAt,
 });
 put('tenants/empresa-a/sim_cards/chip-a', { id: 'chip-a', iccid: '8955000000000000001', phoneNumber: '81999990001', status: 'in_stock' });
