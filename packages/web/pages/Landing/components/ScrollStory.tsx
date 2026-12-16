@@ -280,12 +280,10 @@ export default function ScrollStory() {
           ))}
           <div className="story__copy">
             <div className="story__beat" ref={hold("b1")} style={{ opacity: 1 }}>
-              <span className="story__eyebrow">01 · A BASE</span>
               <p className="story__title">Chips, rastreadores e tags. Quantos estão trabalhando de verdade?</p>
               <p className="story__text">Cada ponto é um ativo seu, pago todo mês, parado ou não.</p>
             </div>
             <div className="story__beat" ref={hold("b2")} style={{ opacity: 0, visibility: "hidden" }}>
-              <span className="story__eyebrow">02 · O CRUZAMENTO</span>
               <p className="story__title">Cruzamos cada chip com o rastreador, o veículo e o estoque.</p>
               <ul className="story__counts">
                 {LABELS.map((l, i) => (
@@ -297,14 +295,12 @@ export default function ScrollStory() {
               </ul>
             </div>
             <div className="story__beat" ref={hold("b3")} style={{ opacity: 0, visibility: "hidden" }}>
-              <span className="story__eyebrow">03 · O ACHADO</span>
               <p className="story__title">
                 <span className="story__big" ref={total}>463</span> ativos pagos sem dar retorno.
               </p>
               <p className="story__text">Exemplo ilustrativo. No seu diagnóstico, o número é o da sua base.</p>
             </div>
             <div className="story__beat" ref={hold("b4")} style={{ opacity: 0, visibility: "hidden" }}>
-              <span className="story__eyebrow">04 · A PROPOSTA</span>
               <p className="story__title">Do achado, uma proposta feita só para a sua operação.</p>
               <p className="story__text">Onde uma só tag rastreia o veículo, você deixa de pagar a mensalidade da linha.</p>
               <a className="story__cta" href="#demonstracao">

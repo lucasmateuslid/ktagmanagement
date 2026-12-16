@@ -316,7 +316,6 @@ export default function OperationPreview() {
     <section id="produto" className="sales-section product-section">
       <div className="sales-shell">
         <div className="section-heading">
-          <span className="sales-kicker">O PRODUTO POR DENTRO</span>
           <h2>
             Do ponto no mapa
             <br />

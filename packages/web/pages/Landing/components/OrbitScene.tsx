@@ -25,14 +25,14 @@ interface Panel {
 }
 
 const PANELS: Panel[] = [
-  { phi: 0, arc: 44, y: 20, h: 92, tone: "ok", icon: Radio, label: "CHIPS ATIVOS", value: "1.500", sub: "linhas na base" },
-  { phi: 45, arc: 44, y: 54, h: 92, tone: "warn", icon: Link2Off, label: "CHIP SEM VÍNCULO", value: "212", sub: "pagando sem veículo" },
-  { phi: 90, arc: 44, y: 18, h: 92, tone: "ok", icon: Route, label: "ROTA MONTADA", value: "14 km", sub: "por onde passou" },
-  { phi: 135, arc: 44, y: 56, h: 92, tone: "warn", icon: Cpu, label: "SEM FUNCIONAR", value: "87", sub: "rastreadores parados" },
-  { phi: 180, arc: 44, y: 20, h: 92, tone: "warn", icon: PackageSearch, label: "ESTOQUE PARADO", value: "164", sub: "chips na gaveta" },
-  { phi: 225, arc: 44, y: 54, h: 92, tone: "ok", icon: Tag, label: "1 TAG RASTREIA", value: "Sem linha", sub: "sem mensalidade de chip" },
-  { phi: 270, arc: 44, y: 18, h: 92, tone: "ok", icon: MapPin, label: "PONTO CRIADO", value: "Parou 3 h", sub: "automaticamente" },
-  { phi: 315, arc: 44, y: 56, h: 92, tone: "dark", icon: ShieldCheck, label: "RECUPERADO", value: "R$ 60 mil", sub: "veículo de volta" },
+  { phi: 0, arc: 44, y: 30, h: 92, tone: "ok", icon: Radio, label: "CHIPS ATIVOS", value: "1.500", sub: "linhas na base" },
+  { phi: 45, arc: 44, y: 30, h: 92, tone: "warn", icon: Link2Off, label: "CHIP SEM VÍNCULO", value: "212", sub: "pagando sem veículo" },
+  { phi: 90, arc: 44, y: 30, h: 92, tone: "ok", icon: Route, label: "ROTA MONTADA", value: "14 km", sub: "por onde passou" },
+  { phi: 135, arc: 44, y: 30, h: 92, tone: "warn", icon: Cpu, label: "SEM FUNCIONAR", value: "87", sub: "rastreadores parados" },
+  { phi: 180, arc: 44, y: 30, h: 92, tone: "warn", icon: PackageSearch, label: "ESTOQUE PARADO", value: "164", sub: "chips na gaveta" },
+  { phi: 225, arc: 44, y: 30, h: 92, tone: "ok", icon: Tag, label: "1 TAG RASTREIA", value: "Sem linha", sub: "sem mensalidade de chip" },
+  { phi: 270, arc: 44, y: 30, h: 92, tone: "ok", icon: MapPin, label: "PONTO CRIADO", value: "Parou 3 h", sub: "automaticamente" },
+  { phi: 315, arc: 44, y: 30, h: 92, tone: "dark", icon: ShieldCheck, label: "RECUPERADO", value: "R$ 60 mil", sub: "veículo de volta" },
 ];
 
 function PanelBody({ p, w }: { p: Panel; w: number }) {
@@ -117,19 +117,11 @@ export default function OrbitScene() {
         <div className="op-core">
           <span className="op-halo" />
           <svg viewBox="0 0 200 244" className="op-chip">
-            <defs>
-              <pattern id="op-grid" width="24" height="24" patternUnits="userSpaceOnUse">
-                <path d="M24 0H0V24" fill="none" stroke="#3f3f46" strokeWidth=".8" />
-              </pattern>
-            </defs>
-            <rect x="1" y="1" width="198" height="242" rx="24" fill="#09090b" stroke="#f59e0b" strokeOpacity=".55" />
-            <rect x="1" y="1" width="198" height="242" rx="24" fill="url(#op-grid)" />
-            <path d="M22 206 C54 196 60 150 98 148 S140 176 160 128 S176 70 182 40" fill="none" stroke="#f59e0b" strokeWidth="3.5" strokeLinecap="round" className="op-route" />
-            <circle cx="98" cy="148" r="11" fill="#f59e0b" fillOpacity=".18" stroke="#f59e0b" strokeDasharray="2 3" />
-            <circle cx="98" cy="148" r="3.5" fill="#f59e0b" />
-            <circle cx="160" cy="128" r="3.5" fill="#f59e0b" />
-            <circle cx="182" cy="40" r="7" fill="#fff" stroke="#f59e0b" strokeWidth="3" className="op-led" />
-            <text x="100" y="228" textAnchor="middle" className="op-iccid">ROTA · PONTOS · RECUPERAÇÃO</text>
+            <rect x="1" y="1" width="198" height="242" rx="26" fill="#09090b" stroke="#f59e0b" strokeOpacity=".5" />
+            <path d="M34 196 C64 186 70 142 104 138 S150 150 166 98 S172 62 168 46" fill="none" stroke="#f59e0b" strokeWidth="4" strokeLinecap="round" strokeDasharray="7 8" className="op-route" />
+            <circle cx="34" cy="196" r="6" fill="#fafafa" />
+            <circle cx="104" cy="138" r="5" fill="#f59e0b" />
+            <circle cx="168" cy="46" r="9" fill="#fff" stroke="#f59e0b" strokeWidth="4" className="op-led" />
           </svg>
         </div>
         <div className="op-ringwrap">

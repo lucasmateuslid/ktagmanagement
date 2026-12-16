@@ -30,46 +30,43 @@ export function CtaButton({ children }: { children: React.ReactNode }) {
 
 export function ReferenceCompanies() {
   const featured = [
-    {
-      src: "/brand/clients/lock.png",
-      name: "Lock",
-      category: "Proteção Veicular",
-      alt: "Logo da Lock Proteção Veicular",
-    },
-    {
-      src: "/brand/clients/mercosul.jpg",
-      name: "Mercosul",
-      category: "Proteção Veicular",
-      alt: "Logo da Mercosul Proteção Veicular",
-    },
+    { src: "/brand/clients/lock.png", name: "Lock", alt: "Logo da Lock Proteção Veicular", w: 160, h: 94, tone: "color" },
+    { src: "/brand/clients/mercosul.png", name: "Mercosul", alt: "Logo da Mercosul Proteção Veicular", w: 420, h: 201, tone: "color" },
+    { src: "/brand/clients/previna.png", name: "Previna", alt: "Logo da Previna Proteção Veicular", w: 116, h: 59, tone: "mono" },
+    { src: "/brand/clients/inovar.png", name: "Inovar", alt: "Logo da Inovar Associação de Proteção Patrimonial Mutualista", w: 384, h: 222, tone: "color" },
   ];
   return (
     <section className="references-section" aria-labelledby="references-title">
       <div className="sales-shell references-inner" data-reveal>
         <h2 id="references-title" className="references-proof">
-          Integração já em produção com Lock Proteção Veicular e Mercosul
-          Proteção Veicular
+          Associações de proteção que já rodam o Monitora 360
         </h2>
-        <div className="reference-companies">
-          {featured.map((company) => (
-            <div
-              key={company.name}
-              className="reference-company reference-company--logo"
-            >
-              <img
-                src={company.src}
-                alt={company.alt}
-                width={72}
-                height={72}
-                loading="lazy"
-              />
-              <div>
-                <strong>{company.name}</strong>
-                <small>{company.category}</small>
-              </div>
-            </div>
-          ))}
+      </div>
+      <div className="sales-shell">
+        <div className="refs-band" data-reveal>
+          <ul className="refs-track" aria-label="Associações que usam o Monitora 360">
+            {[0, 1].map((half) =>
+              [...featured, ...featured].map((company, i) => {
+                const hidden = half === 1 || i >= featured.length;
+                return (
+                  <li key={`${half}-${i}`} className="refs-item" aria-hidden={hidden ? true : undefined}>
+                    <img
+                      className={`refs-logo refs-logo--${company.tone}`}
+                      src={company.src}
+                      alt={hidden ? "" : company.alt}
+                      width={company.w}
+                      height={company.h}
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  </li>
+                );
+              }),
+            )}
+          </ul>
         </div>
+      </div>
+      <div className="sales-shell references-inner">
         <ol className="proof-flow" aria-label="Como a integração funciona">
           <li>
             <strong>SGA da associação</strong>
@@ -98,27 +95,26 @@ export function ProblemSection() {
     },
     {
       icon: Cpu,
-      title: "Rastreador sem chip.",
+      title: "Rastreador sem funcionar.",
       text: "Veículo na rua, equipamento mudo. Sem comunicação não existe proteção.",
     },
     {
       icon: PackageSearch,
-      title: "Estoque que ninguém acha.",
-      text: "Rastreador parado na prateleira enquanto a compra do próximo já foi feita.",
+      title: "Rastreador ocioso na gaveta.",
+      text: "Equipamento parado no estoque enquanto a compra do próximo já foi feita.",
     },
   ];
   return (
     <section id="problema" className="sales-section problem-section">
       <div className="sales-shell">
         <div className="section-heading" data-reveal>
-          <span className="sales-kicker">O PROBLEMA QUE NINGUÉM AUDITA</span>
           <h2>
-            Chip parado não aparece no relatório.
+            O prejuízo não aparece no relatório.
             <br />
             <span>Aparece na fatura.</span>
           </h2>
           <p>
-            Linha ativa sem uso, equipamento sem vínculo, estoque esquecido.
+            Chip pago sem uso, rastreador que não funciona, veículo que ninguém recupera.
             Cada um custa todo mês, e quase ninguém enxerga até fechar o caixa.
           </p>
         </div>
@@ -138,7 +134,7 @@ export function ProblemSection() {
           ))}
         </div>
         <div className="section-cta" data-reveal>
-          <CtaButton>Quero achar meus chips parados</CtaButton>
+          <CtaButton>Quero achar o desperdício da minha operação</CtaButton>
         </div>
       </div>
     </section>
@@ -159,26 +155,25 @@ export function GrowthSection() {
     },
     {
       icon: ShieldCheck,
-      title: "Roubo com histórico na mão.",
-      text: "Localização, ocorrência e recuperação no mesmo lugar para a equipe agir rápido.",
+      title: "Recuperação com rota e pontos.",
+      text: "O sistema monta a rota, cria pontos de interesse sozinho e soma o que foi recuperado. Uma recuperação já pode pagar o sistema.",
     },
     {
       icon: TrendingUp,
-      title: "Dinheiro saindo sem retorno.",
-      text: "Cada chip parado é uma linha paga sem uso. Sai a planilha paralela, entra um fluxo único para conferir tudo.",
+      title: "Tag no lugar da linha.",
+      text: "Onde uma só tag já rastreia o veículo, você deixa de pagar a mensalidade de uma linha e economiza todo mês.",
     },
   ];
   return (
     <section className="sales-section growth-section">
       <div className="sales-shell growth-layout">
         <div data-reveal>
-          <span className="sales-kicker">O QUE VOCÊ GANHA</span>
           <h2>
-            Linha ociosa tem nome,
+            O desperdício tem nome,
             <br />
             <span>número de série e dono.</span>
           </h2>
-          <p>O diagnóstico põe cada linha, cada rastreador e cada item do estoque no mesmo relatório. O que está parado deixa de ser mistério.</p>
+          <p>O diagnóstico põe cada chip, rastreador, tag e veículo no mesmo relatório. O que está parado deixa de ser mistério e o que foi levado ganha um caminho de volta.</p>
         </div>
         <div className="growth-items">
           {items.map(({ icon: Icon, title, text }, i) => (
@@ -228,7 +223,6 @@ export function OperationModes({
     <section id="modos" className="sales-section modes-section">
       <div className="sales-shell">
         <div className="section-heading" data-reveal>
-          <span className="sales-kicker">ANTES DE PEDIR O DIAGNÓSTICO</span>
           <h2>
             Por onde a gente começa? Escolha o seu ponto de partida.
           </h2>
@@ -303,7 +297,6 @@ export function DiagnosticSteps() {
     <section id="diagnostico" className="sales-section diagnostic-section">
       <div className="sales-shell">
         <div className="section-heading" data-reveal>
-          <span className="sales-kicker">DIAGNÓSTICO CONSULTIVO</span>
           <h2>
             Um diagnóstico.
             <br />
@@ -331,7 +324,7 @@ export function DiagnosticSteps() {
   );
 }
 
-const FAQS = [
+export const FAQS = [
   [
     "Quanto custa?",
     "Não trabalhamos com tabela. Depois do diagnóstico você recebe uma proposta montada para a sua base, os seus sistemas e os seus equipamentos. O diagnóstico é grátis e não gera cobrança nem contratação automática.",
@@ -349,6 +342,10 @@ const FAQS = [
     "Ele dá visibilidade sobre chips sem vínculo, equipamentos disponíveis e processos dispersos. Assim sua equipe revisa linhas ociosas, aproveita o estoque e reduz retrabalho. A economia efetiva depende do cenário da sua operação.",
   ],
   [
+    "Como a tag economiza e ajuda a recuperar veículos?",
+    "A tag rastreia o veículo sem depender de uma linha com mensalidade de chip, então onde ela atende você troca linha paga por tag. Junto com a rota e os pontos de interesse criados automaticamente, ela ajuda a equipe a chegar ao veículo. A cobertura depende do modelo e do local, e a gente confirma isso no diagnóstico.",
+  ],
+  [
     "O que preciso levar para o diagnóstico?",
     "Só a conversa: qual sistema você usa hoje, o tamanho aproximado da base e como controla chips e equipamentos. O resto a gente levanta junto.",
   ],
@@ -363,7 +360,6 @@ export function SalesFAQ() {
     <section id="faq" className="sales-section faq-section">
       <div className="sales-shell faq-layout">
         <div className="section-heading" data-reveal>
-          <span className="sales-kicker">SEM ENROLAÇÃO</span>
           <h2>
             Dúvida boa vira diagnóstico.
           </h2>

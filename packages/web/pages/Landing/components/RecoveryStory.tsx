@@ -180,24 +180,20 @@ export default function RecoveryStory() {
           </ul>
           <div className="story__copy">
             <div className="story__beat" ref={hold("r1")} style={{ opacity: 1 }}>
-              <span className="story__eyebrow">01 · A ROTA</span>
               <p className="story__title">O sistema monta a rota e mostra por onde o veículo passou.</p>
               <p className="story__text">Rastreador, tag e rastreamento do veículo no mesmo mapa. Uma tag já basta para rastrear, sem mensalidade de linha.</p>
             </div>
             <div className="story__beat" ref={hold("r2")} style={{ opacity: 0, visibility: "hidden" }}>
-              <span className="story__eyebrow">02 · OS PONTOS</span>
               <p className="story__title">Cria pontos de interesse sozinho: onde parou, onde dorme, onde volta.</p>
               <p className="story__text">Sua equipe chega ao veículo sem montar o quebra-cabeça na mão.</p>
             </div>
             <div className="story__beat" ref={hold("r3")} style={{ opacity: 0, visibility: "hidden" }}>
-              <span className="story__eyebrow">03 · A RECUPERAÇÃO</span>
               <p className="story__title">
                 Cada veículo recuperado entra na conta: <span className="story__big" ref={sum}>R$ 0 mil</span>
               </p>
               <p className="story__text">Exemplo ilustrativo, com valores hipotéticos de veículos.</p>
             </div>
             <div className="story__beat" ref={hold("r4")} style={{ opacity: 0, visibility: "hidden" }}>
-              <span className="story__eyebrow">04 · O RETORNO</span>
               <p className="story__title">Uma recuperação já paga o sistema.</p>
               <p className="story__text">Análise de chips, rastreadores, tags e recuperação, num sistema pensado para a sua empresa agir e crescer.</p>
               <a className="story__cta" href="#demonstracao">

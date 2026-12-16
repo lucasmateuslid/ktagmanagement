@@ -7,17 +7,16 @@ export default function HeroSection() {
     <section id="topo" className="orbit-hero">
       <div className="sales-shell">
         <div className="orbit-hero__copy">
-          <span className="hero-label">
-            <span /> DIAGNÓSTICO GRÁTIS · CHIPS, RASTREADORES, TAGS E RECUPERAÇÃO
-          </span>
           <h1>
-            Pare de perder dinheiro com uma{" "}
-            <span className="hero-underline">operação que não funciona.</span>
+            Gestão de chips, rastreadores e tags.{" "}
+            <br />
+            <span>Recuperação de veículos.</span>
           </h1>
           <p>
-            Chip pago sem uso. Veículo sem recuperar. Rastreador ocioso na
-            gaveta. Todos esses problemas? O Monitora 360 resolve para você. Faça
-            o melhor investimento para a saúde da sua empresa.
+            O Monitora 360 acha chip pago sem uso e rastreador parado na gaveta,
+            monta a rota e os pontos de interesse para recuperar veículos e
+            mostra onde uma tag substitui a linha. Pare de perder dinheiro com
+            uma operação que não funciona.
           </p>
           <div className="hero-actions">
             <Button asChild className="sales-button" size="lg">
@@ -41,7 +40,6 @@ export default function HeroSection() {
         </div>
       </div>
       <OrbitScene />
-      <p className="orbit-hero__note">Exemplo ilustrativo do que o diagnóstico e o sistema entregam.</p>
     </section>
   );
 }

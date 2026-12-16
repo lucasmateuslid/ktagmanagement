@@ -113,11 +113,10 @@ export default function LeadForm({
     <section id="demonstracao" className="sales-section contact-section">
       <div className="sales-shell contact-grid">
         <div>
-          <span className="sales-kicker">DIAGNÓSTICO GRÁTIS</span>
           <h2>
-            Descubra onde seus
+            Descubra onde sua
             <br />
-            <span>chips estão parados.</span>
+            <span>operação perde dinheiro.</span>
           </h2>
           <p>
             Conte como sua operação funciona. Voltamos com o mapa do
@@ -157,7 +156,6 @@ export default function LeadForm({
         >
           {done ? (
             <div className="step-form__done" role="status">
-              <span className="sales-kicker">TUDO CERTO, {firstName.toUpperCase()}</span>
               <h3 id="step-title">Agora vem falar com a gente.</h3>
               <p>
                 Já temos o essencial sobre a sua operação. Toque no botão e
@@ -182,9 +180,6 @@ export default function LeadForm({
             </div>
           ) : (
             <>
-              <span className="sales-kicker">
-                PASSO {step + 1} DE {LEAD_STEPS.length}
-              </span>
               <div
                 className="step-form__bar"
                 role="progressbar"

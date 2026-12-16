@@ -19,6 +19,7 @@ const vite = await createServer({
 try {
   const { default: Landing } = await vite.ssrLoadModule('/pages/Landing/Landing.tsx');
   const { LANDING_SEO: seo } = await vite.ssrLoadModule('/pages/Landing/seo.ts');
+  const { FAQS } = await vite.ssrLoadModule('/pages/Landing/components/SalesSections.tsx');
   const React = (await import('react')).default;
   const { renderToString } = await import('react-dom/server');
   const body = renderToString(React.createElement(Landing));
@@ -43,11 +44,32 @@ try {
     `<meta name="twitter:description" content="${esc(seo.description)}" />`,
   ].join('\n    ');
 
+  const ld = [
+    { '@context': 'https://schema.org', '@type': 'Organization', name: seo.siteName, url: seo.siteUrl, logo: `${seo.siteUrl}icon-512.png` },
+    { '@context': 'https://schema.org', '@type': 'WebSite', name: seo.siteName, url: seo.siteUrl, inLanguage: 'pt-BR' },
+    {
+      '@context': 'https://schema.org',
+      '@type': 'SoftwareApplication',
+      name: seo.siteName,
+      applicationCategory: 'BusinessApplication',
+      operatingSystem: 'Web',
+      description: seo.description,
+      url: seo.siteUrl,
+    },
+    {
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      mainEntity: FAQS.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })),
+    },
+  ]
+    .map((o) => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, '\\u003c')}</script>`)
+    .join('\n    ');
+
   if (!/<title>[^<]*<\/title>/.test(shell)) throw new Error('lp.html sem <title>');
   if (!/<div id="root">\s*<\/div>/.test(shell)) throw new Error('lp.html sem <div id="root"></div> vazio');
   const html = shell
-    .replace(/<title>[^<]*<\/title>/, head)
-    .replace(/<div id="root">\s*<\/div>/, `<div id="root">${body}</div>`);
+    .replace(/<title>[^<]*<\/title>/, () => `${head}\n    ${ld}`)
+    .replace(/<div id="root">\s*<\/div>/, () => `<div id="root">${body}</div>`);
   await writeFile(path.join(root, 'dist/landing.html'), html);
   await rm(path.join(root, 'dist/lp.html'));
   console.log(`[prerender] dist/landing.html (${(html.length / 1024).toFixed(0)} kB, ${body.length} bytes de corpo)`);
