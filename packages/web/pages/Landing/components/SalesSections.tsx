@@ -32,7 +32,8 @@ export function ReferenceCompanies() {
   const featured = [
     { src: "/brand/clients/lock.png", name: "Lock", alt: "Logo da Lock Proteção Veicular", w: 160, h: 94, tone: "color" },
     { src: "/brand/clients/mercosul.png", name: "Mercosul", alt: "Logo da Mercosul Proteção Veicular", w: 420, h: 201, tone: "color" },
-    { src: "/brand/clients/previna.png", name: "Previna", alt: "Logo da Previna Proteção Veicular", w: 116, h: 59, tone: "mono" },
+    { src: "/brand/clients/previna.png", name: "Previna", alt: "Logo da Previna Proteção Veicular", w: 116, h: 59, tone: "plate" },
+    { src: "/brand/clients/alo.png", name: "Alô Rastreamento", alt: "Logo da Alô Rastreamento", w: 420, h: 295, tone: "color" },
     { src: "/brand/clients/inovar.png", name: "Inovar", alt: "Logo da Inovar Associação de Proteção Patrimonial Mutualista", w: 384, h: 222, tone: "color" },
   ];
   return (

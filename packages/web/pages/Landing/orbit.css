@@ -142,7 +142,7 @@
 .refs-logo { display: block; height: 44px; width: auto; max-width: 150px; object-fit: contain; opacity: .72; transition: opacity .25s, filter .25s; }
 .refs-logo--color, .refs-logo--square { filter: grayscale(1); }
 .refs-logo--square { border-radius: 10px; }
-.refs-logo--mono { filter: brightness(0); opacity: .6; }
+.refs-logo--plate { box-sizing: border-box; padding: 7px 12px; border-radius: 10px; background: #18181b; opacity: 1; filter: none; }
 .refs-item:hover .refs-logo { opacity: 1; }
 .refs-item:hover .refs-logo--color, .refs-item:hover .refs-logo--square { filter: none; }
 @keyframes refs-roll { to { transform: translateX(calc(-50% - 36px)); } }
