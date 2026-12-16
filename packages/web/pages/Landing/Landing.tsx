@@ -60,8 +60,8 @@ export default function Landing() {
         <OperationPreview />
         <GrowthSection />
         <CtaBand />
-        <OperationModes mode={mode} onModeChange={setMode} />
         <DiagnosticSteps />
+        <OperationModes mode={mode} onModeChange={setMode} />
         <SalesFAQ />
         <LeadForm mode={mode} />
       </main>

@@ -44,9 +44,9 @@ export function ReferenceCompanies() {
     },
   ];
   const others = [
-    { initials: "A", name: "Alô", category: "Rastreamento" },
-    { initials: "P", name: "Previna", category: "Associação de Benefícios" },
-    { initials: "I", name: "Inovar", category: "Associação de Benefícios" },
+    { name: "Alô" },
+    { name: "Previna" },
+    { name: "Inovar" },
   ];
   return (
     <section className="references-section" aria-labelledby="references-title">
@@ -75,16 +75,10 @@ export function ReferenceCompanies() {
               </div>
             </div>
           ))}
-          {others.map((company) => (
-            <div key={company.name} className="reference-company">
-              <span aria-hidden="true">{company.initials}</span>
-              <div>
-                <strong>{company.name}</strong>
-                <small>{company.category}</small>
-              </div>
-            </div>
-          ))}
         </div>
+        <p className="references-others">
+          Também na nossa lista de referências: {others.map((c) => c.name).join(", ")}.
+        </p>
       </div>
     </section>
   );
@@ -161,23 +155,23 @@ export function GrowthSection() {
   const items = [
     {
       icon: WalletCards,
-      title: "Ache cada linha ociosa.",
-      text: "Cruze chips, rastreadores e veículos e veja o que está sem vínculo antes da próxima fatura.",
+      title: "Linha paga, sem rastreador.",
+      text: "Cruzamos chip, equipamento e veículo e listamos o que está sem vínculo antes da próxima fatura.",
     },
     {
       icon: Package,
-      title: "Faça o estoque render.",
-      text: "Saiba o que está disponível e para onde foi cada equipamento antes de comprar mais.",
+      title: "Estoque que já foi comprado.",
+      text: "Mostramos o que está disponível e onde foi parar cada equipamento, antes de você comprar outro.",
     },
     {
       icon: ShieldCheck,
-      title: "Trate roubo com contexto.",
+      title: "Roubo com histórico na mão.",
       text: "Localização, ocorrência e recuperação no mesmo lugar para a equipe agir rápido.",
     },
     {
       icon: TrendingUp,
-      title: "Cresça sem inchar a operação.",
-      text: "Menos retrabalho e menos planilha para atender uma base maior com a mesma equipe.",
+      title: "Base maior, mesma equipe.",
+      text: "Sai a planilha paralela, entra um fluxo único para atender mais veículos sem contratar para conferir linha.",
     },
   ];
   return (
@@ -186,11 +180,11 @@ export function GrowthSection() {
         <div data-reveal>
           <span className="sales-kicker">O QUE VOCÊ GANHA</span>
           <h2>
-            Corte o desperdício.
+            Linha ociosa tem nome,
             <br />
-            <span>Use o fôlego para crescer.</span>
+            <span>número de série e dono.</span>
           </h2>
-          <p>Proteger mais começa por usar melhor o que sua empresa já paga.</p>
+          <p>O diagnóstico põe cada linha, cada rastreador e cada item do estoque no mesmo relatório. O que está parado deixa de ser mistério.</p>
           <CtaButton>Quero meu diagnóstico</CtaButton>
         </div>
         <div className="growth-items">
@@ -241,13 +235,13 @@ export function OperationModes({
     <section id="modos" className="sales-section modes-section">
       <div className="sales-shell">
         <div className="section-heading" data-reveal>
-          <span className="sales-kicker">DO JEITO QUE SUA OPERAÇÃO É</span>
+          <span className="sales-kicker">ANTES DE PEDIR O DIAGNÓSTICO</span>
           <h2>
-            Dois caminhos.
+            Por onde a gente começa?
             <br />
-            <span>Nenhum começa do zero.</span>
+            <span>Escolha o seu ponto de partida.</span>
           </h2>
-          <p>Escolha o ponto de partida. A proposta nasce dele.</p>
+          <p>A proposta exclusiva nasce dele. Sua escolha já vai na mensagem do formulário.</p>
         </div>
         <div className="mode-grid">
           {cards.map(({ id, icon: Icon, tag, title, text, from, cta }, i) => (

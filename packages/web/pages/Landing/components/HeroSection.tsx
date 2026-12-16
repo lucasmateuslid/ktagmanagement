@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUpRight, Check, Layers, Radio } from "lucide-react";
 import { Button } from "../../../components/ui/button";
-import { OperationWindow } from "./OperationPreview";
+import DiagnosticMock from "./DiagnosticMock";
 export default function HeroSection() {
   return (
     <section id="topo" className="sales-hero">
@@ -42,18 +42,18 @@ export default function HeroSection() {
           <div className="sales-hero__visual">
             <div className="hero-window-label">
               <span>
-                <Radio size={13} /> SUA OPERAÇÃO, CONECTADA
+                <Radio size={13} /> O QUE O DIAGNÓSTICO ENTREGA
               </span>
               <span>360°</span>
             </div>
-            <OperationWindow />
+            <DiagnosticMock />
             <div className="hero-connection">
               <span>
                 <Layers size={19} />
               </span>
               <div>
-                <strong>Mais controle para ir mais longe.</strong>
-                <p>Rastreamento + estoque + chips + ocorrências</p>
+                <strong>Cada linha ociosa, identificada.</strong>
+                <p>Chips + rastreadores + estoque, cruzados num só relatório</p>
               </div>
               <ArrowUpRight size={19} />
             </div>

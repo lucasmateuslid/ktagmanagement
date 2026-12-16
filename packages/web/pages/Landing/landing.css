@@ -55,7 +55,7 @@
 }
 .sales-kicker {
   display: block;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.19em;
   margin-bottom: 21px;
@@ -264,7 +264,7 @@
   flex-wrap: wrap;
   gap: 7px 17px;
   color: var(--fg-2);
-  font-size: 10px;
+  font-size: 12px;
   margin-top: 24px;
 }
 .hero-checks span {
@@ -327,7 +327,7 @@
   font-weight: 700;
 }
 .hero-connection p {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--fg-2);
   margin-top: 3px;
 }
@@ -353,7 +353,7 @@
   letter-spacing: 0.12em;
 }
 .hero-bottom strong {
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0;
   color: var(--fg-1);
 }
@@ -459,7 +459,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 8px;
+  font-size: 12px;
   color: var(--m360-zinc-400);
   border: 1px solid var(--m360-zinc-800);
   padding: 7px 9px;
@@ -484,7 +484,7 @@
 }
 .operation-metrics > div > span {
   display: block;
-  font-size: 8px;
+  font-size: 12px;
   opacity: 0.75;
 }
 .operation-metrics strong {
@@ -520,7 +520,7 @@
   background: #18181bee;
   border: 1px solid var(--m360-zinc-700);
   border-radius: var(--radius-sm);
-  font-size: 8px;
+  font-size: 12px;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -554,11 +554,11 @@
   background: var(--accent-soft);
 }
 .map-vehicle strong {
-  font-size: 10px;
+  font-size: 12px;
   display: block;
 }
 .map-vehicle div > span {
-  font-size: 8px;
+  font-size: 12px;
   color: var(--m360-zinc-400);
   display: block;
   margin-top: 3px;
@@ -657,22 +657,22 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 10px;
+  font-size: 12px;
   margin-bottom: 15px;
 }
 .inventory-heading > span:last-child {
-  font-size: 8px;
+  font-size: 12px;
   color: var(--m360-zinc-400);
 }
 .operation-inventory table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 9px;
+  font-size: 12px;
   text-align: left;
 }
 .operation-inventory th {
   color: var(--m360-zinc-400);
-  font-size: 8px;
+  font-size: 12px;
   font-weight: 500;
   padding: 10px 4px;
 }
@@ -697,7 +697,7 @@
   align-items: center;
   gap: 5px;
   color: var(--m360-zinc-400);
-  font-size: 8px;
+  font-size: 12px;
   margin-top: 12px;
 }
 .mode-grid {
@@ -738,7 +738,7 @@
   align-items: center;
   gap: 5px;
   color: var(--fg-2);
-  font-size: 8px;
+  font-size: 12px;
   letter-spacing: 0.12em;
 }
 .mode-card h3 {
@@ -788,7 +788,7 @@
   padding: 24px 0 0;
 }
 .integration-strip > span {
-  font-size: 8px;
+  font-size: 12px;
   max-width: 140px;
   letter-spacing: 0.13em;
   color: var(--fg-3);
@@ -799,7 +799,7 @@
 }
 .integration-strip small {
   margin-left: auto;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--fg-3);
 }
 .growth-section {
@@ -880,7 +880,7 @@
   padding-top: 3px;
 }
 .field-hint {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--fg-3);
   margin-top: 8px !important;
   line-height: 1.7;
@@ -941,7 +941,7 @@
   min-height: 30px;
   margin-top: 5px !important;
   color: var(--m360-red-600);
-  font-size: 11px;
+  font-size: 12px;
 }
 .calculator-option {
   display: flex;
@@ -970,7 +970,7 @@
 .calculator-option small {
   font-weight: 400;
   display: block;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--fg-3);
   margin-top: 3px;
 }
@@ -1002,7 +1002,7 @@
   border-radius: 4px;
   min-height: 38px;
   padding: 8px 16px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 650;
   cursor: pointer;
 }
@@ -1013,7 +1013,7 @@
 }
 .period-selector button > span {
   margin-left: 5px;
-  font-size: 8px;
+  font-size: 12px;
   color: var(--m360-primary-800);
   background: var(--m360-primary-100);
   padding: 3px 5px;
@@ -1024,7 +1024,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--fg-3);
   margin-top: 22px !important;
 }
@@ -1045,7 +1045,7 @@
   display: flex;
   gap: 8px;
   align-items: center;
-  font-size: 9px;
+  font-size: 12px;
   letter-spacing: 0.16em;
   color: var(--accent);
   font-weight: 650;
@@ -1062,7 +1062,7 @@
   letter-spacing: -0.045em;
 }
 .result-title > span {
-  font-size: 8px;
+  font-size: 12px;
   border: 1px solid var(--m360-zinc-700);
   border-radius: var(--radius-pill);
   padding: 6px 10px;
@@ -1086,12 +1086,12 @@
   letter-spacing: -0.06em;
 }
 .result-price > span {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--sales-muted);
 }
 .calculator-result .result-billing {
   margin-top: 3px;
-  font-size: 10px;
+  font-size: 12px;
 }
 .result-details {
   margin-top: 25px;
@@ -1102,7 +1102,7 @@
   display: flex;
   justify-content: space-between;
   gap: 14px;
-  font-size: 11px;
+  font-size: 12px;
   margin-bottom: 15px;
 }
 .result-details span {
@@ -1129,7 +1129,7 @@
   align-items: flex-start;
   gap: 6px;
   color: #6ee7b7;
-  font-size: 10px;
+  font-size: 12px;
   margin: 0 0 18px;
 }
 .result-saving svg {
@@ -1145,7 +1145,7 @@
   align-items: flex-start;
   gap: 6px;
   margin-top: 15px;
-  font-size: 9px;
+  font-size: 12px;
   color: var(--sales-muted);
   line-height: 1.8;
 }
@@ -1214,7 +1214,7 @@
   background: var(--accent);
   color: #000;
   border-radius: 8px 8px 0 0;
-  font-size: 8px;
+  font-size: 12px;
   letter-spacing: 0.1em;
   font-weight: 800;
 }
@@ -1225,7 +1225,7 @@
 .plan-label {
   color: var(--fg-3);
   text-transform: uppercase;
-  font-size: 9px;
+  font-size: 12px;
   letter-spacing: 0.12em;
   font-weight: 700;
 }
@@ -1253,7 +1253,7 @@
   letter-spacing: -0.06em;
 }
 .plan-price span {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--fg-3);
 }
 .plan-price .plan-price--custom {
@@ -1261,7 +1261,7 @@
 }
 .plan-billing {
   color: var(--fg-3);
-  font-size: 10px;
+  font-size: 12px;
   margin-top: 6px !important;
 }
 .plan-capacity {
@@ -1269,7 +1269,7 @@
   align-items: center;
   gap: 7px;
   padding: 18px 0;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 650;
   margin-top: 14px;
 }
@@ -1292,7 +1292,7 @@
   display: flex;
   align-items: flex-start;
   gap: 9px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--fg-2);
 }
 .plan-card li svg {
@@ -1301,13 +1301,13 @@
 }
 .plan-saving {
   color: var(--m360-primary-800);
-  font-size: 10px;
+  font-size: 12px;
   padding-top: 22px;
   margin-top: auto !important;
 }
 .pricing-note {
   color: var(--fg-3);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.8;
   text-align: center;
   max-width: 770px;
@@ -1431,7 +1431,7 @@
   align-items: center;
   gap: 10px;
   color: var(--m360-zinc-300);
-  font-size: 11px;
+  font-size: 12px;
 }
 .contact-benefits svg {
   color: var(--accent);
@@ -1449,7 +1449,7 @@
   color: var(--accent);
 }
 .contact-whatsapp > span {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--sales-muted);
 }
 .contact-whatsapp strong {
@@ -1467,7 +1467,7 @@
   padding: 32px;
 }
 .sales-lead-form > .sales-kicker {
-  font-size: 8px;
+  font-size: 12px;
   letter-spacing: 0.12em;
   margin-bottom: 13px;
 }
@@ -1496,7 +1496,7 @@
 .lead-selection small {
   display: block;
   margin-top: 5px;
-  font-size: 9px;
+  font-size: 12px;
   color: var(--sales-muted);
 }
 .lead-fields {
@@ -1509,7 +1509,7 @@
   display: flex;
   flex-direction: column;
   gap: 7px;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--m360-zinc-300);
 }
 .lead-fields label:nth-child(-n + 2) {
@@ -1523,7 +1523,7 @@
   border-radius: var(--radius-sm);
   color: var(--m360-zinc-100);
   background: var(--m360-zinc-950);
-  font-size: 11px;
+  font-size: 12px;
 }
 .lead-fields input::placeholder {
   color: var(--m360-zinc-500);
@@ -1534,19 +1534,19 @@
 }
 .sales-lead-form > small {
   display: block;
-  font-size: 9px;
+  font-size: 12px;
   color: var(--sales-muted);
   line-height: 1.8;
   margin-top: 15px;
 }
 .form-error {
   color: #fca5a5;
-  font-size: 11px;
+  font-size: 12px;
   margin-top: 15px !important;
 }
 .contact-fallback {
   color: var(--m360-zinc-300);
-  font-size: 11px;
+  font-size: 12px;
   margin-top: 14px !important;
 }
 .contact-fallback a {
@@ -1563,7 +1563,7 @@
   gap: 40px;
 }
 .footer-top > p {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--fg-2);
 }
 .footer-top nav {
@@ -1573,7 +1573,7 @@
 }
 .footer-top nav a {
   padding-block: 14px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--fg-2);
 }
 .footer-bottom {
@@ -1583,7 +1583,7 @@
   border-top: 1px solid var(--border-1);
   margin-top: 35px;
   padding-top: 22px;
-  font-size: 9px;
+  font-size: 12px;
   color: var(--fg-3);
 }
 .footer-bottom > span:last-child {
@@ -1637,7 +1637,7 @@
     width: 100%;
   }
   .hero-connection p {
-    font-size: 9px;
+    font-size: 12px;
   }
   .product-explorer {
     gap: 36px;
@@ -1728,7 +1728,7 @@
     gap: 20px;
   }
   .hero-bottom > span {
-    font-size: 10px;
+    font-size: 12px;
   }
   .hero-bottom > span:first-child {
     width: 100%;
@@ -1747,7 +1747,7 @@
   .product-options button {
     justify-content: center;
     padding: 13px 8px;
-    font-size: 11px;
+    font-size: 12px;
     gap: 7px;
   }
   .product-options button > svg:last-child {
@@ -1774,14 +1774,14 @@
   }
   .mode-flow {
     gap: 8px;
-    font-size: 10px;
+    font-size: 12px;
     padding: 16px 7px;
   }
   .mode-flow > strong {
     padding: 6px;
   }
   .mode-card__footer {
-    font-size: 10px;
+    font-size: 12px;
     gap: 6px;
   }
   .integration-strip {
@@ -1840,7 +1840,7 @@
     font-size: 14px;
   }
   .implementation-steps p {
-    font-size: 11px;
+    font-size: 12px;
   }
   .step-arrow {
     right: -23px;
@@ -1873,7 +1873,7 @@
     padding-block: 60px;
   }
   .sales-kicker {
-    font-size: 8px;
+    font-size: 12px;
     letter-spacing: 0.14em;
   }
   .sales-brand > span {
@@ -1890,7 +1890,7 @@
     font-size: clamp(43px, 11.4vw, 54px);
   }
   .hero-label {
-    font-size: 8px;
+    font-size: 12px;
     letter-spacing: 0.09em;
   }
   .sales-hero__copy > p {
@@ -1908,7 +1908,7 @@
   .hero-checks {
     flex-direction: column;
     gap: 8px;
-    font-size: 10px;
+    font-size: 12px;
   }
   .sales-hero__grid {
     padding-bottom: 35px;
@@ -1930,7 +1930,7 @@
     font-size: 5px;
   }
   .operation-topbar strong {
-    font-size: 10px;
+    font-size: 12px;
   }
   .operation-topbar img {
     width: 18px;
@@ -1979,10 +1979,10 @@
     gap: 9px;
   }
   .hero-connection strong {
-    font-size: 10px;
+    font-size: 12px;
   }
   .hero-connection p {
-    font-size: 8px;
+    font-size: 12px;
   }
   .hero-connection > span {
     padding: 8px;
@@ -1994,7 +1994,7 @@
     gap: 12px;
   }
   .hero-bottom > span:not(:first-child) {
-    font-size: 9px;
+    font-size: 12px;
   }
   .hero-bottom > a {
     display: none;
@@ -2023,7 +2023,7 @@
     padding: 12px 7px;
   }
   .operation-inventory table {
-    font-size: 8px;
+    font-size: 12px;
   }
   .operation-inventory th {
     font-size: 7px;
@@ -2049,11 +2049,11 @@
     font-size: 13px;
   }
   .mode-flow {
-    font-size: 11px;
+    font-size: 12px;
     gap: 13px;
   }
   .mode-card__footer {
-    font-size: 11px;
+    font-size: 12px;
   }
   .integration-strip {
     gap: 19px;
@@ -2086,7 +2086,7 @@
     font-size: 12px;
   }
   .field-hint {
-    font-size: 10px;
+    font-size: 12px;
   }
   .quantity-input {
     gap: 4px;
@@ -2098,11 +2098,11 @@
     font-size: 24px;
   }
   .calculator-option strong {
-    font-size: 11px;
+    font-size: 12px;
   }
   .calculator-option small {
     font-weight: 400;
-    font-size: 9px;
+    font-size: 12px;
   }
   .calculator-option > svg {
     display: none;
@@ -2128,10 +2128,10 @@
     font-size: 37px;
   }
   .result-details > div:not(.capacity-bar) {
-    font-size: 10px;
+    font-size: 12px;
   }
   .result-kicker {
-    font-size: 8px;
+    font-size: 12px;
   }
   .pricing-heading .period-selector {
     max-width: 310px;
@@ -2164,7 +2164,7 @@
     font-size: 41px;
   }
   .contact-benefits > span {
-    font-size: 10px;
+    font-size: 12px;
   }
   .sales-lead-form {
     padding: 25px 20px;
@@ -2246,12 +2246,12 @@
 .reference-company small {
   display: block;
   color: var(--fg-3);
-  font-size: 8px;
+  font-size: 12px;
   margin-top: 2px;
 }
 .plan-overage {
   color: var(--fg-2);
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.7;
   padding-top: 15px;
 }
@@ -2264,14 +2264,14 @@
 }
 .tier-guide summary {
   cursor: pointer;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 650;
   min-height: 22px;
 }
 .tier-guide p,
 .tier-guide small {
   display: block;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--fg-2);
   line-height: 1.7;
   margin-top: 12px;
@@ -2288,7 +2288,7 @@
   gap: 7px;
   border-bottom: 1px solid var(--border-1);
   padding: 10px 0;
-  font-size: 10px;
+  font-size: 12px;
 }
 .tier-guide li strong {
   white-space: nowrap;
@@ -2301,7 +2301,7 @@
 }
 .result-tiers summary {
   cursor: pointer;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--m360-zinc-200);
 }
 .result-tiers > div {
@@ -2310,12 +2310,12 @@
   align-items: center;
   gap: 12px;
   margin-top: 14px;
-  font-size: 11px;
+  font-size: 12px;
 }
 .result-tiers small {
   display: block;
   margin-top: 4px;
-  font-size: 8px;
+  font-size: 12px;
   color: var(--sales-muted);
 }
 .result-tiers strong {
@@ -2328,7 +2328,7 @@
   justify-content: space-between;
   gap: 5px;
   color: var(--sales-muted);
-  font-size: 10px;
+  font-size: 12px;
   margin-top: 16px !important;
 }
 .lead-mode a {
@@ -2367,13 +2367,13 @@
     font-size: 15px;
   }
   .result-tiers > div {
-    font-size: 10px;
+    font-size: 12px;
   }
 }
 .plan-base-label {
   display: block;
   margin-top: 25px;
-  font-size: 8px;
+  font-size: 12px;
   letter-spacing: 0.1em;
   color: var(--fg-3);
 }
@@ -2408,7 +2408,7 @@
 }
 .pricing-tiers article > span {
   display: block;
-  font-size: 9px;
+  font-size: 12px;
   color: var(--fg-2);
 }
 .pricing-tiers strong {
@@ -2441,7 +2441,7 @@
     padding-left: 10px;
   }
   .pricing-tiers article > span {
-    font-size: 8px;
+    font-size: 12px;
   }
   .pricing-tiers strong {
     font-size: 22px;

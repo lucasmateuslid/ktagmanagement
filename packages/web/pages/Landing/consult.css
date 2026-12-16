@@ -181,3 +181,62 @@
 @media (prefers-reduced-motion: reduce) {
   .step-form__bar span { transition: none; }
 }
+
+/* Ciclo 1 — mock de diagnóstico na hero (entrada única, sem loop) */
+.diag-mock {
+  margin: 0;
+  padding: 1.25rem;
+  border-radius: 1.5rem;
+  background: var(--m360-zinc-950);
+  border: 1px solid var(--m360-zinc-800);
+  color: var(--m360-zinc-100);
+  box-shadow: 0 30px 60px -30px rgb(0 0 0 / 0.45);
+}
+.diag-mock__bar { display: flex; justify-content: space-between; gap: 1rem; align-items: baseline; padding-bottom: 0.9rem; border-bottom: 1px solid var(--m360-zinc-800); }
+.diag-mock__bar strong { font: 800 1rem var(--font-display); }
+.diag-mock__bar span { font-size: 0.75rem; color: var(--m360-zinc-400); }
+.diag-mock__stats { list-style: none; margin: 0; padding: 0.5rem 0 0; display: grid; gap: 0.15rem; }
+.diag-mock__stats li {
+  position: relative; display: grid; grid-template-columns: 1.5rem 1fr auto; gap: 0.75rem; align-items: center;
+  padding: 0.8rem 0 1rem; border-bottom: 1px solid var(--m360-zinc-900);
+  animation: consult-rise 600ms calc(300ms + var(--i) * 140ms) cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.diag-mock__stats svg { color: var(--m360-zinc-400); }
+.diag-mock__stats span { font-size: 0.875rem; color: var(--m360-zinc-300); }
+.diag-mock__stats b { font: 900 1.5rem var(--font-display); font-variant-numeric: tabular-nums; }
+.diag-mock__stats i {
+  position: absolute; left: 2.25rem; right: 0; bottom: 0.35rem; height: 3px; border-radius: 999px; background: var(--m360-zinc-800); overflow: hidden;
+}
+.diag-mock__stats i::after {
+  content: ""; display: block; height: 100%; width: var(--level); background: var(--m360-zinc-500); transform-origin: 0 50%;
+  animation: diag-grow 800ms calc(500ms + var(--i) * 140ms) cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.diag-mock__stats .is-warn svg, .diag-mock__stats .is-warn b { color: var(--accent); }
+.diag-mock__stats .is-warn i::after { background: var(--accent); }
+.diag-mock__lines { margin-top: 1rem; display: grid; gap: 0.5rem; }
+.diag-mock__lines > span { font-size: 0.75rem; letter-spacing: 0.16em; font-weight: 800; color: var(--m360-zinc-400); }
+.diag-mock__lines p {
+  margin: 0; display: flex; justify-content: space-between; gap: 1rem; align-items: center; padding: 0.55rem 0.75rem;
+  border: 1px solid var(--m360-zinc-800); border-radius: 0.75rem; font-size: 0.875rem;
+  animation: diag-flag 500ms calc(300ms + var(--i) * 140ms) cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.diag-mock__lines code { font-family: ui-monospace, monospace; color: var(--m360-zinc-200); }
+.diag-mock__lines em { font-style: normal; font-weight: 800; font-size: 0.75rem; color: var(--sales-ink); background: var(--accent); padding: 0.2rem 0.6rem; border-radius: 999px; }
+@keyframes diag-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes diag-flag { from { opacity: 0; transform: translateX(-14px); border-color: var(--accent); } to { opacity: 1; transform: none; } }
+
+/* Prova social sem monogramas */
+.references-others { margin: 1.25rem 0 0; text-align: center; font-size: 0.875rem; color: var(--fg-3); }
+
+/* Ritmo dos cartões: um grande e dois menores; passos em linha do tempo */
+.problem-grid { grid-template-columns: 1.3fr 1fr; grid-template-rows: auto auto; }
+.problem-grid article:first-child { grid-row: span 2; display: flex; flex-direction: column; justify-content: flex-end; padding: 2.25rem; background: var(--sales-ink); color: #fff; border-color: var(--sales-ink); }
+.problem-grid article:first-child p { color: var(--sales-muted); font-size: 1.0625rem; }
+.problem-grid article:first-child h3 { font-size: 1.75rem; }
+.diagnostic-steps { position: relative; }
+.diagnostic-steps li { background: transparent; border: 0; border-top: 2px solid var(--border-1); border-radius: 0; padding: 1.5rem 0 0; }
+.diagnostic-steps li:hover { transform: none; border-top-color: var(--accent); }
+@media (max-width: 820px) { .problem-grid { grid-template-columns: 1fr; } .problem-grid article:first-child { grid-row: auto; } }
+@media (prefers-reduced-motion: reduce) {
+  .diag-mock__stats li, .diag-mock__stats i::after, .diag-mock__lines p { animation: none; }
+}
