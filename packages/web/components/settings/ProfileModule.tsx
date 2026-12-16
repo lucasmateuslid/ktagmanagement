@@ -44,7 +44,7 @@ export const ProfileModule = () => {
                 email: currentUser.email || '',
                 phone: currentUser.phone || '',
                 cpf: currentUser.cpf || '',
-                avatarInitial: currentUser.avatarInitial || currentUser.name.charAt(0).toUpperCase()
+                avatarInitial: currentUser.avatarInitial || (currentUser.name || currentUser.email || '?').trim().charAt(0).toUpperCase()
             });
         }
     }, [currentUser]);

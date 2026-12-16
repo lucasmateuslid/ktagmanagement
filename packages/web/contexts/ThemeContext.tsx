@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, ReactNode } from 'react';
 import { storage } from '../services/storage';
 
 interface ThemeContextType {
@@ -15,11 +15,23 @@ export const ThemeProvider = ({ children }: { children?: ReactNode }) => {
     return savedTheme === 'dark' ? 'dark' : 'light';
   });
 
+  const firstRender = useRef(true);
+
   useEffect(() => {
     const root = window.document.documentElement;
+    // Transição suave só nas trocas feitas pelo usuário (não no primeiro render).
+    // `.theme-switching` (index.css) liga transições de cor por ~250 ms; o CSS global
+    // de prefers-reduced-motion as anula.
+    let timer: number | undefined;
+    if (!firstRender.current) {
+      root.classList.add('theme-switching');
+      timer = window.setTimeout(() => root.classList.remove('theme-switching'), 300);
+    }
+    firstRender.current = false;
     root.classList.remove('light', 'dark');
     root.classList.add(theme);
     storage.setTheme(theme);
+    return () => { if (timer) window.clearTimeout(timer); };
   }, [theme]);
 
   const toggleTheme = () => {

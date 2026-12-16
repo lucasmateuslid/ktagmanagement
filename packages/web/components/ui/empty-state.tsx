@@ -19,7 +19,7 @@ export function EmptyState({ icon, title, description, action, className }: Empt
       className={cn('flex flex-col items-center justify-center gap-3 px-6 py-16 text-center', className)}
     >
       <IconTile icon={icon} />
-      <h3 className="font-display text-lg font-black uppercase tracking-tight text-fg-1">{title}</h3>
+      <h3 className="font-display text-lg font-semibold tracking-tight text-fg-1">{title}</h3>
       {description && <p className="max-w-sm text-sm text-fg-2">{description}</p>}
       {action && <div className="mt-2">{action}</div>}
     </div>

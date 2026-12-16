@@ -31,7 +31,9 @@ const PERMISSION_GROUPS: Array<{
     items: [
       { id: PERMISSIONS.DASHBOARD,  label: 'Dashboard',          hint: 'Visão geral de operações' },
       { id: PERMISSIONS.MAP,        label: 'Mapa ao Vivo',       hint: 'Posição em tempo real da frota' },
-      { id: PERMISSIONS.SECURITY,   label: 'Segurança',          hint: 'Monitoramento de eventos de segurança' },
+      { id: PERMISSIONS.SECURITY,   label: 'Segurança',          hint: 'Ver ocorrências, indicadores, mapa de calor e consultar veículos' },
+      { id: PERMISSIONS.SECURITY_MANAGE, label: 'Gerenciar segurança', hint: 'Registrar roubo/furto, alterar situação e gerar links de monitoramento' },
+      { id: PERMISSIONS.SECURITY_DELETE, label: 'Cancelar/excluir ocorrências', hint: 'Cancelar registros e excluir ocorrências permanentemente' },
     ],
   },
   {
@@ -53,6 +55,9 @@ const PERMISSION_GROUPS: Array<{
       { id: PERMISSIONS.SCHEDULES,    label: 'Central de Agenda' },
       { id: PERMISSIONS.CALENDAR,     label: 'Calendário' },
       { id: PERMISSIONS.TECHNICIANS,  label: 'Técnicos' },
+      { id: PERMISSIONS.OPERATIONAL_PLAN, label: 'Planejar a agenda', hint: 'Escalas dos técnicos, bloqueios de horário e plano de região' },
+      { id: PERMISSIONS.OPERATIONAL_CONFIG, label: 'Configurar a agenda', hint: 'Janelas de vagas, prazos, regiões e fuso da empresa' },
+      { id: PERMISSIONS.OPERATIONAL_CONFLICT_OVERRIDE, label: 'Autorizar conflito de agenda', hint: 'Confirmar um serviço mesmo com horário em conflito, com justificativa' },
     ],
   },
   {

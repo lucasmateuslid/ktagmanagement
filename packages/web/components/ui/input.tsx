@@ -10,9 +10,12 @@ export interface InputProps
   leadingIcon?: React.ReactNode
 }
 
-/** Classes base do campo de texto do DS — para inputs especializados (CPF, telefone). */
+/**
+ * Classes base do campo de texto do DS — para inputs especializados (CPF, telefone).
+ * Foco de campo: borda de acento + ring de 2px (substitui o outline; o anel global cobre o resto).
+ */
 export const inputClassName =
-  "flex h-11 w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm text-fg-1 placeholder:text-fg-3 transition-colors focus-visible:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-primary-500/30 disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-danger"
+  "flex h-11 w-full rounded-md border border-line bg-surface-2 px-3 py-2 text-sm text-fg-1 placeholder:text-fg-3 transition-colors focus-visible:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent-ring disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-danger"
 
 const Input = React.forwardRef<HTMLInputElement, InputProps>(
   ({ className, type, invalid, leadingIcon, ...props }, ref) => {
@@ -21,7 +24,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
         type={type}
         aria-invalid={invalid || undefined}
         className={cn(
-          "flex h-11 w-full rounded-lg border bg-surface-2 px-3 py-2 text-sm text-fg-1 placeholder:text-fg-3 transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium focus-visible:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-primary-500/30 disabled:cursor-not-allowed disabled:opacity-50",
+          "flex h-11 w-full rounded-md border bg-surface-2 px-3 py-2 text-sm text-fg-1 placeholder:text-fg-3 transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium focus-visible:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent-ring disabled:cursor-not-allowed disabled:opacity-50",
           invalid ? "border-danger" : "border-line",
           leadingIcon && "pl-10",
           className

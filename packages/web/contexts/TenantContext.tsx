@@ -8,6 +8,8 @@ import { activeTenant } from '../services/activeTenant';
 import { encryption } from '../services/encryption';
 import { activeTenantRootDoc, tenantPublicMetaDoc } from '../lib/firestore';
 import { getTenantFromHostname, isReservedSlug, APEX_TENANT } from '../utils/tenant';
+import { Ban } from 'lucide-react';
+import { Spinner } from '../components/ui/spinner';
 import { ApexPlaceholder } from '../components/ApexPlaceholder';
 import { cachedFirestoreRead } from '../lib/firestoreReadCache';
 
@@ -146,13 +148,8 @@ export const TenantProvider = ({ children }: { children?: ReactNode }) => {
 
   if (loading) {
     return (
-      <div className="h-screen w-screen flex items-center justify-center bg-zinc-950">
-        <div className="flex flex-col items-center gap-6">
-          <div className="w-12 h-12 border-4 border-amber-500 border-t-transparent rounded-full animate-spin" />
-          <h2 className="font-display font-black text-white uppercase tracking-[0.3em] text-[10px]">
-            Carregando empresa
-          </h2>
-        </div>
+      <div className="flex h-screen w-screen items-center justify-center bg-app text-fg-2">
+        <Spinner size={32} label="Carregando empresa" />
       </div>
     );
   }
@@ -175,21 +172,17 @@ export const useTenant = () => {
 };
 
 const TenantNotFound = ({ message, tenantId }: { message: string; tenantId: string }) => (
-  <div className="h-screen w-screen flex items-center justify-center bg-zinc-950 text-white p-6">
-    <div className="max-w-md text-center space-y-6">
-      <div className="inline-flex items-center justify-center w-20 h-20 rounded-2xl bg-red-950/40 border border-red-900/60">
-        <span className="text-4xl">🚫</span>
+  <div className="flex h-screen w-screen items-center justify-center bg-app p-6 text-fg-1">
+    <div className="max-w-md space-y-4 text-center">
+      <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-danger-soft text-danger">
+        <Ban size={24} aria-hidden />
       </div>
-      <div className="space-y-2">
-        <h1 className="font-display text-2xl font-black uppercase tracking-widest">
-          Empresa indisponível
-        </h1>
-        <p className="text-zinc-400 text-sm">{message}</p>
-        <p className="text-zinc-600 text-xs">
-          Subdomínio acessado: <code className="text-amber-500">{tenantId}</code>
-        </p>
-      </div>
-      <p className="text-zinc-500 text-xs">
+      <h1 className="font-display text-2xl font-semibold tracking-tight">Empresa indisponível</h1>
+      <p className="text-sm text-fg-2">{message}</p>
+      <p className="text-caption text-fg-2">
+        Subdomínio acessado: <code className="font-mono text-fg-1">{tenantId}</code>
+      </p>
+      <p className="text-caption text-fg-2">
         Se você acredita que isto é um erro, contate o administrador da plataforma.
       </p>
     </div>

@@ -5,10 +5,11 @@ import { Button } from './button';
 import { EmptyState } from './empty-state';
 import { PageContainer } from './page-container';
 import { RecordHeader } from './record';
+import { Spinner } from './spinner';
 
 interface FormPageProps {
   /** Micro-label de contexto (ex.: "Ficha do veículo"). */
-  eyebrow: string;
+  eyebrow?: string;
   title: React.ReactNode;
   subtitle?: React.ReactNode;
   icon?: React.ReactNode;
@@ -51,7 +52,7 @@ export function FormPage({
   );
 }
 
-/** Seção do formulário: card (raio 24) com título, descrição e grade de campos. */
+/** Seção do formulário: card (rounded-2xl) com título, descrição e grade de campos. */
 export function FormSection({
   title,
   description,
@@ -85,21 +86,24 @@ export function StickyFormFooter({
   isSaving,
   submitLabel = 'Salvar',
   savingLabel = 'Salvando…',
+  cancelLabel = 'Cancelar',
   disabled,
 }: {
   onCancel: () => void;
   isSaving?: boolean;
   submitLabel?: string;
   savingLabel?: string;
+  cancelLabel?: string;
   disabled?: boolean;
 }) {
   return (
-    <div className="fixed inset-x-0 bottom-0 z-sticky border-t border-line bg-surface/95 px-4 py-3 backdrop-blur-md sm:px-8 lg:left-72">
+    <div className="fixed inset-x-0 bottom-0 z-sticky border-t border-line bg-surface px-4 py-3 sm:px-8 lg:left-72">
       <div className="flex items-center justify-end gap-3">
         <Button type="button" variant="outline" onClick={onCancel} disabled={isSaving}>
-          Cancelar
+          {cancelLabel}
         </Button>
-        <Button type="submit" disabled={isSaving || disabled} aria-busy={isSaving} className="min-w-40">
+        <Button type="submit" disabled={isSaving || disabled} aria-busy={isSaving || undefined} className="min-w-40">
+          {isSaving && <Spinner size={16} label={null} />}
           {isSaving ? savingLabel : submitLabel}
         </Button>
       </div>

@@ -8,7 +8,7 @@ interface RecordHeaderProps {
   backLabel: string;
   onBack: () => void;
   /** Micro-label de contexto (ex.: "Ficha do veículo"). */
-  eyebrow: string;
+  eyebrow?: string;
   title: React.ReactNode;
   subtitle?: React.ReactNode;
   icon?: React.ReactNode;
@@ -34,11 +34,11 @@ export function RecordHeader({
         <button
           type="button"
           onClick={onBack}
-          className="-ml-1 inline-flex min-h-10 items-center gap-1.5 rounded-md px-1 text-caption font-semibold text-fg-2 transition-colors hover:text-fg-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+          className="-ml-1 inline-flex min-h-10 items-center gap-1.5 rounded-md px-1 text-label-xs font-black uppercase text-fg-2 transition-colors duration-quick hover:text-fg-1"
         >
           <ArrowLeft size={14} aria-hidden /> {backLabel}
         </button>
-        <p className="m-eyebrow m-eyebrow-accent">{eyebrow}</p>
+        {eyebrow && <p className="m-eyebrow m-eyebrow-accent">{eyebrow}</p>}
         <h1 className="mt-2 break-words font-display text-2xl font-black uppercase tracking-tight text-fg-1 sm:text-3xl">
           {title}
         </h1>
@@ -53,7 +53,7 @@ export function RecordHeader({
               type="button"
               aria-label="Fechar"
               onClick={onClose}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-md text-fg-3 transition-colors duration-quick hover:bg-surface-2 hover:text-fg-1"
             >
               <X size={18} aria-hidden />
             </button>
@@ -74,7 +74,7 @@ interface InfoCardProps {
   children: React.ReactNode;
 }
 
-/** Card de informação das fichas (raio 24): título em caixa alta + conteúdo. */
+/** Card de informação das fichas (rounded-2xl): título + conteúdo. */
 export function InfoCard({ title, icon, description, aside, className, children }: InfoCardProps) {
   return (
     <section className={cn('rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-6', className)}>

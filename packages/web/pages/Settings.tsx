@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
 import {
   ShieldCheck, Users, ChevronLeft, ChevronRight,
-  UserCircle, Sliders, Bell, Lock
+  UserCircle, Sliders, Bell, Lock, CalendarClock
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { useTenant } from '../contexts/TenantContext';
+import { ConfirmDialog } from '../components/ui';
+import { SchedulingConfigModule } from '../components/settings/SchedulingConfigModule';
 import { SystemApisModule } from '../components/settings/SystemApisModule';
 import { ProfileModule } from '../components/settings/ProfileModule';
 import { PermissionsModule } from '../components/settings/PermissionsModule';
@@ -12,7 +15,7 @@ import { Users as UsersModule } from './Users';
 import { motion } from 'framer-motion';
 import { hasPermission, PERMISSIONS } from '../utils/permissions';
 
-type ModuleId = 'profile' | 'system' | 'roles' | 'users' | 'announcement';
+type ModuleId = 'profile' | 'system' | 'roles' | 'users' | 'announcement' | 'scheduling';
 
 // Catálogo de cards — pinta os submódulos da home de Preferências. Cada item
 // declara a permissão necessária e a microcopy explicando o que ali se faz.
@@ -22,6 +25,7 @@ type CardSpec = {
   description: string;
   icon: any; // LucideIcon — usar any evita briga com WeakValidationMap legacy
   perm?: string; // sem perm = sempre visível (ex.: perfil pessoal)
+  module?: string; // módulo licenciado exigido pelo tenant (ex.: 'scheduling')
   accent: 'blue' | 'zinc' | 'orange' | 'emerald' | 'primary';
   size?: 'sm' | 'md' | 'lg';
 };
@@ -42,6 +46,16 @@ const CARDS: CardSpec[] = [
     icon: Sliders,
     perm: PERMISSIONS.SETTINGS_MODULE_SYSTEM,
     accent: 'zinc',
+    size: 'lg',
+  },
+  {
+    id: 'scheduling',
+    title: 'Agenda operacional',
+    description: 'Fuso, prazos, janelas de vagas e regiões de atendimento da empresa.',
+    icon: CalendarClock,
+    perm: PERMISSIONS.OPERATIONAL_CONFIG,
+    module: 'scheduling',
+    accent: 'blue',
     size: 'lg',
   },
   {
@@ -76,10 +90,10 @@ const CARDS: CardSpec[] = [
 const ACCENT_STYLES: Record<CardSpec['accent'], {
   bg: string; iconBg: string; iconText: string; title: string; desc: string; chevron: string; hoverBorder: string;
 }> = {
-  blue:    { bg: 'bg-white dark:bg-zinc-900',  iconBg: 'bg-blue-50 dark:bg-blue-500/10',     iconText: 'text-blue-500',    title: 'text-zinc-900 dark:text-white', desc: 'text-zinc-500',     chevron: 'text-zinc-400', hoverBorder: 'hover:border-blue-500/50 hover:shadow-blue-500/10' },
-  zinc:    { bg: 'bg-white dark:bg-zinc-900',  iconBg: 'bg-zinc-100 dark:bg-zinc-800',       iconText: 'text-zinc-600 dark:text-zinc-300', title: 'text-zinc-900 dark:text-white', desc: 'text-zinc-500', chevron: 'text-zinc-400', hoverBorder: 'hover:border-primary-500/50 hover:shadow-primary-500/10' },
+  blue:    { bg: 'bg-surface',  iconBg: 'bg-blue-500/10',     iconText: 'text-blue-500',    title: 'text-fg-1', desc: 'text-fg-2',     chevron: 'text-fg-3', hoverBorder: 'hover:border-blue-500/50 hover:shadow-blue-500/10' },
+  zinc:    { bg: 'bg-surface',  iconBg: 'bg-surface-2',       iconText: 'text-fg-2', title: 'text-fg-1', desc: 'text-fg-2', chevron: 'text-fg-3', hoverBorder: 'hover:border-primary-500/50 hover:shadow-primary-500/10' },
   orange:  { bg: 'bg-orange-500',              iconBg: 'bg-white/20',                        iconText: 'text-white',       title: 'text-white',                    desc: 'text-white/80',     chevron: 'text-white/70', hoverBorder: 'hover:bg-orange-600' },
-  emerald: { bg: 'bg-white dark:bg-zinc-900',  iconBg: 'bg-emerald-50 dark:bg-emerald-500/10', iconText: 'text-emerald-500', title: 'text-zinc-900 dark:text-white', desc: 'text-zinc-500',   chevron: 'text-zinc-400', hoverBorder: 'hover:border-emerald-500/50 hover:shadow-emerald-500/10' },
+  emerald: { bg: 'bg-surface',  iconBg: 'bg-emerald-500/10', iconText: 'text-emerald-500', title: 'text-fg-1', desc: 'text-fg-2',   chevron: 'text-fg-3', hoverBorder: 'hover:border-emerald-500/50 hover:shadow-emerald-500/10' },
   primary: { bg: 'bg-primary-500 dark:bg-primary-600', iconBg: 'bg-white/20',                 iconText: 'text-white',       title: 'text-white',                    desc: 'text-white/80',     chevron: 'text-white/70', hoverBorder: 'hover:bg-primary-600 dark:hover:bg-primary-700' },
 };
 
@@ -91,9 +105,19 @@ const SIZE_CLASSES: Record<NonNullable<CardSpec['size']>, string> = {
 
 export const Settings = () => {
   const { user, customRoles } = useAuth();
+  const { enabledModules } = useTenant();
   const [activeModule, setActiveModule] = useState<ModuleId | null>(null);
+  const [moduleDirty, setModuleDirty] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
 
-  const visibleCards = CARDS.filter(card => !card.perm || hasPermission(user, customRoles || [], card.perm));
+  const visibleCards = CARDS.filter(card =>
+    (!card.perm || hasPermission(user, customRoles || [], card.perm)) && (!card.module || enabledModules.includes(card.module)));
+
+  // Voltar com alterações não salvas pede confirmação.
+  const goBack = () => {
+    if (moduleDirty) { setConfirmLeave(true); return; }
+    setActiveModule(null);
+  };
 
   // Tela interna do submódulo — substitui a home enquanto um módulo está aberto.
   if (activeModule) {
@@ -103,8 +127,9 @@ export const Settings = () => {
     return (
       <div className="h-full flex flex-col pt-10 px-4 md:px-8 max-w-7xl mx-auto w-full">
         <button
-          onClick={() => setActiveModule(null)}
-          className="flex items-center gap-2 text-zinc-500 hover:text-primary-500 font-black uppercase text-[10px] tracking-widest mb-6 transition-colors w-fit"
+          type="button"
+          onClick={goBack}
+          className="mb-6 flex min-h-10 w-fit items-center gap-2 text-label-xs font-black uppercase text-fg-2 transition-colors hover:text-accent"
         >
           <ChevronLeft size={16} /> Voltar para Preferências
         </button>
@@ -112,9 +137,9 @@ export const Settings = () => {
         <div className="flex-1 overflow-y-auto pb-8">
           {!allowed ? (
             <div className="flex flex-col items-center justify-center py-20 text-center">
-              <Lock size={48} className="text-amber-500 mb-4" />
-              <h2 className="text-xl font-black uppercase tracking-tight text-zinc-900 dark:text-white">Acesso Restrito</h2>
-              <p className="text-zinc-500 mt-2 text-sm max-w-md">Você não tem permissão para acessar este módulo. Solicite ao administrador.</p>
+              <Lock size={48} className="mb-4 text-accent" />
+              <h2 className="text-xl font-black uppercase tracking-tight text-fg-1">Acesso Restrito</h2>
+              <p className="mt-2 max-w-md text-sm text-fg-2">Você não tem permissão para acessar este módulo. Solicite ao administrador.</p>
             </div>
           ) : (
             <>
@@ -122,6 +147,7 @@ export const Settings = () => {
               {activeModule === 'system' && <SystemApisModule />}
               {activeModule === 'roles' && <PermissionsModule />}
               {activeModule === 'announcement' && <AnnouncementModule />}
+              {activeModule === 'scheduling' && <SchedulingConfigModule onDirtyChange={setModuleDirty} />}
               {activeModule === 'users' && (
                 <div className="h-full overflow-y-auto">
                   <UsersModule />
@@ -130,6 +156,15 @@ export const Settings = () => {
             </>
           )}
         </div>
+        <ConfirmDialog
+          open={confirmLeave}
+          onClose={() => setConfirmLeave(false)}
+          tone="warning"
+          title="Sair sem salvar?"
+          description="Há alterações não salvas nesta configuração. Se voltar agora, elas serão descartadas."
+          confirmLabel="Descartar e voltar"
+          onConfirm={() => { setModuleDirty(false); setActiveModule(null); }}
+        />
       </div>
     );
   }
@@ -137,8 +172,9 @@ export const Settings = () => {
   return (
     <div className="pt-10 px-4 md:px-8 max-w-7xl mx-auto w-full pb-20">
       <div className="mb-12">
-        <h1 className="text-3xl md:text-5xl font-display font-black text-zinc-900 dark:text-white uppercase tracking-tight">Preferências</h1>
-        <p className="text-zinc-500 dark:text-zinc-400 font-medium mt-2 max-w-2xl text-sm md:text-base">
+        <p className="m-eyebrow m-eyebrow-accent">Console</p>
+        <h1 className="mt-2 font-display text-3xl font-black uppercase tracking-tight text-fg-1 md:text-5xl">Preferências</h1>
+        <p className="mt-2 max-w-2xl text-sm font-medium text-fg-2 md:text-base">
           Gerencie sua conta, configurações da plataforma e quem pode acessar o quê. Você vê abaixo apenas os submódulos liberados para o seu cargo.
         </p>
       </div>
@@ -153,13 +189,13 @@ export const Settings = () => {
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
               onClick={() => setActiveModule(card.id)}
-              className={`text-left ${accent.bg} ${accent.hoverBorder} border border-zinc-200 dark:border-zinc-800 rounded-[32px] p-8 shadow-sm cursor-pointer transition-all flex flex-col justify-between group ${SIZE_CLASSES[card.size || 'md']} min-h-[180px]`}
+              className={`text-left ${accent.bg} ${accent.hoverBorder} border border-line rounded-card-lg p-8 shadow-sm cursor-pointer transition-all flex flex-col justify-between group ${SIZE_CLASSES[card.size || 'md']} min-h-44`}
             >
               <div className="flex justify-between items-start mb-6">
-                <div className={`w-14 h-14 ${accent.iconBg} ${accent.iconText} rounded-2xl flex items-center justify-center`}>
+                <div className={`h-14 w-14 ${accent.iconBg} ${accent.iconText} rounded-2xl flex items-center justify-center`}>
                   <Icon size={28} />
                 </div>
-                <div className={`w-8 h-8 rounded-full ${card.accent === 'orange' || card.accent === 'primary' ? 'bg-white/10' : 'bg-zinc-100 dark:bg-zinc-800'} flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity`}>
+                <div className={`w-8 h-8 rounded-full ${card.accent === 'orange' || card.accent === 'primary' ? 'bg-white/10' : 'bg-surface-2'} flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity`}>
                   <ChevronRight size={16} className={accent.chevron} />
                 </div>
               </div>

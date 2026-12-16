@@ -14,9 +14,11 @@ Aplica-se ao tenant (dark default) e ao painel admin (light default).
 
 ## Identidade
 
-Console "mission control": carbono (zinc) + **um único acento âmbar** `#f59e0b`, denso, tático, PT-BR. Ícones **somente Lucide**. **Sem emoji** na UI. Fontes: Inter (UI), Manrope (display/KPI), monospace do sistema (placas, IDs, timestamps).
+Console operacional "mission control": carbono (zinc) + **um único acento âmbar** `#f59e0b`, denso, tático, PT-BR. **Estilo do Lock em toda a plataforma** (régua em `DESIGN_RUBRIC.md`). Ícones **somente Lucide**. **Sem emoji** na UI. Fontes: Inter (UI), Manrope (display/KPI), monospace do sistema (placas, IDs, timestamps).
 
-Regra de assinatura: toda tela tem ao menos um **eyebrow** (micro-label 10px / 900 / `0.3em` / UPPERCASE) e títulos de seção com a **barra âmbar 4×16** (`<SectionHeader>`).
+**Estilo Lock em toda a plataforma** (decisão 2026-11-24, que substitui a anterior de "sem eyebrow"): micro-labels em caixa-alta (`<Eyebrow>`, `.m-eyebrow`: 10px / 900 / `0.3em`), títulos de página e de seção em caixa-alta com `font-display font-black tracking-tight`, cartões densos e bordas finas. Referência visual: o projeto `ktagmangrlock` (telas enviadas pelo usuário). Toda tela tem ao menos um eyebrow e títulos de seção com a barra âmbar 4×16 (`<SectionHeader>`).
+
+Movimento só responde a uma ação (abrir, expandir, confirmar), de 150 a 250 ms, e respeita `prefers-reduced-motion`. Brilho/gradientes decorativos continuam restritos à Landing (`pages/Landing/`); o `shadow-glow-amber` só no CTA de marca.
 
 ## Tokens (use os semânticos, nunca cores cruas)
 
@@ -24,11 +26,14 @@ Regra de assinatura: toda tela tem ao menos um **eyebrow** (micro-label 10px / 9
 - **Superfícies:** `bg-app` (fundo da página), `bg-surface` (cards/painéis/formulários), `bg-surface-2` (rebaixado: inputs, hover, tabela-cabeçalho).
 - **Texto:** `text-fg-1` (principal), `text-fg-2` (secundário), `text-fg-3` (dica/placeholder).
 - **Bordas:** `border-line` (padrão), `border-line-2` (baixo contraste). Divisores: `divide-line`.
-- **Estado:** `text-success|warning|danger|info`, `bg-success|danger…` (sólido). Tints: `bg-emerald-500/10`, `bg-red-500/10`… ou `<Badge tone>`/`.m-pill--*`.
-- **Raios:** `rounded-md` 6 (botões/inputs) · `rounded-xl` 12 (nav, icon tile, toast) · `rounded-2xl` 16 (cards secundários, seções de formulário, modais) · `rounded-card` 24 (quick cards) · `rounded-card-lg` 32 (**KPI card**, assinatura) · `rounded-pill`/`rounded-full` (pills).
-- **Tipografia:** `text-2xs` (10px micro-label), `text-label-xs` (10/0.3em/900), `text-label-sm`, `text-label`, `text-caption` (12px); display: `font-display font-black tracking-tight`. Classes prontas: `.m-eyebrow`, `.m-display-*`, `.m-h1…h3`, `.m-tag`.
+- **Estado:** `text-success|warning|danger|info`, `bg-success|danger…` (sólido; valores AA por tema). Tints: `bg-success-soft|danger-soft|warning-soft|info-soft`, `<Badge tone>`, `<Alert tone>` ou `.m-pill--*`.
+- **Raios (escala estilo Apple):** `rounded-md` 8 (botões/inputs/chips) · `rounded-xl` 12 (nav, icon tile, toast, menus) · `rounded-2xl` 16 (cards, seções de formulário, modais) · `rounded-card` 20 (quick cards) · `rounded-card-lg` 24 (**KPI card**) · `rounded-pill`/`rounded-full` (pills).
+- **Tipografia:** `text-2xs` (10px micro-label), `text-label-xs` (10/0.3em/900), `text-label-sm` (11/0.16em/800), `text-label` (12/0.12em/700), `text-caption` (12px); `uppercase` vem de quem usa. Display: `font-display font-black tracking-tight`. Pesos 400–900 (Inter 400–900, Manrope 600–800 carregados). Classes prontas: `.m-eyebrow`, `.m-display-*`, `.m-h1…h3`, `.m-tag`. `font-mono` só para placa/ID/hora; `tabular-nums` em números de dados.
 - **Z-index:** `z-dropdown`, `z-sticky`, `z-header`, `z-drawer`, `z-overlay`, `z-modal`, `z-popover`, `z-confirm`, `z-toast`, `z-critical`.
-- **Sombra:** `shadow-sm` repouso; `shadow-2xl` flutuantes; `shadow-glow-amber` no CTA de marca.
+- **Sombra:** `shadow-sm` repouso; `shadow-float` (alias `shadow-xl`/`2xl`) em flutuantes (modal, dropdown, toast); `shadow-glow-amber` só no CTA de marca.
+- **Foco:** anel único global `--focus-ring` (acento, 2px, offset 2px) via `:focus-visible`; campos usam `focus-visible:border-accent ring-2 ring-primary-500/30`.
+- **Movimento:** `duration-quick` 150ms (hover/fechar) · `duration-fast` 250ms (abrir/trocar) · `ease-smooth-out`; sem mola; `prefers-reduced-motion` é global.
+- **Outros tokens:** `bg-elevated`, `bg-scrim`, `text-fg-inverse`, `bg-accent-soft`, `bg-success-soft|danger-soft|warning-soft|info-soft`, `border-line-strong`, `font-mono`.
 
 ## Primitivos (usar SEMPRE em vez do HTML cru)
 
@@ -42,12 +47,20 @@ Regra de assinatura: toda tela tem ao menos um **eyebrow** (micro-label 10px / 9
 | Checkbox próprio | `<Checkbox checked onChange>` |
 | Badges | `<Badge tone="accent|emerald|red|blue|neutral">` |
 | Lista vazia | `<EmptyState icon title description action>` |
-| Loading | `<Skeleton>` (nunca "Carregando…" solto) |
+| Loading | `<Skeleton>` (nunca "Carregando…" solto) · `<Button loading>` · `<Spinner>` |
+| Botão só com ícone | `<IconButton aria-label icon>` (+ `<Tooltip content>`) |
+| Aviso em linha | `<Alert tone="info|success|warning|danger" title>` |
+| Liga/desliga | `<Switch checked onChange>` |
+| Notificação transitória | `useToast().toast.success(...)` (dentro de `<ToastProvider>`; montagem no Layout na onda 1) |
+| Confirmação | `<ConfirmDialog>` (curta) · `<ConfirmStrongModal>` (digitar para confirmar); o `ConfirmModal` legado só delega |
+| Abas | `<Tabs tabs value onChange aria-label>` (tablist/tab/tabpanel + setas) |
 | Cabeçalho de página | `<PageContainer>` + `<PageHeader title subtitle icon actions>` |
-| KPI | `<KpiCard>` + `.m-eyebrow` |
-| Seção / par rótulo-valor | `<SectionHeader>` · `<Detail label value>` |
-| Cadastro / edição | `<FormPage eyebrow backLabel>` + `<FormSection>` (2 colunas no xl) + `<StickyFormFooter>`; id inexistente → `<NotFoundState>` |
-| Ficha (detalhe) | `<RecordHeader backLabel eyebrow title subtitle badges actions>` + `<InfoCard title icon>` com `<DetailGrid><Detail/></DetailGrid>`; grade `lg:grid-cols-[minmax(0,1.8fr)_minmax(18rem,1fr)]` |
+| KPI | `<KpiCard label value hint icon>` (rótulo `text-caption text-fg-2`, valor `font-display font-semibold`; sem hero escuro) |
+| Seção / par rótulo-valor | `<SectionHeader>` (título simples) · `<Detail label value>` |
+| Cadastro / edição | `<FormPage backLabel title>` + `<FormSection>` (2 colunas no xl) + `<StickyFormFooter>`; id inexistente → `<NotFoundState>` |
+| Ficha (detalhe) | `<RecordHeader backLabel title subtitle badges actions>` + `<InfoCard title icon>` com `<DetailGrid><Detail/></DetailGrid>`; grade `lg:grid-cols-[minmax(0,1.8fr)_minmax(18rem,1fr)]` |
+
+`eyebrow` em `FormPage`/`RecordHeader`/`ModuleHeader` e `<Eyebrow>` voltaram a ser parte do padrão: use em toda tela nova.
 
 ## Cadastro e edição = páginas dedicadas, não modais
 
@@ -64,21 +77,23 @@ import { getChartTheme, getChartPalette, getTooltipStyle, getTooltipItemStyle } 
 
 ## Regras proibidas (ESLint avisa — `.eslintrc.cjs`)
 
-1. `text-[Npx]` — use `text-2xs`, `text-label-*`, `text-caption` ou a escala Tailwind.
+1. `text-[Npx]` — use `text-caption`, `text-sm`, `text-base` ou a escala Tailwind (`text-2xs` só em chips).
 2. `rounded-[Npx]` — use `rounded-card`, `rounded-card-lg`, `rounded-pill` ou a escala.
 3. `bg|text|border-amber-*` — use `accent` (sólido) ou `primary-*` (tint).
 4. `z-[N]` — use os tokens.
 5. Hex/`zinc-*` crus para tema (`bg-zinc-900 dark:bg-white…`) — use `bg-surface`, `text-fg-*`, `border-line`. Classes inexistentes (`brand-*`, `surface-raised`, `content-*`) **não geram CSS**: não use.
 6. Novos `!important` (os de `index.css` são para libs externas: Google Places, autofill Chrome, iOS zoom).
+7. (removida em 2026-11-24: eyebrow e caixa-alta com tracking agora são o padrão do Lock.)
+8. (removida em 2026-11-24: `font-black` e `shadow-glow-amber` no CTA fazem parte do padrão.)
 
 ## A11y obrigatório
 
-- `focus-visible:` em vez de `focus:`; nunca `outline-none` sem anel substituto.
+- `focus-visible:` em vez de `focus:`; nunca `outline-none` sem anel substituto (o anel global já cobre botões/links; campos têm borda de acento + ring).
 - Alvos clicáveis ≥ 40px (`h-10`/`w-10`); evite `h-8` e `p-1.5` em botões. Botão só com ícone → `aria-label`.
 - Todo campo com `<label htmlFor>`/`<Field>`; sem label visível → `aria-label`.
 - Linhas de lista clicáveis são `<button>`/`<a>` reais (nada de `onDoubleClick` em `div`).
 - Sem `autoFocus`; gerencie foco com ref quando necessário.
-- Press state: botões encolhem `scale(.96)` no `:active` (já no `Button`).
+- Press state: botões encolhem `scale(.98)` no `:active` (já no `Button` e global).
 
 ## Tema
 

@@ -9,6 +9,9 @@ import { NotificationProvider } from './contexts/NotificationContext';
 import { ConnectionProvider } from './contexts/ConnectionContext';
 import { LanguageProvider } from './contexts/LanguageContext';
 import { Layout } from './components/Layout';
+import { ToastProvider } from './components/ui/toast';
+import { Spinner } from './components/ui/spinner';
+import { NotificationToastBridge } from './components/layout/NotificationToastBridge';
 import { useScheduleNotifications } from './hooks/useScheduleNotifications';
 import { AdminApp } from './pages/admin/AdminApp';
 import Landing from './pages/Landing/Landing';
@@ -28,6 +31,8 @@ const VehicleDetails = lazy(() => import('./pages/VehicleDetails').then(m => ({ 
 const LiveMap = lazy(() => import('./pages/LiveMap').then(m => ({ default: m.LiveMap })));
 const Settings = lazy(() => import('./pages/Settings').then(m => ({ default: m.Settings })));
 const Security = lazy(() => import('./pages/Security').then(m => ({ default: m.Security })));
+const NewIncidentPage = lazy(() => import('./pages/security/NewIncidentPage').then(m => ({ default: m.NewIncidentPage })));
+const IncidentDetailPage = lazy(() => import('./pages/security/IncidentDetailPage').then(m => ({ default: m.IncidentDetailPage })));
 const Users = lazy(() => import('./pages/Users').then(m => ({ default: m.Users })));
 const Reports = lazy(() => import('./pages/Reports').then(m => ({ default: m.Reports })));
 const AuditLogs = lazy(() => import('./pages/AuditLogs').then(m => ({ default: m.AuditLogs })));
@@ -40,6 +45,7 @@ const ScheduleRequest = lazy(() => import('./pages/ScheduleRequest').then(m => (
 const Schedules = lazy(() => import('./pages/Schedules').then(m => ({ default: m.Schedules })));
 const Calendar = lazy(() => import('./pages/Calendar').then(m => ({ default: m.Calendar })));
 const Technicians = lazy(() => import('./pages/Technicians').then(m => ({ default: m.Technicians })));
+const TechnicianFormPage = lazy(() => import('./pages/technicians/TechnicianFormPage').then(m => ({ default: m.TechnicianFormPage })));
 const TechnicianRegistration = lazy(() => import('./pages/TechnicianRegistration').then(m => ({ default: m.TechnicianRegistration })));
 const TechnicianFinancials = lazy(() => import('./pages/TechnicianFinancials').then(m => ({ default: m.TechnicianFinancials })));
 
@@ -51,16 +57,17 @@ const ShipmentPrint = lazy(() => import('./pages/Shipments/ShipmentPrint').then(
 
 // Traccar GPS
 const TrackersPage = lazy(() => import('./pages/trackers/TrackersPage').then(m => ({ default: m.TrackersPage })));
-const AssetManagement = lazy(() => import('./pages/AssetManagement').then(m => ({ default: m.AssetManagement })));
+const TrackerFormPage = lazy(() => import('./pages/trackers/TrackerFormPage').then(m => ({ default: m.TrackerFormPage })));
+const TrackerBatchPage = lazy(() => import('./pages/trackers/TrackerBatchPage').then(m => ({ default: m.TrackerBatchPage })));
+const ChipsPage = lazy(() => import('./pages/chips/ChipsPage').then(m => ({ default: m.ChipsPage })));
+const ChipFormPage = lazy(() => import('./pages/chips/ChipFormPage').then(m => ({ default: m.ChipFormPage })));
+const ChipBatchPage = lazy(() => import('./pages/chips/ChipBatchPage').then(m => ({ default: m.ChipBatchPage })));
 
 import { hasPermission } from './utils/permissions';
 
 const LoadingFallback = () => (
-  <div className="h-full w-full flex items-center justify-center p-20">
-    <div className="flex flex-col items-center gap-4">
-      <div className="w-10 h-10 border-4 border-primary-500 border-t-transparent rounded-full animate-spin"></div>
-      <span className="text-[10px] font-black uppercase tracking-widest text-zinc-500">Carregando Módulo...</span>
-    </div>
+  <div className="flex h-full w-full items-center justify-center p-20 text-fg-2">
+    <Spinner size={32} label="Carregando módulo" />
   </div>
 );
 
@@ -143,6 +150,8 @@ const TenantRoutes = () => (
       <Route path="/vehicles/:id/edit" element={<RoleProtectedRoute permission="ROUTE_VEHICLES"><VehicleFormPage /></RoleProtectedRoute>} />
       <Route path="/vehicles/:id" element={<RoleProtectedRoute permission="ROUTE_VEHICLES"><VehicleDetails /></RoleProtectedRoute>} />
       <Route path="/security" element={<RoleProtectedRoute permission="ROUTE_SECURITY"><Security /></RoleProtectedRoute>} />
+      <Route path="/security/new" element={<RoleProtectedRoute permission="ROUTE_SECURITY"><NewIncidentPage /></RoleProtectedRoute>} />
+      <Route path="/security/incidents/:incidentId" element={<RoleProtectedRoute permission="ROUTE_SECURITY"><IncidentDetailPage /></RoleProtectedRoute>} />
       {/* /settings é acessível por qualquer usuário autenticado — a tela
           interna gateia cards por hasPermission(). */}
       <Route path="/settings" element={<Settings />} />
@@ -152,6 +161,8 @@ const TenantRoutes = () => (
       <Route path="/schedules" element={<RoleProtectedRoute module="scheduling" permission="ROUTE_SCHEDULES"><Schedules /></RoleProtectedRoute>} />
       <Route path="/calendar" element={<RoleProtectedRoute module="scheduling" permission="ROUTE_CALENDAR"><Calendar /></RoleProtectedRoute>} />
       <Route path="/technicians" element={<RoleProtectedRoute module="scheduling" permission="ROUTE_TECHNICIANS"><Technicians /></RoleProtectedRoute>} />
+      <Route path="/technicians/new" element={<RoleProtectedRoute module="scheduling" permission="ROUTE_TECHNICIANS"><TechnicianFormPage /></RoleProtectedRoute>} />
+      <Route path="/technicians/:id/edit" element={<RoleProtectedRoute module="scheduling" permission="ROUTE_TECHNICIANS"><TechnicianFormPage /></RoleProtectedRoute>} />
       <Route path="/technicians/financials" element={<RoleProtectedRoute module="scheduling" permission="ROUTE_FINANCIAL"><TechnicianFinancials /></RoleProtectedRoute>} />
 
       {/* Envios */}
@@ -175,7 +186,13 @@ const TenantRoutes = () => (
       <Route path="/audit" element={<RoleProtectedRoute permission="ROUTE_AUDIT"><AuditLogs /></RoleProtectedRoute>} />
       <Route path="/billing" element={<RoleProtectedRoute permission="ROUTE_BILLING"><Billing /></RoleProtectedRoute>} />
       <Route path="/trackers" element={<RoleProtectedRoute module="trackers" permission="ROUTE_ASSETS"><TrackersPage /></RoleProtectedRoute>} />
-      <Route path="/assets" element={<RoleProtectedRoute module="trackers" permission="ROUTE_ASSETS"><AssetManagement /></RoleProtectedRoute>} />
+      <Route path="/trackers/new" element={<RoleProtectedRoute module="trackers" permission="ROUTE_ASSETS"><TrackerFormPage /></RoleProtectedRoute>} />
+      <Route path="/trackers/batch" element={<RoleProtectedRoute module="trackers" permission="ROUTE_ASSETS"><TrackerBatchPage /></RoleProtectedRoute>} />
+      <Route path="/trackers/:id/edit" element={<RoleProtectedRoute module="trackers" permission="ROUTE_ASSETS"><TrackerFormPage /></RoleProtectedRoute>} />
+      <Route path="/assets" element={<RoleProtectedRoute module="trackers" permission="ROUTE_ASSETS"><ChipsPage /></RoleProtectedRoute>} />
+      <Route path="/assets/chips/new" element={<RoleProtectedRoute module="trackers" permission="ROUTE_ASSETS"><ChipFormPage /></RoleProtectedRoute>} />
+      <Route path="/assets/chips/batch" element={<RoleProtectedRoute module="trackers" permission="ROUTE_ASSETS"><ChipBatchPage /></RoleProtectedRoute>} />
+      <Route path="/assets/chips/:id/edit" element={<RoleProtectedRoute module="trackers" permission="ROUTE_ASSETS"><ChipFormPage /></RoleProtectedRoute>} />
     </Route>
   </Routes>
 );
@@ -185,7 +202,7 @@ const TenantApp = () => (
     <ThemeProvider>
       <WhitelabelStyles />
       <HashRouter>
-        <Suspense fallback={<div className="h-screen w-screen bg-zinc-950 flex items-center justify-center"><div className="w-8 h-8 border-2 border-primary-500 border-t-transparent rounded-full animate-spin"></div></div>}>
+        <Suspense fallback={<div className="flex h-screen w-screen items-center justify-center bg-app text-fg-2"><Spinner size={32} label="Carregando" /></div>}>
           <TenantRoutes />
         </Suspense>
       </HashRouter>
@@ -215,13 +232,16 @@ function App() {
     // reducedMotion="user" faz TODO o framer-motion respeitar prefers-reduced-motion (UI-001).
     <MotionConfig reducedMotion="user">
       <NotificationProvider>
-        <ConnectionProvider>
-          <LanguageProvider>
-            <TenantProvider>
-              <AppRouter />
-            </TenantProvider>
-          </LanguageProvider>
-        </ConnectionProvider>
+        <ToastProvider>
+          <NotificationToastBridge />
+          <ConnectionProvider>
+            <LanguageProvider>
+              <TenantProvider>
+                <AppRouter />
+              </TenantProvider>
+            </LanguageProvider>
+          </ConnectionProvider>
+        </ToastProvider>
       </NotificationProvider>
     </MotionConfig>
   );

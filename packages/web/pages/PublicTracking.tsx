@@ -1,155 +1,110 @@
-
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { MapComponent } from '../components/MapComponent';
-import { storage } from '../services/storage';
-import { StolenRecord, LocationHistory } from '../types';
-import { ShieldAlert, MapPin, Clock, Car, AlertTriangle } from 'lucide-react';
+import { CircleMarker, MapContainer, Popup, TileLayer, useMap } from 'react-leaflet';
+import { AlertTriangle, CheckCircle2, Clock, MapPin, ShieldAlert } from 'lucide-react';
+import type { PublicTrackingResponse } from '@ktag/shared';
+import { Badge, EmptyState, Skeleton } from '../components/ui';
+import { SecurityApiError, fetchPublicTracking } from '../services/securityApi';
+import { MAP_STYLES } from './security/mapStyles';
+import { formatDateTime } from './security/incidentUtils';
 
+const REFRESH_MS = 60_000;
 
-export const PublicTracking = () => {
-  const { token } = useParams();
-  const [record, setRecord] = useState<StolenRecord | null>(null);
-  const [location, setLocation] = useState<LocationHistory | null>(null);
+const Recenter: React.FC<{ lat: number; lon: number }> = ({ lat, lon }) => {
+  const map = useMap();
+  useEffect(() => { map.setView([lat, lon], Math.max(map.getZoom(), 16), { animate: true }); }, [map, lat, lon]);
+  return null;
+};
+
+/** Página pública (sem login) do link de monitoramento. O token do endereço é a credencial. */
+export const PublicTracking: React.FC = () => {
+  const { token = '' } = useParams();
+  const [data, setData] = useState<PublicTrackingResponse | null>(null);
+  const [error, setError] = useState<{ status: number; message: string } | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
   useEffect(() => {
-    const fetchRecord = async () => {
-      if (!token) return;
-      try {
-        const data = await storage.getStolenRecordByToken(token);
-        if (data) {
-          setRecord(data);
-          // Initial location
-          const loc = await storage.getPublicVehicleLocation(data.vehicleId);
-          if (loc) {
-            setLocation(loc);
-          } else {
-            // Fallback para a localização do momento do roubo
-            setLocation({
-              lat: data.location.lat,
-              lon: data.location.lon,
-              timestamp: data.timestamp,
-              tagId: 'public',
-              id: 'public'
-            } as any);
-          }
-        } else {
-          setError('Link de rastreamento inválido ou expirado.');
-        }
-      } catch (err) {
-        setError('Erro ao carregar informações de rastreamento.');
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchRecord();
+    let cancelled = false;
+    let stopped = false;
+    const poll = () => fetchPublicTracking(token, true)
+      .then(result => {
+        if (cancelled) return;
+        setData(result); setError(null);
+        stopped = !result.live;
+      })
+      .catch(e => {
+        if (cancelled) return;
+        const status = e instanceof SecurityApiError ? e.status : 0;
+        // Link inválido, expirado ou revogado é definitivo; falhas de rede mantêm a última posição e tentam de novo.
+        if (status === 404 || status === 410) { stopped = true; setData(null); }
+        setError({ status, message: (e as Error).message || 'Não foi possível atualizar o rastreamento.' });
+      })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    void poll();
+    const timer = window.setInterval(() => { if (!stopped && !document.hidden) void poll(); }, REFRESH_MS);
+    return () => { cancelled = true; window.clearInterval(timer); };
   }, [token]);
 
-  // Polling for location updates
-  useEffect(() => {
-    if (!record || record.status === 'recovered') return;
-
-    const interval = setInterval(async () => {
-      const loc = await storage.getPublicVehicleLocation(record.vehicleId);
-      if (loc) setLocation(loc);
-    }, 30000); // 30 seconds
-
-    return () => clearInterval(interval);
-  }, [record]);
-
   if (loading) {
+    return <div className="flex min-h-screen items-center justify-center bg-app p-6" role="status" aria-label="Carregando rastreamento"><Skeleton className="h-40 w-full max-w-md" /></div>;
+  }
+
+  if (!data) {
     return (
-      <div className="h-screen w-screen bg-zinc-950 flex flex-col items-center justify-center gap-4">
-        <div className="w-12 h-12 border-4 border-red-500 border-t-transparent rounded-full animate-spin"></div>
-        <p className="text-zinc-400 font-black uppercase tracking-widest text-[10px]">Acessando Canal Seguro...</p>
-      </div>
+      <main className="flex min-h-screen items-center justify-center bg-app p-6">
+        <EmptyState
+          icon={<AlertTriangle size={22} aria-hidden />}
+          title={error?.status === 410 ? 'Link expirado ou desativado' : 'Link inválido'}
+          description={error?.status === 410 ? 'Solicite um novo link ao responsável pela ocorrência.' : error?.message || 'O endereço informado não corresponde a nenhum rastreamento.'}
+        />
+      </main>
     );
   }
 
-  if (error || !record) {
-    return (
-      <div className="h-screen w-screen bg-zinc-950 flex flex-col items-center justify-center p-10 text-center">
-        <div className="w-20 h-20 rounded-[32px] bg-red-500/10 text-red-500 flex items-center justify-center mb-6 border border-red-500/20">
-          <AlertTriangle size={40} />
-        </div>
-        <h1 className="text-2xl font-display font-black text-white uppercase tracking-tight mb-2">Acesso Negado</h1>
-        <p className="text-zinc-500 max-w-md">{error || 'O link fornecido não é válido.'}</p>
-      </div>
-    );
-  }
+  const layer = MAP_STYLES.google;
+  const location = data.location;
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-zinc-950 overflow-hidden font-sans">
-      {/* Header */}
-      <div className="bg-zinc-900 border-b border-zinc-800 p-4 md:p-6 flex items-center justify-between z-10 shadow-xl">
-        <div className="flex items-center gap-4">
-          <div className="w-12 h-12 rounded-2xl bg-red-600 flex items-center justify-center text-white shadow-lg shadow-red-600/20">
-            <ShieldAlert size={24} />
-          </div>
-          <div>
-            <h1 className="text-lg font-display font-black text-white uppercase tracking-tight leading-none">Rastreamento Policial</h1>
-            <p className="text-[10px] text-zinc-500 font-bold uppercase tracking-widest mt-1">Canal de Emergência • {record.vehiclePlate}</p>
+    <div className="flex h-screen w-screen flex-col overflow-hidden bg-app">
+      <header className="z-header flex items-center justify-between gap-4 border-b border-line bg-surface p-4 shadow-sm md:p-6">
+        <div className="flex min-w-0 items-center gap-4">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-danger text-white"><ShieldAlert size={24} aria-hidden /></div>
+          <div className="min-w-0">
+            <p className="m-eyebrow m-eyebrow-accent">Canal de emergência</p>
+            <h1 className="truncate font-display text-lg font-black uppercase tracking-tight text-fg-1">Rastreamento · <span className="font-mono tracking-widest">{data.plate}</span></h1>
           </div>
         </div>
-        <div className="hidden md:flex items-center gap-3 bg-zinc-800/50 px-4 py-2 rounded-xl border border-zinc-700/50">
-          <div className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
-          <span className="text-[10px] font-black text-zinc-300 uppercase tracking-widest">Monitoramento em Tempo Real</span>
-        </div>
-      </div>
+        {data.live && <Badge tone="red"><span aria-hidden className="mr-1.5 inline-block h-2 w-2 animate-pulse rounded-full bg-danger" />Tempo real</Badge>}
+      </header>
 
-      {/* Map Area */}
-      <div className="flex-1 relative">
-        <MapComponent 
-          locations={location ? [{ ...location, tagId: 'public', id: 'public' }] : []}
-          isFleetMode={false}
-          highlightedTagId="public"
-        />
-        
-        {/* Info Overlay */}
-        <div className="absolute bottom-6 left-6 right-6 md:left-auto md:right-6 md:w-80 bg-zinc-900/90 backdrop-blur-xl border border-zinc-800 rounded-[32px] p-6 shadow-2xl z-20">
-          <div className="flex items-center gap-3 mb-6">
-            <div className="w-10 h-10 rounded-xl bg-zinc-800 flex items-center justify-center text-zinc-400">
-              <Car size={20} />
-            </div>
-            <div>
-              <h3 className="text-xl font-display font-black text-white uppercase tracking-tighter leading-none">{record.vehiclePlate}</h3>
-              <p className="text-[10px] text-zinc-500 font-bold uppercase tracking-widest mt-1">{record.vehicleModel}</p>
-            </div>
-          </div>
+      <main className="relative flex-1">
+        {location ? (
+          <MapContainer center={[location.lat, location.lon]} zoom={16} scrollWheelZoom className="h-full w-full" aria-label="Última posição do veículo">
+            <TileLayer url={layer.url} subdomains={layer.subdomains} attribution={layer.attribution} maxZoom={layer.maxZoom} />
+            <Recenter lat={location.lat} lon={location.lon} />
+            <CircleMarker center={[location.lat, location.lon]} radius={11} pathOptions={{ color: '#ffffff', weight: 3, fillColor: '#dc2626', fillOpacity: 1 }}>
+              <Popup>{data.plate}<br />{location.address || `${location.lat.toFixed(6)}, ${location.lon.toFixed(6)}`}</Popup>
+            </CircleMarker>
+          </MapContainer>
+        ) : (
+          <div className="flex h-full items-center justify-center p-6"><EmptyState icon={<MapPin size={22} aria-hidden />} title="Aguardando sinal" description="Ainda não há uma posição disponível para este veículo. A página atualiza sozinha." /></div>
+        )}
 
-          <div className="space-y-4">
-            <div className="flex items-start gap-3">
-              <MapPin size={16} className="text-red-500 mt-0.5 shrink-0" />
-              <div>
-                <p className="text-[9px] font-black text-zinc-500 uppercase tracking-widest mb-1">Última Localização</p>
-                <p className="text-xs text-zinc-300 font-medium">{location ? `${location.lat.toFixed(6)}, ${location.lon.toFixed(6)}` : 'Buscando sinal...'}</p>
-              </div>
-            </div>
-            <div className="flex items-start gap-3">
-              <Clock size={16} className="text-blue-500 mt-0.5 shrink-0" />
-              <div>
-                <p className="text-[9px] font-black text-zinc-500 uppercase tracking-widest mb-1">Última Atualização</p>
-                <p className="text-xs text-zinc-300 font-medium">{location ? new Date(location.timestamp).toLocaleTimeString() : '--:--:--'}</p>
-              </div>
-            </div>
-          </div>
+        <section aria-label="Dados do veículo" className="absolute inset-x-4 bottom-4 z-dropdown rounded-card border border-line bg-surface/95 p-5 shadow-2xl backdrop-blur-md md:inset-x-auto md:right-6 md:w-80">
+          <h2 className="font-display text-xl font-black uppercase tracking-tight text-fg-1"><span className="font-mono tracking-widest">{data.plate}</span></h2>
+          {data.model && <p className="text-label-sm uppercase text-fg-2">{data.model}</p>}
+          <dl className="mt-4 space-y-3">
+            <div className="flex items-start gap-3"><MapPin size={16} className="mt-0.5 shrink-0 text-danger" aria-hidden /><div><dt className="m-eyebrow">Última localização</dt><dd className="mt-1 text-sm text-fg-1">{location ? (location.address || `${location.lat.toFixed(6)}, ${location.lon.toFixed(6)}`) : '—'}</dd></div></div>
+            <div className="flex items-start gap-3"><Clock size={16} className="mt-0.5 shrink-0 text-info" aria-hidden /><div><dt className="m-eyebrow">Posição de</dt><dd className="mt-1 text-sm text-fg-1">{formatDateTime(location?.at)}</dd></div></div>
+          </dl>
+          {data.status === 'recovered' && <p className="mt-4 flex items-center gap-2 rounded-xl bg-emerald-500/10 p-3 text-label-xs uppercase text-success"><CheckCircle2 size={16} aria-hidden />Veículo recuperado</p>}
+          {error && data.live && <p role="status" className="mt-4 text-caption text-warning">Sem conexão com o servidor. Mantendo a última posição conhecida.</p>}
+          <p className="mt-4 text-caption text-fg-3">Link válido até {formatDateTime(data.expiresAt)}.</p>
+        </section>
+      </main>
 
-          {record.status === 'recovered' && (
-            <div className="mt-6 p-4 bg-emerald-500/10 border border-emerald-500/20 rounded-2xl flex items-center gap-3 text-emerald-500">
-              <ShieldAlert size={18} />
-              <span className="text-[10px] font-black uppercase tracking-widest">Veículo Recuperado</span>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Footer / Disclaimer */}
-      <div className="bg-zinc-950 p-3 text-center border-t border-zinc-900">
-        <p className="text-[8px] text-zinc-600 font-bold uppercase tracking-[0.2em]">Este link é de uso exclusivo das autoridades policiais. O compartilhamento indevido é crime.</p>
-      </div>
+      <footer className="border-t border-line bg-surface p-3 text-center">
+        <p className="text-2xs font-bold uppercase tracking-widest text-fg-3">Uso exclusivo das autoridades. O compartilhamento indevido é crime.</p>
+      </footer>
     </div>
   );
 };

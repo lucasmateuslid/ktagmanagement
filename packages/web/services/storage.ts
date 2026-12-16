@@ -87,6 +87,7 @@ export type PublicSettings = Pick<AppSettings,
   | 'themeColors'
 >;
 
+export const SETTINGS_SAVED_EVENT = 'ktag:settings-saved';
 const PUBLIC_SETTINGS_DOC = 'whitelabel';
 
 function pickPublicSettings(s: AppSettings): PublicSettings {
@@ -223,6 +224,8 @@ const normalizeSupplierContacts = (item: EquipmentSupplier): EquipmentSupplier =
 interface ScheduleSubscription {
   callbacks: Set<(schedules: Schedule[]) => void>;
   unsubscribe: () => void;
+  latest?: Schedule[];
+  errorCallbacks: Set<(error: Error) => void>;
 }
 
 const scheduleSubscriptions = new Map<string, ScheduleSubscription>();
@@ -858,6 +861,8 @@ export const storage = {
     }
     cache.set(COLLECTIONS.SETTINGS, normalizedSettings);
     cache.set(COLLECTIONS.PUBLIC_SETTINGS, pickPublicSettings(normalizedSettings));
+    // O WhitelabelStyles escuta este evento e relê as cores sem precisar recarregar a página.
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event(SETTINGS_SAVED_EVENT));
   },
 
   // --- AUDIT LOGS ---
@@ -963,7 +968,7 @@ export const storage = {
     }
   },
 
-  subscribeToSchedules: (role: string, userId: string, onUpdate: (schedules: Schedule[]) => void) => {
+  subscribeToSchedules: (role: string, userId: string, onUpdate: (schedules: Schedule[]) => void, onError?: (error: Error) => void) => {
     if (!db) return () => {};
     let q: Query;
     if (role === 'user') {
@@ -977,19 +982,28 @@ export const storage = {
     let subscription = scheduleSubscriptions.get(key);
     if (!subscription) {
       const callbacks = new Set<(schedules: Schedule[]) => void>();
-      const unsubscribe = onSnapshot(q, (snap) => {
+      const created: ScheduleSubscription = { callbacks, unsubscribe: () => {}, errorCallbacks: new Set() };
+      created.unsubscribe = onSnapshot(q, (snap) => {
         const schedules = snap.docs.map(d => presentScheduleContacts(d.data() as Schedule));
+        created.latest = schedules;
         callbacks.forEach(callback => callback(schedules));
+      }, (error) => {
+        scheduleSubscriptions.delete(key);
+        created.errorCallbacks.forEach(callback => callback(error));
       });
-      subscription = { callbacks, unsubscribe };
+      subscription = created;
       scheduleSubscriptions.set(key, subscription);
     }
     subscription.callbacks.add(onUpdate);
+    if (onError) subscription.errorCallbacks.add(onError);
+    // Assinatura compartilhada: quem entra depois (ex.: a Central, com o aviso de notificações já ouvindo) recebe o último estado.
+    if (subscription.latest) onUpdate(subscription.latest);
 
     return () => {
       const current = scheduleSubscriptions.get(key);
       if (!current) return;
       current.callbacks.delete(onUpdate);
+      if (onError) current.errorCallbacks.delete(onError);
       if (current.callbacks.size === 0) {
         current.unsubscribe();
         scheduleSubscriptions.delete(key);
@@ -1209,6 +1223,11 @@ export const storage = {
     const normalized = normalizeSimCardContacts(item);
     await setDoc(tenantDoc(COLLECTIONS.SIM_CARDS, item.id), cleanData(normalized));
     await storage.logAction(null, 'UPDATE', 'SimCard', `Linha salva: ${item.iccid}`, item.id);
+  },
+  deleteSimCard: async (id: string, iccid?: string) => {
+    if (!db) return;
+    await deleteDoc(tenantDoc(COLLECTIONS.SIM_CARDS, id));
+    await storage.logAction(null, 'DELETE', 'SimCard', `Chip removido: ${iccid || id}`, id);
   },
   saveEquipmentSupplier: async (item: EquipmentSupplier) => {
     if (!db) return;

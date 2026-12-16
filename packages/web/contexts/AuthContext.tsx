@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { Spinner } from '../components/ui/spinner';
 import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
@@ -91,6 +92,7 @@ export const AuthProvider = ({ children }: { children?: ReactNode }) => {
   const [identity, setIdentity] = useState<MyIdentity | null>(null);
   const [crossTenantOptions, setCrossTenantOptions] = useState<MyIdentity | null>(null);
   const [loading, setLoading] = useState(true);
+  const [bootstrapped, setBootstrapped] = useState(false);
 
   // Carrega o User decriptado a partir de /tenants/{tenantId}/users/{uid}.
   // Retorna null se o doc não existe (usuário não é membro deste tenant) ou
@@ -355,13 +357,13 @@ export const AuthProvider = ({ children }: { children?: ReactNode }) => {
     setCrossTenantOptions(null);
   };
 
-  if (loading) {
+  // Tela de carga só na verificação inicial. Durante um login em andamento (loading=true de novo)
+  // a árvore NÃO pode ser desmontada: senão a tela de login perde o estado e o erro inline nunca aparece.
+  if (!loading && !bootstrapped) setBootstrapped(true);
+  if (loading && !bootstrapped) {
     return (
-      <div className="h-screen w-screen flex items-center justify-center bg-zinc-950">
-        <div className="flex flex-col items-center gap-6">
-          <div className="w-12 h-12 border-4 border-primary-500 border-t-transparent rounded-full animate-spin"></div>
-          <h2 className="font-display font-black text-white uppercase tracking-[0.3em] text-[10px]">Verificando Credenciais</h2>
-        </div>
+      <div className="flex h-screen w-screen items-center justify-center bg-app text-fg-2">
+        <Spinner size={32} label="Verificando credenciais" />
       </div>
     );
   }

@@ -1,41 +1,23 @@
 import React, { useEffect, useState } from 'react';
-import { storage } from '../services/storage';
+import { SETTINGS_SAVED_EVENT, storage } from '../services/storage';
+import { brandTokens, normalizeHex } from '../utils/whitelabel';
 import type { PublicSettings } from '../services/storage';
 
-// Defesa em profundidade contra CSS injection: só permite #RGB, #RRGGBB
-// ou #RRGGBBAA (com ou sem #). Qualquer outra forma — incluindo `red; }
-// body { ... } /*` — vira undefined e a cor cai pro default abaixo.
-// Só admin do tenant pode editar themeColors via UI, mas se um doc
-// adulterado chegar (Firestore comprometido, migração antiga, etc.),
-// ainda assim não há quebra do <style>.
-const HEX_RE = /^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
-function safeHex(v: unknown): string | undefined {
-  if (typeof v !== 'string') return undefined;
-  const trimmed = v.trim();
-  if (!HEX_RE.test(trimmed)) return undefined;
-  return trimmed.startsWith('#') ? trimmed : `#${trimmed}`;
-}
-
-// Helper para escurecer/clarear cor hex (usada em hover variants).
-function shadeHex(hex: string, percent: number): string {
-  const h = hex.replace('#', '');
-  if (h.length !== 6) return hex;
-  const num = parseInt(h, 16);
-  const r = (num >> 16) + Math.round(255 * percent);
-  const g = ((num >> 8) & 0x00ff) + Math.round(255 * percent);
-  const b = (num & 0x0000ff) + Math.round(255 * percent);
-  const clamp = (v: number) => Math.max(0, Math.min(255, v));
-  return '#' + (clamp(r) * 0x10000 + clamp(g) * 0x100 + clamp(b)).toString(16).padStart(6, '0');
-}
+// Defesa em profundidade contra CSS injection: só passa #RGB, #RRGGBB ou #RRGGBBAA; qualquer outra
+// forma vira undefined e cai no padrão. A normalização e as cores derivadas (texto legível,
+// hover, cor de texto por tema) ficam em utils/whitelabel.
+const safeHex = normalizeHex;
 
 export const WhitelabelStyles: React.FC = () => {
     const [settings, setSettings] = useState<PublicSettings | null>(null);
 
     useEffect(() => {
-        // public_settings é legível sem auth — Login e telas pré-login podem
-        // pintar o tema. Apenas uma leitura no mount; saveSettings atualiza
-        // o doc espelho, então não precisamos polling.
-        storage.getPublicSettings().then(setSettings).catch(() => {});
+        // public_settings é legível sem auth — Login e telas pré-login pintam o tema. Relê quando
+        // as configurações são salvas (saveSettings atualiza o espelho e dispara o evento).
+        const load = () => { storage.getPublicSettings().then(setSettings).catch(() => {}); };
+        load();
+        window.addEventListener(SETTINGS_SAVED_EVENT, load);
+        return () => window.removeEventListener(SETTINGS_SAVED_EVENT, load);
     }, []);
 
     if (!settings || !settings.themeColors) return null;
@@ -57,20 +39,30 @@ export const WhitelabelStyles: React.FC = () => {
       .map(c => safeHex(c.trim()))
       .filter((c): c is string => !!c);
 
-    const primaryHover = primaryColor ? shadeHex(primaryColor, -0.08) : undefined;
+    const brand = brandTokens({ primary: primaryColor, buttonText: buttonTextColor, cardLight: cardBgLight, cardDark: cardBgDark });
+    const primaryHover = primaryColor ? brand.hover : undefined;
 
     return (
         <style>{`
             :root {
                 ${primaryColor ? `--theme-primary: ${primaryColor};` : '--theme-primary: #f59e0b;'}
                 ${primaryHover ? `--theme-primary-hover: ${primaryHover};` : ''}
-                ${buttonTextColor ? `--theme-button-text: ${buttonTextColor};` : '--theme-button-text: #ffffff;'}
+                --theme-button-text: ${brand.onAccent};
                 ${titleColorLight ? `--theme-title-light: ${titleColorLight};` : '--theme-title-light: #18181b;'}
                 ${titleColorDark ? `--theme-title-dark: ${titleColorDark};` : '--theme-title-dark: #ffffff;'}
                 ${cardBgLight ? `--theme-card-light: ${cardBgLight};` : '--theme-card-light: #ffffff;'}
                 ${cardBgDark ? `--theme-card-dark: ${cardBgDark};` : '--theme-card-dark: #18181b;'}
                 ${chartColorsSafe.map((c, i) => `--theme-chart-${i}: ${c};`).join('\n')}
             }
+
+            /* Tokens semânticos (usados pelos primitivos de components/ui) seguem o whitelabel. */
+            :root { --fg-on-accent: ${brand.onAccent}; }
+            html:not(.dark) { --accent-text: ${brand.textLight}; }
+            html.dark { --accent-text: ${brand.textDark}; }
+            ${pageBgLight ? `html:not(.dark) { --bg-app: ${pageBgLight}; }` : ''}
+            ${cardBgLight ? `html:not(.dark) { --bg-surface: ${cardBgLight}; --bg-elevated: ${cardBgLight}; }` : ''}
+            ${pageBgDark ? `html.dark { --bg-app: ${pageBgDark}; }` : ''}
+            ${cardBgDark ? `html.dark { --bg-surface: ${cardBgDark}; --bg-elevated: ${cardBgDark}; }` : ''}
 
             ${primaryColor ? `
                 /* Background utilities */
@@ -99,9 +91,9 @@ export const WhitelabelStyles: React.FC = () => {
                 .bg-primary-500\\/20, .bg-indigo-500\\/20 { background-color: ${primaryColor}33 !important; }
             ` : ''}
 
-            ${buttonTextColor ? `
+            ${primaryColor ? `
                 button.bg-primary-400, button.bg-primary-500, button.bg-primary-600,
-                button.bg-indigo-500, button.bg-blue-500 { color: ${buttonTextColor} !important; }
+                button.bg-indigo-500, button.bg-blue-500 { color: ${brand.onAccent} !important; }
             ` : ''}
 
             ${titleColorLight ? `

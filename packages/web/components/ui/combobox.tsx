@@ -18,6 +18,8 @@ interface ComboboxProps {
   searchPlaceholder?: string;
   emptyText?: string;
   disabled?: boolean;
+  /** Permite criar um valor novo a partir do texto buscado (opção "Criar «texto»"); o valor escolhido é o próprio texto. */
+  allowCreate?: boolean;
   /** Injetado por <Field error>. */
   invalid?: boolean;
   className?: string;
@@ -36,6 +38,7 @@ export function Combobox({
   searchPlaceholder = 'Buscar…',
   emptyText = 'Nenhum resultado',
   disabled,
+  allowCreate,
   invalid,
   className,
   ...aria
@@ -47,14 +50,19 @@ export function Combobox({
   const inputRef = React.useRef<HTMLInputElement>(null);
   const listId = `${id ?? 'cbx'}-list`;
 
-  const selected = options.find((o) => o.value === value);
+  const selected = options.find((o) => o.value === value) ?? (allowCreate && value ? { value, label: value } : undefined);
   const filtered = React.useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = q
       ? options.filter((o) => `${o.label} ${o.description ?? ''}`.toLowerCase().includes(q))
       : options;
-    return list.slice(0, 100);
-  }, [options, query]);
+    const items = list.slice(0, 100);
+    const text = query.trim();
+    if (allowCreate && text && !options.some((o) => o.label.toLowerCase() === q)) {
+      items.push({ value: text, label: `Criar «${text}»` });
+    }
+    return items;
+  }, [options, query, allowCreate]);
 
   React.useEffect(() => {
     if (!open) return;
@@ -92,8 +100,8 @@ export function Combobox({
         aria-controls={open ? listId : undefined}
         {...aria}
         className={cn(
-          'flex h-11 w-full items-center gap-2 rounded-lg border bg-surface-2 px-3 text-left text-sm text-fg-1 transition-colors',
-          'focus-visible:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-primary-500/30',
+          'flex h-11 w-full items-center gap-2 rounded-md border bg-surface-2 px-3 text-left text-sm text-fg-1 transition-colors',
+          'focus-visible:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent-ring',
           'disabled:cursor-not-allowed disabled:opacity-50',
           invalid ? 'border-danger' : open ? 'border-accent' : 'border-line',
         )}
@@ -103,8 +111,8 @@ export function Combobox({
       </button>
 
       {open && (
-        <div className="absolute left-0 right-0 top-full z-dropdown mt-1 overflow-hidden rounded-xl border border-line bg-surface shadow-2xl">
-          <div className="relative border-b border-line">
+        <div className="absolute left-0 right-0 top-full z-dropdown mt-1 overflow-hidden rounded-xl border border-line bg-elevated shadow-float">
+          <div className="relative border-b border-line focus-within:border-accent">
             <Search size={14} aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-3" />
             <input
               ref={inputRef}
@@ -117,7 +125,7 @@ export function Combobox({
               onChange={(e) => { setQuery(e.target.value); setActive(0); }}
               onKeyDown={onKeyDown}
               placeholder={searchPlaceholder}
-              className="h-10 w-full bg-transparent pl-9 pr-3 text-sm text-fg-1 placeholder:text-fg-3 focus:outline-none"
+              className="h-10 w-full bg-transparent pl-9 pr-3 text-sm text-fg-1 placeholder:text-fg-3 outline-none"
             />
           </div>
           <ul id={listId} role="listbox" className="max-h-64 overflow-y-auto py-1">
@@ -132,9 +140,9 @@ export function Combobox({
                 onMouseEnter={() => setActive(i)}
                 onMouseDown={(e) => { e.preventDefault(); commit(o); }}
                 className={cn(
-                  'mx-1 flex min-h-10 cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-sm',
+                  'mx-1 flex min-h-10 cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-sm',
                   o.disabled && 'cursor-not-allowed opacity-40',
-                  i === active ? 'bg-primary-500/10 text-accent' : 'text-fg-1',
+                  i === active ? 'bg-accent-soft text-accent' : 'text-fg-1',
                 )}
               >
                 <div className="min-w-0 flex-1">
