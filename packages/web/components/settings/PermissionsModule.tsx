@@ -76,6 +76,7 @@ const PERMISSION_GROUPS: Array<{
     title: 'Preferências do Sistema',
     items: [
       { id: PERMISSIONS.SETTINGS_MODULE_SYSTEM,       label: 'Sistema & APIs',       hint: 'Configurar integrações e credenciais' },
+      { id: PERMISSIONS.INTEGRATIONS_MANAGE,          label: 'Gerenciar integrações', hint: 'Cadastrar, testar e remover credenciais de SGA e rastreadores' },
       { id: PERMISSIONS.SETTINGS_MODULE_ROLES,        label: 'Cargos e Acessos',     hint: 'Editar permissões — cuidado!' },
       { id: PERMISSIONS.SETTINGS_MODULE_USERS,        label: 'Usuários',             hint: 'Aprovar e gerenciar usuários' },
       { id: PERMISSIONS.SETTINGS_MODULE_ANNOUNCEMENT, label: 'Alertas do Sistema',   hint: 'Disparar anúncios globais' },

@@ -4,6 +4,10 @@
  * então a consulta passa pelo backend para funcionar com qualquer perfil autorizado
  * e para que token/usuário/senha nunca cheguem ao navegador.
  */
+import type { SgaClientInfo, SgaVehicleInfo } from '@ktag/shared';
+import { IntegrationError } from '../integrations/errors.js';
+import { integrationService } from '../integrations/integrationStore.js';
+
 const DEFAULT_BASE_URL = 'https://api.hinova.com.br/api/sga/v2';
 const MIN_REQUEST_INTERVAL_MS = 800;
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -18,29 +22,7 @@ export class SgaError extends Error {
 
 interface SgaCredentials { baseUrl: string; token: string; user: string; password: string }
 
-export interface SgaClientInfo {
-  name: string;
-  cpf: string;
-  phone: string;
-  email: string;
-  address: string;
-  city: string;
-  state: string;
-}
-
-export interface SgaVehicleInfo {
-  hinovaId: string | null;
-  plate: string;
-  chassis: string;
-  model: string;
-  year: string;
-  color: string;
-  fipeCode: string;
-  fipeValue: number | null;
-  vehicleType: 'carros' | 'motos' | 'caminhoes';
-  situation: string | null;
-  client: SgaClientInfo;
-}
+export type { SgaClientInfo, SgaVehicleInfo };
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 const text = (value: unknown) => (value === null || value === undefined ? '' : String(value).trim());
@@ -75,20 +57,39 @@ export function assertAllowedSgaUrl(rawUrl: string): URL {
   return url;
 }
 
-export async function loadSgaCredentials(tenantId: string): Promise<SgaCredentials> {
+function toSgaCredentials(raw: { baseUrl?: string; token?: string; user?: string; password?: string }): SgaCredentials {
+  const token = text(raw.token);
+  const user = text(raw.user);
+  const password = text(raw.password);
+  if (!token || !user || !password) {
+    throw new SgaError('SGA_NOT_CONFIGURED', 'Integração SGA não configurada para esta empresa.', 409);
+  }
+  const baseUrl = text(raw.baseUrl || DEFAULT_BASE_URL).replace(/\/+$/, '');
+  assertAllowedSgaUrl(baseUrl);
+  return { baseUrl, token, user, password };
+}
+
+/** Legado: credenciais em texto puro em settings/config. Só lido enquanto o tenant não migrou para o cofre. */
+async function loadLegacySgaCredentials(tenantId: string): Promise<SgaCredentials> {
   // Import tardio: mantém o módulo testável sem inicializar o Firebase Admin.
   const { adminDb } = await import('../firebaseAdmin.js');
   const snapshot = await adminDb.doc(`tenants/${tenantId}/settings/config`).get();
   const data = snapshot.data() || {};
-  const token = text(data.hinovaToken);
-  const user = text(data.hinovaUser);
-  const password = text(data.hinovaPass);
-  if (!token || !user || !password) {
-    throw new SgaError('SGA_NOT_CONFIGURED', 'Integração SGA não configurada para esta empresa.', 409);
+  return toSgaCredentials({ baseUrl: data.hinovaUrl, token: data.hinovaToken, user: data.hinovaUser, password: data.hinovaPass });
+}
+
+/** Cofre por tenant primeiro; sem registro no cofre, cai no legado até a migração terminar. */
+export async function loadSgaCredentials(tenantId: string): Promise<SgaCredentials> {
+  try {
+    return toSgaCredentials(await integrationService.resolve(tenantId, 'sga'));
+  } catch (error) {
+    if (error instanceof SgaError) throw error;
+    if (error instanceof IntegrationError) {
+      if (error.code === 'NOT_CONFIGURED') return loadLegacySgaCredentials(tenantId);
+      throw new SgaError(error.code === 'URL_NOT_ALLOWED' ? 'SGA_URL_NOT_ALLOWED' : 'SGA_UNAVAILABLE', error.message, error.status);
+    }
+    throw error;
   }
-  const baseUrl = text(data.hinovaUrl || DEFAULT_BASE_URL).replace(/\/+$/, '');
-  assertAllowedSgaUrl(baseUrl);
-  return { baseUrl, token, user, password };
 }
 
 const tokens = new Map<string, { value: string; expiresAt: number }>();
@@ -138,6 +139,19 @@ async function userToken(tenantId: string, credentials: SgaCredentials, force = 
   const cached = tokens.get(tenantId);
   if (!force && cached && cached.expiresAt > Date.now()) return cached.value;
   return authenticate(tenantId, credentials);
+}
+
+/** Teste de conexão: força um login novo com as credenciais informadas. */
+export async function testSgaConnection(tenantId: string, raw: { baseUrl?: string; token?: string; user?: string; password?: string }): Promise<void> {
+  const credentials = toSgaCredentials(raw);
+  tokens.delete(tenantId);
+  try {
+    await authenticate(tenantId, credentials);
+  } catch (error) {
+    if (!(error instanceof SgaError)) throw error;
+    const code = error.code === 'SGA_AUTH_INVALID' ? 'AUTH_INVALID' : error.code === 'SGA_URL_NOT_ALLOWED' ? 'URL_NOT_ALLOWED' : 'UNAVAILABLE';
+    throw new IntegrationError(code, error.message, error.status);
+  }
 }
 
 function vehicleTypeOf(raw: unknown): SgaVehicleInfo['vehicleType'] {

@@ -102,6 +102,10 @@ services:
       DATABASE_URL: postgresql://ktag_user:${POSTGRES_PASSWORD}@postgres:5432/ktag
       TAG_HISTORY_STORE: ${TAG_HISTORY_STORE:-firestore}
       AUTHZ_STORE: ${AUTHZ_STORE:-firestore}
+      INTEGRATIONS_MASTER_KEY: ${INTEGRATIONS_MASTER_KEY:-}
+      INTEGRATIONS_MASTER_KEY_ID: ${INTEGRATIONS_MASTER_KEY_ID:-1}
+      INTEGRATIONS_OLD_KEYS: ${INTEGRATIONS_OLD_KEYS:-}
+      SGA_ALLOWED_HOSTS: ${SGA_ALLOWED_HOSTS:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -135,6 +139,10 @@ services:
       DATABASE_URL: postgresql://ktag_user:${POSTGRES_PASSWORD}@postgres:5432/ktag
       TAG_HISTORY_STORE: ${TAG_HISTORY_STORE:-firestore}
       AUTHZ_STORE: ${AUTHZ_STORE:-firestore}
+      INTEGRATIONS_MASTER_KEY: ${INTEGRATIONS_MASTER_KEY:-}
+      INTEGRATIONS_MASTER_KEY_ID: ${INTEGRATIONS_MASTER_KEY_ID:-1}
+      INTEGRATIONS_OLD_KEYS: ${INTEGRATIONS_OLD_KEYS:-}
+      SGA_ALLOWED_HOSTS: ${SGA_ALLOWED_HOSTS:-}
     depends_on:
       postgres:
         condition: service_healthy

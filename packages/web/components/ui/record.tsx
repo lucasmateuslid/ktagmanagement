@@ -8,7 +8,8 @@ interface RecordHeaderProps {
   backLabel: string;
   onBack: () => void;
   /** Micro-label de contexto (ex.: "Ficha do veículo"). */
-  eyebrow: string;
+  /** Obsoleto: a plataforma não usa eyebrow. Mantido só para telas ainda não migradas. */
+  eyebrow?: string;
   title: React.ReactNode;
   subtitle?: React.ReactNode;
   icon?: React.ReactNode;
@@ -38,7 +39,7 @@ export function RecordHeader({
         >
           <ArrowLeft size={14} aria-hidden /> {backLabel}
         </button>
-        <p className="m-eyebrow m-eyebrow-accent">{eyebrow}</p>
+        {eyebrow && <p className="m-eyebrow m-eyebrow-accent">{eyebrow}</p>}
         <h1 className="mt-2 break-words font-display text-2xl font-black uppercase tracking-tight text-fg-1 sm:text-3xl">
           {title}
         </h1>

@@ -193,6 +193,11 @@ service cloud.firestore {
       allow write: if isTenantAdmin(tenantId);
     }
 
+    // Integrações por tenant: credenciais cifradas, acessadas só pela API (Admin SDK).
+    match /tenants/{tenantId}/integrations/{docId} {
+      allow read, write: if false;
+    }
+
     // Public settings: espelho só com whitelabel/tema (SEM segredos). Leitura
     // pública (login/splash pintam tema pré-auth). Escrita restrita a admin.
     match /tenants/{tenantId}/public_settings/{docId} {

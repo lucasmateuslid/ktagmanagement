@@ -514,3 +514,4 @@ export interface ManagedTracker {
 }
 
 export * from './security';
+export * from './integrations';
