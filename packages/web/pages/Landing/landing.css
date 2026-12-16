@@ -167,7 +167,7 @@
 .sales-brand small {
   display: block;
   margin-top: 7px;
-  font: 700 7px/1 var(--font-sans);
+  font: 700 10px/1 var(--font-sans);
   letter-spacing: 0.15em;
   color: var(--fg-2);
 }
@@ -228,7 +228,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font: 700 9px var(--font-sans);
+  font: 700 12px var(--font-sans);
   letter-spacing: 0.13em;
   margin-bottom: 27px;
 }
@@ -285,7 +285,7 @@
   align-items: center;
   justify-content: space-between;
   color: var(--fg-3);
-  font: 600 9px var(--font-mono);
+  font: 600 12px var(--font-mono);
   letter-spacing: 0.08em;
   margin-bottom: 13px;
 }
@@ -349,7 +349,7 @@
   color: var(--fg-2);
 }
 .hero-bottom > span:first-child {
-  font: 600 8px/1.7 var(--font-sans);
+  font: 600 10px/1.7 var(--font-sans);
   letter-spacing: 0.12em;
 }
 .hero-bottom strong {
@@ -394,7 +394,7 @@
   color: var(--accent);
 }
 .operation-topbar > span:not(.operation-avatar) {
-  font: 500 7px var(--font-mono);
+  font: 500 10px var(--font-mono);
   color: var(--m360-zinc-400);
   letter-spacing: 0.08em;
   display: flex;
@@ -446,7 +446,7 @@
   margin-bottom: 19px;
 }
 .operation-title > div > span {
-  font: 600 7px var(--font-sans);
+  font: 600 10px var(--font-sans);
   letter-spacing: 0.17em;
   color: var(--m360-zinc-400);
 }
@@ -839,7 +839,7 @@
 }
 .growth-index {
   color: var(--m360-zinc-500);
-  font: 10px var(--font-mono);
+  font: 12px var(--font-mono);
   padding-top: 4px;
 }
 .growth-items article > svg {
@@ -876,7 +876,7 @@
 }
 .calculator-label > span:last-child {
   color: var(--fg-3);
-  font: 11px var(--font-mono);
+  font: 12px var(--font-mono);
   padding-top: 3px;
 }
 .field-hint {
@@ -933,7 +933,7 @@
 .range-labels {
   display: flex;
   justify-content: space-between;
-  font: 10px var(--font-mono);
+  font: 12px var(--font-mono);
   color: var(--fg-3);
   margin-top: 6px;
 }
@@ -1327,7 +1327,7 @@
   position: relative;
 }
 .implementation-steps article > span {
-  font: 11px var(--font-mono);
+  font: 12px var(--font-mono);
   color: var(--fg-3);
   float: right;
 }
@@ -2209,7 +2209,7 @@
   border-top: 1px solid var(--border-1);
 }
 .references-section h2 {
-  font: 750 9px var(--font-sans);
+  font: 750 12px var(--font-sans);
   letter-spacing: 0.2em;
   text-align: center;
   color: var(--fg-3);
@@ -2419,7 +2419,7 @@
 }
 .pricing-tiers small {
   display: block;
-  font: 400 9px var(--font-sans);
+  font: 400 12px var(--font-sans);
   color: var(--fg-3);
   letter-spacing: 0;
   margin-top: 3px;
