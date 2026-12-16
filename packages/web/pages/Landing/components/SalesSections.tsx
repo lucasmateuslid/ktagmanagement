@@ -294,6 +294,10 @@ export function ReferenceCompanies() {
   return (
     <section className="references-section" aria-labelledby="references-title">
       <div className="sales-shell">
+        <p className="references-proof">
+          Integração já em produção com Lock Proteção Veicular e Mercosul
+          Proteção Veicular
+        </p>
         <h2 id="references-title">EMPRESAS DE REFERÊNCIA</h2>
         <div className="reference-companies">
           {companies.map((company) => (

@@ -14,6 +14,7 @@ import UsageCalculator from "./components/UsageCalculator";
 import LeadForm from "./components/LeadForm";
 import Footer from "./components/Footer";
 import type { BillingPeriod, CommercialQuote, OperationMode } from "./pricing";
+import { LANDING_SEO } from "./seo";
 import "./landing.css";
 export default function Landing() {
   const [period, setPeriod] = useState<BillingPeriod>("monthly");
@@ -21,7 +22,7 @@ export default function Landing() {
   const [quote, setQuote] = useState<CommercialQuote | null>(null);
   useEffect(() => {
     const previousTitle = document.title;
-    document.title = "Monitora 360 — Proteja muito mais, gastando bem menos";
+    document.title = LANDING_SEO.title;
     const existingMeta = document.querySelector<HTMLMetaElement>(
       'meta[name="description"]',
     );
@@ -31,8 +32,7 @@ export default function Landing() {
       meta.name = "description";
       document.head.appendChild(meta);
     }
-    meta.content =
-      "Localização, rastreamento, estoque, chips e ocorrências para empresas de rastreamento e proteção veicular. Integre sua operação, simule o uso e encontre seu plano Monitora 360.";
+    meta.content = LANDING_SEO.description;
     return () => {
       document.title = previousTitle;
       if (existingMeta) meta.content = previousDescription;

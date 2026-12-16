@@ -11,13 +11,8 @@ export default function HeroSection() {
               <span /> MAIS PROTEÇÃO. MAIS POSSIBILIDADES.
             </span>
             <h1>
-              Proteja muito <br />
-              mais.
-              <br />
-              <span>
-                Gastando <br />
-                bem menos.
-              </span>
+              Pare de pagar <br />
+              <span>chip parado.</span>
             </h1>
             <p>
               Faça sua empresa de rastreamento ou proteção veicular crescer com
@@ -25,8 +20,9 @@ export default function HeroSection() {
             </p>
             <div className="hero-actions">
               <Button asChild className="sales-button" size="lg">
-                <a href="#simulador">
-                  Calcular meu plano <ArrowUpRight size={18} />
+                <a href="#demonstracao">
+                  Quero o diagnóstico grátis dos meus chips{" "}
+                  <ArrowUpRight size={18} />
                 </a>
               </Button>
               <a className="sales-text-link" href="#produto">
