@@ -15,9 +15,9 @@ describe("landing consultiva", () => {
     const exact = screen.getAllByRole("link", {
       name: /diagnóstico grátis dos meus chips/i,
     });
-    expect(exact.length).toBeGreaterThanOrEqual(2);
+    expect(exact.length).toBeGreaterThanOrEqual(1);
     const toForm = container.querySelectorAll('a[href="#demonstracao"]');
-    expect(toForm.length).toBeGreaterThanOrEqual(6);
+    expect(toForm.length).toBeGreaterThanOrEqual(5);
   });
   it("mostra os logos da prova social com texto alternativo", () => {
     render(<Landing />);

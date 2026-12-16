@@ -43,19 +43,13 @@ export function ReferenceCompanies() {
       alt: "Logo da Mercosul Proteção Veicular",
     },
   ];
-  const others = [
-    { name: "Alô" },
-    { name: "Previna" },
-    { name: "Inovar" },
-  ];
   return (
     <section className="references-section" aria-labelledby="references-title">
-      <div className="sales-shell" data-reveal>
-        <p className="references-proof">
+      <div className="sales-shell references-inner" data-reveal>
+        <h2 id="references-title" className="references-proof">
           Integração já em produção com Lock Proteção Veicular e Mercosul
           Proteção Veicular
-        </p>
-        <h2 id="references-title">EMPRESAS DE REFERÊNCIA</h2>
+        </h2>
         <div className="reference-companies">
           {featured.map((company) => (
             <div
@@ -65,8 +59,8 @@ export function ReferenceCompanies() {
               <img
                 src={company.src}
                 alt={company.alt}
-                width={56}
-                height={56}
+                width={72}
+                height={72}
                 loading="lazy"
               />
               <div>
@@ -76,9 +70,20 @@ export function ReferenceCompanies() {
             </div>
           ))}
         </div>
-        <p className="references-others">
-          Também na nossa lista de referências: {others.map((c) => c.name).join(", ")}.
-        </p>
+        <ol className="proof-flow" aria-label="Como a integração funciona">
+          <li>
+            <strong>SGA da associação</strong>
+            <span>base de associados e veículos</span>
+          </li>
+          <li>
+            <strong>Monitora 360</strong>
+            <span>cruza chips, rastreadores e estoque</span>
+          </li>
+          <li>
+            <strong>Relatório de diagnóstico</strong>
+            <span>o que está parado, linha por linha</span>
+          </li>
+        </ol>
       </div>
     </section>
   );
@@ -123,29 +128,18 @@ export function ProblemSection() {
               <Icon size={26} />
               <h3>{title}</h3>
               <p>{text}</p>
+              {i === 0 && (
+                <p className="problem-flag" aria-hidden="true">
+                  <code>8955 •••• 4821</code>
+                  <em>sem rastreador</em>
+                </p>
+              )}
             </article>
           ))}
         </div>
         <div className="section-cta" data-reveal>
           <CtaButton>Quero achar meus chips parados</CtaButton>
         </div>
-      </div>
-    </section>
-  );
-}
-
-export function CtaBand() {
-  return (
-    <section className="cta-band" aria-labelledby="cta-band-title">
-      <div className="sales-shell cta-band__inner" data-reveal>
-        <div>
-          <h2 id="cta-band-title">Seus chips não vão se auditar sozinhos.</h2>
-          <p>
-            Conte como sua operação funciona. Devolvemos o mapa do que está
-            parado e uma proposta feita só para a sua empresa.
-          </p>
-        </div>
-        <CtaButton>Quero o diagnóstico grátis dos meus chips</CtaButton>
       </div>
     </section>
   );
@@ -170,8 +164,8 @@ export function GrowthSection() {
     },
     {
       icon: TrendingUp,
-      title: "Base maior, mesma equipe.",
-      text: "Sai a planilha paralela, entra um fluxo único para atender mais veículos sem contratar para conferir linha.",
+      title: "Dinheiro saindo sem retorno.",
+      text: "Cada chip parado é uma linha paga sem uso. Sai a planilha paralela, entra um fluxo único para conferir tudo.",
     },
   ];
   return (
@@ -185,7 +179,6 @@ export function GrowthSection() {
             <span>número de série e dono.</span>
           </h2>
           <p>O diagnóstico põe cada linha, cada rastreador e cada item do estoque no mesmo relatório. O que está parado deixa de ser mistério.</p>
-          <CtaButton>Quero meu diagnóstico</CtaButton>
         </div>
         <div className="growth-items">
           {items.map(({ icon: Icon, title, text }, i) => (
@@ -237,9 +230,7 @@ export function OperationModes({
         <div className="section-heading" data-reveal>
           <span className="sales-kicker">ANTES DE PEDIR O DIAGNÓSTICO</span>
           <h2>
-            Por onde a gente começa?
-            <br />
-            <span>Escolha o seu ponto de partida.</span>
+            Por onde a gente começa? Escolha o seu ponto de partida.
           </h2>
           <p>A proposta exclusiva nasce dele. Sua escolha já vai na mensagem do formulário.</p>
         </div>
@@ -374,9 +365,7 @@ export function SalesFAQ() {
         <div className="section-heading" data-reveal>
           <span className="sales-kicker">SEM ENROLAÇÃO</span>
           <h2>
-            Dúvida boa
-            <br />
-            <span>vira diagnóstico.</span>
+            Dúvida boa vira diagnóstico.
           </h2>
           <a className="sales-text-link" href="#demonstracao">
             Falar com um especialista <ArrowUpRight size={17} />

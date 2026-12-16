@@ -4,7 +4,6 @@ import Navbar from "./components/Navbar";
 import HeroSection from "./components/HeroSection";
 import OperationPreview from "./components/OperationPreview";
 import {
-  CtaBand,
   DiagnosticSteps,
   GrowthSection,
   OperationModes,
@@ -59,7 +58,6 @@ export default function Landing() {
         <ProblemSection />
         <OperationPreview />
         <GrowthSection />
-        <CtaBand />
         <DiagnosticSteps />
         <OperationModes mode={mode} onModeChange={setMode} />
         <SalesFAQ />

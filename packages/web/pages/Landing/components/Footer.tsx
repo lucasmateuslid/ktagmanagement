@@ -7,9 +7,9 @@ export default function Footer() {
         <div className="footer-top">
           <BrandMark />
           <p>
-            Mais inteligência para sua empresa
+            Menos chip parado.
             <br />
-            proteger mais e crescer melhor.
+            Mais operação rodando.
           </p>
           <nav aria-label="Rodapé">
             <a href="#produto">Plataforma</a>
