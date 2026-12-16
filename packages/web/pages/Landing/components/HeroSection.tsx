@@ -8,15 +8,16 @@ export default function HeroSection() {
         <div className="sales-hero__grid">
           <div className="sales-hero__copy">
             <span className="hero-label">
-              <span /> MAIS PROTEÇÃO. MAIS POSSIBILIDADES.
+              <span /> DIAGNÓSTICO GRÁTIS PARA RASTREAMENTO E PROTEÇÃO VEICULAR
             </span>
             <h1>
               Pare de pagar <br />
-              <span>chip parado.</span>
+              <span className="hero-underline">chip parado.</span>
             </h1>
             <p>
-              Faça sua empresa de rastreamento ou proteção veicular crescer com
-              localização, estoque, chips e ocorrências sob controle.
+              Linha sem rastreador. Rastreador sem linha. Estoque esquecido.
+              Encontramos cada um e entregamos uma proposta feita só para a sua
+              operação.
             </p>
             <div className="hero-actions">
               <Button asChild className="sales-button" size="lg">
@@ -25,16 +26,16 @@ export default function HeroSection() {
                   <ArrowUpRight size={18} />
                 </a>
               </Button>
-              <a className="sales-text-link" href="#produto">
-                Ver como funciona <ArrowDown size={16} />
+              <a className="sales-text-link" href="#diagnostico">
+                Ver como o diagnóstico funciona <ArrowDown size={16} />
               </a>
             </div>
             <div className="hero-checks">
               <span>
-                <Check size={14} /> Integrado ao seu sistema
+                <Check size={14} /> Sem trocar o sistema que você já usa
               </span>
               <span>
-                <Check size={14} /> Ou sua própria central de rastreamento
+                <Check size={14} /> Proposta exclusiva, não tabela de preço
               </span>
             </div>
           </div>

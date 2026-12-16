@@ -5,50 +5,23 @@ const lead = {
   company: "Operação & Proteção",
   phone: "84999999999",
   email: "lucas@example.com",
-  vehicles: "De 501 a 2.000",
+  vehicles: "1.200 veículos e 1.500 chips",
 };
 const messageFrom = (url: string) => new URL(url).searchParams.get("text")!;
 describe("contato comercial", () => {
-  it("preserva o destino e codifica corretamente dados com caracteres especiais", () => {
-    const url = buildWhatsAppLeadUrl(lead);
+  it("monta a mensagem do diagnóstico com dados codificados e sem preço", () => {
+    const url = buildWhatsAppLeadUrl(lead, "standalone");
+    const text = messageFrom(url);
     expect(url).toMatch(/^https:\/\/wa\.me\/558440028922\?text=/);
-    expect(messageFrom(url)).toContain("Empresa: Operação & Proteção");
-    expect(messageFrom(url)).toContain("Nome: Lucas\n");
-    expect(messageFrom(url)).toContain(
-      "Quantidade aproximada de veículos: De 501 a 2.000",
-    );
-    expect(messageFrom(url)).not.toContain("Plano de interesse");
+    expect(text).toContain("diagnóstico grátis dos meus chips");
+    expect(text).toContain("Empresa: Operação & Proteção");
+    expect(text).toContain("Nome: Lucas\n");
+    expect(text).toContain("Tamanho da operação: 1.200 veículos e 1.500 chips");
+    expect(text).toContain("Modo de uso: Monitora 360 como sistema de rastreamento");
+    expect(text).not.toMatch(/R\$|Plano de interesse|Mensalidade/);
   });
-  it("leva plano, base, modo, ciclo e total anual corretos ao comercial", () => {
-    const message = messageFrom(
-      buildWhatsAppLeadUrl(lead, {
-        planId: "pro",
-        period: "annual",
-        vehicles: 3500,
-        mode: "standalone",
-      }),
-    );
-    expect(message).toContain("Plano de interesse: Pro");
-    expect(message).toContain("Veículos: 3.500");
-    expect(message).toContain("Ciclo: Anual");
-    expect(message.replace(/\u00a0/g, " ")).toContain(
-      "1.500 veículos × R$ 3,00 = R$ 4.500,00/mês",
-    );
-    expect(message).toContain("Monitora 360 como sistema de rastreamento");
-    expect(message.replace(/\u00a0/g, " ")).toContain(
-      "R$ 6.129,90/mês equivalente; projeção anual de R$ 73.558,80",
-    );
-  });
-  it("mantém Enterprise sob consulta e não inventa volume para um clique no plano", () => {
-    const message = messageFrom(
-      buildWhatsAppLeadUrl(lead, {
-        planId: "enterprise",
-        period: "monthly",
-        vehicles: null,
-        mode: "integrated",
-      }),
-    );
-    expect(message).toContain("Referência do software: Sob consulta");
-    expect(message).not.toContain("Veículos:");
+  it("omite o tamanho da operação quando vazio", () => {
+    const text = messageFrom(buildWhatsAppLeadUrl({ ...lead, vehicles: " " }));
+    expect(text).not.toContain("Tamanho da operação");
   });
 });

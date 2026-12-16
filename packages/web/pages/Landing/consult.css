@@ -1,0 +1,151 @@
+/* Rodada consultiva: entrada por scroll, blocos novos e CTAs repetidos.
+   Tudo respeita prefers-reduced-motion e usa as variáveis de .sales-landing. */
+
+.scroll-progress {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 60;
+  height: 3px;
+  background: var(--accent);
+  transform-origin: 0 50%;
+  transform: scaleX(0);
+  pointer-events: none;
+}
+
+/* Entrada por scroll: só abaixo da dobra e só depois do JS montar. */
+.reveal-pending {
+  opacity: 0;
+  transform: translateY(28px);
+}
+.reveal-pending.is-in {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 700ms cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms),
+    transform 700ms cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms);
+}
+
+/* Hero: entrada única na carga e sublinhado desenhado no destaque. */
+@keyframes consult-rise {
+  from { opacity: 0; transform: translateY(22px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes consult-underline {
+  from { background-size: 0% 0.14em; }
+  to { background-size: 100% 0.14em; }
+}
+.sales-hero__copy > * {
+  animation: consult-rise 700ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.sales-hero__copy > :nth-child(2) { animation-delay: 80ms; }
+.sales-hero__copy > :nth-child(3) { animation-delay: 160ms; }
+.sales-hero__copy > :nth-child(4) { animation-delay: 240ms; }
+.sales-hero__copy > :nth-child(5) { animation-delay: 320ms; }
+.sales-hero__visual { animation: consult-rise 900ms 200ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.hero-underline {
+  background: linear-gradient(var(--accent), var(--accent)) left 96% / 100% 0.14em no-repeat;
+  animation: consult-underline 900ms 600ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Prova social com logos */
+.references-proof { text-wrap: balance; }
+.reference-company--logo img {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  object-fit: cover;
+  flex: none;
+}
+
+/* Problema */
+.problem-section { background: var(--bg-surface); }
+.problem-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.25rem;
+  margin-top: 2.5rem;
+}
+.problem-grid article {
+  padding: 1.75rem;
+  border: 1px solid var(--border-1);
+  border-radius: 1.5rem;
+  background: var(--bg-app);
+  transition: transform 220ms ease, border-color 220ms ease;
+}
+.problem-grid article:hover { transform: translateY(-2px); border-color: var(--accent); }
+.problem-grid svg { color: var(--accent); margin-bottom: 1rem; }
+.problem-grid h3 { margin: 0 0 0.5rem; font-size: 1.25rem; }
+.problem-grid p { margin: 0; color: var(--fg-2); }
+.section-cta { display: flex; justify-content: center; margin-top: 2.5rem; }
+
+/* Faixa de CTA */
+.cta-band { background: var(--sales-ink); color: #fff; padding: 4rem 0; }
+.cta-band__inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2rem;
+}
+.cta-band h2 { margin: 0 0 0.75rem; font-size: clamp(1.75rem, 3.4vw, 2.75rem); line-height: 1.08; text-wrap: balance; }
+.cta-band p { margin: 0; max-width: 40rem; color: var(--sales-muted); }
+
+/* Diagnóstico */
+.diagnostic-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.25rem;
+  margin: 2.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.diagnostic-steps li {
+  padding: 1.75rem;
+  border: 1px solid var(--border-1);
+  border-radius: 1.5rem;
+  background: var(--bg-surface);
+  transition: transform 220ms ease, border-color 220ms ease;
+}
+.diagnostic-steps li:hover { transform: translateY(-2px); border-color: var(--accent); }
+.diagnostic-steps li > span { color: var(--accent); font-weight: 900; letter-spacing: 0.2em; }
+.diagnostic-steps h3 { margin: 0.75rem 0 0.5rem; font-size: 1.25rem; }
+.diagnostic-steps p { margin: 0; color: var(--fg-2); }
+
+/* CTA fixa no celular depois da hero */
+.sticky-cta {
+  position: fixed;
+  inset: auto 1rem 1rem 1rem;
+  z-index: 55;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 48px;
+  padding: 0.75rem 1rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--sales-ink);
+  font-weight: 800;
+  text-align: center;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.25);
+  transform: translateY(140%);
+  transition: transform 300ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.sticky-cta.is-visible { transform: none; }
+
+@media (max-width: 820px) {
+  .problem-grid,
+  .diagnostic-steps { grid-template-columns: 1fr; }
+  .cta-band__inner { flex-direction: column; align-items: flex-start; }
+  .sticky-cta { display: inline-flex; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal-pending { opacity: 1; transform: none; }
+  .sales-hero__copy > *,
+  .sales-hero__visual,
+  .hero-underline { animation: none; }
+  .scroll-progress { display: none; }
+  .sticky-cta,
+  .problem-grid article,
+  .diagnostic-steps li { transition: none; }
+}

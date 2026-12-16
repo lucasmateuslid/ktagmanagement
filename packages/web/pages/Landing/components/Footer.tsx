@@ -13,8 +13,7 @@ export default function Footer() {
           </p>
           <nav aria-label="Rodapé">
             <a href="#produto">Plataforma</a>
-            <a href="#simulador">Simulador</a>
-            <a href="#planos">Planos</a>
+            <a href="#diagnostico">Diagnóstico</a>
             <a href="#faq">Dúvidas</a>
             <a href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer">
               Contato
