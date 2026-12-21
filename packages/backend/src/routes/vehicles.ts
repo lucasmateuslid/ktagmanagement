@@ -9,6 +9,7 @@ import { traccarClient } from '../services/traccarClient.js';
 import { canPromoteVehiclePosition, validPosition } from '../services/currentPosition.js';
 import { xadTagService } from '../services/xadtagService.js';
 import { xadTagRepository } from '../repositories/xadtagRepository.js';
+import { createVehicleListService, type VehicleDoc } from '../services/vehicleListService.js';
 import { HistoryRequestError, trackingHistoryService } from '../services/trackingHistoryService.js';
 import {
   buildVehicleSearchNgrams, decryptTenantValue, encryptTenantValue,
@@ -61,8 +62,28 @@ const cacheSearch = (key: string, payload: unknown) => {
   if (searchCache.size >= SEARCH_CACHE_MAX_ENTRIES) searchCache.delete(searchCache.keys().next().value as string);
   searchCache.set(key, { expiresAt: Date.now() + SEARCH_CACHE_TTL_MS, payload });
 };
+// Lista completa e decifrada por tenant (GET /list): alimenta as telas que antes liam o Firestore inteiro no navegador.
+const VEHICLE_LIST_PAGE = 1000; const VEHICLE_LIST_MAX = 20_000;
+const vehicleLists = createVehicleListService({
+  load: async (tenant, clientId): Promise<VehicleDoc[]> => {
+    let base: FirebaseFirestore.Query = adminDb.collection(`tenants/${tenant}/vehicles`);
+    if (clientId) base = base.where('clientId', '==', clientId);
+    const docs: VehicleDoc[] = [];
+    let last: string | undefined;
+    while (docs.length < VEHICLE_LIST_MAX) {
+      let page = base.orderBy(FieldPath.documentId()).limit(VEHICLE_LIST_PAGE);
+      if (last) page = page.startAfter(last);
+      const part = await page.get();
+      docs.push(...part.docs.map(doc => ({ id: doc.id, data: doc.data() })));
+      if (part.size < VEHICLE_LIST_PAGE) break;
+      last = part.docs[part.docs.length - 1].id;
+    }
+    return docs;
+  },
+});
 const invalidateVehicleCache = (tenant: string) => {
   for (const key of searchCache.keys()) if (key.startsWith(`${tenant}:`)) searchCache.delete(key);
+  vehicleLists.invalidate(tenant);
 };
 const indexUnavailable = (error: any) => Number(error?.code) === 9
   || String(error?.code || '').includes('failed-precondition')
@@ -209,6 +230,23 @@ vehiclesRouter.get('/summary', requirePermission('ROUTE_VEHICLES', ['admin', 'mo
   } catch (error: any) { res.status(error.status || 500).json({ ok: false, error: error.message || 'Falha ao resumir a frota.' }); }
 });
 
+// Lista completa para as telas internas (veículos, tags, agenda, relatórios, dashboard). Mesmo alcance das Firestore Rules:
+// membro interno aprovado vê todos; cliente só os próprios. Cache curto no servidor + ETag (304 quando nada mudou).
+// `?fresh=1` ignora o cache: o front usa logo depois de uma escrita própria.
+vehiclesRouter.get('/list', async (req, res) => {
+  try {
+    const tid = tenantId(req); const user = req.authUser;
+    if (!user?.role) return res.status(403).json({ ok: false, error: 'Acesso não liberado para este tenant.' });
+    const clientId = user.role === 'client' ? String(user.clientId || '') : null;
+    res.set({ 'Cache-Control': 'private, no-cache', Vary: 'Authorization, X-Tenant-Id' });
+    if (user.role === 'client' && !clientId) return res.json({ ok: true, data: [], count: 0 });
+    const entry = await vehicleLists.get(tid, clientId, { fresh: String(req.query.fresh || '') === '1' });
+    res.set('ETag', entry.etag);
+    if (req.headers['if-none-match'] === entry.etag) return res.status(304).end();
+    res.type('application/json').send(entry.body);
+  } catch (error: any) { res.status(error.status || 500).json({ ok: false, error: error.message || 'Falha ao listar veículos.' }); }
+});
+
 vehiclesRouter.post('/reindex-client/:clientId', requirePermission('ACTION_VEHICLES_MANAGE', ['admin', 'moderator']), async (req, res) => {
   try {
     const tid = tenantId(req); const clientId = String(req.params.clientId || '');
@@ -303,6 +341,7 @@ vehiclesRouter.put('/:vehicleId/tag', requirePermission('ACTION_VEHICLES_MANAGE'
       tx.update(tagRef, { status: 'em_uso', linkedEntityType: 'vehicle', linkedEntityId: vehicleId, linkedEntityName: plate, linkedAt: now, linkedBy: req.authUser!.uid, activeTrackingAssignmentId: assignmentRef.id, updatedAt: now });
       tx.set(auditRef, { userId: req.authUser!.uid, tenantId: tid, action: 'LINK', entity: 'VehicleTag', entityId: vehicleId, tagId, previousTagId: previousTagId || null, timestamp: FieldValue.serverTimestamp() });
     });
+    invalidateVehicleCache(tid);
     res.json({ ok: true, data: { vehicleId, tagId } });
   } catch (error: any) { res.status(error.status || 500).json({ ok: false, error: error.message || 'Falha ao vincular tag.' }); }
 });
@@ -321,6 +360,7 @@ vehiclesRouter.delete('/:vehicleId/tag', requirePermission('ACTION_VEHICLES_MANA
       if (tag?.exists) tx.update(tag.ref, { status: 'disponível', linkedEntityType: null, linkedEntityId: null, linkedEntityName: null, linkedAt: null, linkedBy: null, activeTrackingAssignmentId: null, updatedAt: now });
       tx.set(auditRef, { userId: req.authUser!.uid, tenantId: tid, action: 'UNLINK', entity: 'VehicleTag', entityId: req.params.vehicleId, tagId: tagId || null, reason, timestamp: FieldValue.serverTimestamp() });
     });
+    invalidateVehicleCache(tid);
     res.json({ ok: true, data: { vehicleId: req.params.vehicleId } });
   } catch (error: any) { res.status(error.status || 500).json({ ok: false, error: error.message || 'Falha ao desvincular tag.' }); }
 });

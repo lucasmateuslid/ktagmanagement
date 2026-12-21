@@ -20,6 +20,7 @@ import { encryption } from './encryption';
 import { securityService } from './security';
 import { authenticatedFetch } from './authenticatedFetch';
 import { cachedFirestoreRead, invalidateFirestoreReadCache } from '../lib/firestoreReadCache';
+import { vehiclesList } from './vehiclesListApi';
 import {
   formatCpfCnpj,
   formatCPF,
@@ -381,6 +382,13 @@ export const storage = {
 
   // --- VEHICLES ---
   getVehicles: async (): Promise<Vehicle[]> => {
+    // O backend entrega a lista já decifrada (cache no servidor + ETag). A leitura direta abaixo
+    // fica só como reserva, para o caso de a API estar fora do ar.
+    try {
+      return await vehiclesList.load();
+    } catch (error) {
+      console.warn('Lista de veículos pela API indisponível; usando leitura direta.', error);
+    }
     const raw = await fetchResilient(tenantCollection(COLLECTIONS.VEHICLES)) as Vehicle[];
     if (raw.length > 0) cache.set(COLLECTIONS.VEHICLES, raw);
     await encryption.waitReady();
@@ -400,6 +408,7 @@ export const storage = {
       plateHash: await securityService.generateSearchIndex(v.plate)
     };
     if (db) await setDoc(tenantDoc(COLLECTIONS.VEHICLES, v.id), cleanData(encryptedVehicle));
+    vehiclesList.markStale();
     const list = cache.get<Vehicle[]>(COLLECTIONS.VEHICLES, []);
     const idx = list.findIndex(item => item.id === v.id);
     const isNew = idx < 0;
@@ -482,6 +491,7 @@ export const storage = {
   deleteVehicle: async (id: string) => {
     if (db) {
       await deleteDoc(tenantDoc(COLLECTIONS.VEHICLES, id));
+      vehiclesList.markStale();
       await storage.logAction(null, 'DELETE', 'Vehicle', `Veículo removido: ${id}`, id);
     }
   },
@@ -668,6 +678,7 @@ export const storage = {
     if (db) {
       await setDoc(tenantDoc(COLLECTIONS.STOLEN_RECORDS, record.id), cleanData(record));
       await updateDoc(tenantDoc(COLLECTIONS.VEHICLES, record.vehicleId), { status: 'stolen' });
+      vehiclesList.markStale();
     }
     const list = cache.get<StolenRecord[]>(COLLECTIONS.STOLEN_RECORDS, []);
     list.push(record);
