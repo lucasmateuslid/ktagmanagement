@@ -1,6 +1,6 @@
 import type {
   PublicTrackingResponse, SecurityIncident, SecurityIncidentEvent, SecurityIncidentType, SecurityInterestPoint, SecurityRoutePoint,
-  SecurityVehicleLookup, TrackingLinkInfo, HeatmapResult, IncidentFilters,
+  SecurityVehicleLookup, TrackingLinkInfo, HeatmapResult, IncidentFilters, TheftSummary,
 } from '@ktag/shared';
 import { authenticatedFetch, readApiResponse } from './authenticatedFetch';
 import { trackingHttpUrl } from './trackingEndpoint';
@@ -58,6 +58,7 @@ const toQuery = (filters: IncidentFilters) => {
 const id = encodeURIComponent;
 
 export const securityApi = {
+  theftSummary: (months = 6) => request<{ data: TheftSummary }>(`/api/security/summary/thefts?months=${months}`).then(body => body.data),
   list: () => request<{ incidents: SecurityIncident[]; companies: Array<{ id: string; name: string }> }>('/api/security/incidents'),
   get: (incidentId: string) => request<{ incident: SecurityIncident; events: SecurityIncidentEvent[]; links: TrackingLinkInfo[] }>(`/api/security/incidents/${id(incidentId)}`),
   create: (input: NewIncidentInput) => request<{ incident: SecurityIncident } & IssuedLink>('/api/security/incidents', { method: 'POST', body: JSON.stringify(input) }),

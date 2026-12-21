@@ -78,7 +78,7 @@ export const StatsTab: React.FC<Props> = ({ incidents, companies, loading }) => 
         <>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <KpiCard className="p-6"><span className="text-caption text-fg-2">Ocorrências</span><p className="mt-4 font-display text-4xl font-semibold text-fg-1">{summary.total}</p>
-              <p className="mt-1 text-caption text-fg-2">{summary.byType[0].count} furtos · {summary.byType[1].count} roubos{summary.cancelled ? ` · ${summary.cancelled} cancelada(s) fora da conta` : ''}</p></KpiCard>
+              <p className="mt-1 text-caption text-fg-2">{summary.byType[0].count} furtos · {summary.byType[1].count} roubos · {kpis.open.count} em aberto{summary.cancelled ? ` · ${summary.cancelled} cancelada(s) fora da conta` : ''}</p></KpiCard>
             <KpiCard className="p-6"><span className="text-caption text-fg-2">Taxa de recuperação</span><p className="mt-4 font-display text-4xl font-semibold text-fg-1">{formatPercent(kpis.recoveryRateByCount)}</p>
               <p className="mt-1 text-caption text-fg-2">Por valor: {formatPercent(kpis.recoveryRateByValue)}</p></KpiCard>
             <KpiCard className="p-6"><span className="text-caption text-fg-2">Tempo médio de recuperação</span><p className="mt-4 font-display text-4xl font-semibold text-fg-1">{formatDuration(recovery.meanMs, unit)}</p>
@@ -109,6 +109,14 @@ export const StatsTab: React.FC<Props> = ({ incidents, companies, loading }) => 
               <p className="mt-4 text-caption text-fg-3">
                 Furto: {formatDuration(recovery.byType.theft.meanMs, unit)} ({recovery.byType.theft.sample}) · Roubo: {formatDuration(recovery.byType.robbery.meanMs, unit)} ({recovery.byType.robbery.sample})
               </p>
+            </Panel>
+
+            <Panel title="Furto × Roubo" description="Como as ocorrências se dividem por tipo.">
+              <Bars items={summary.byType} empty="Sem ocorrências neste filtro." />
+            </Panel>
+
+            <Panel title="Situação dos casos" description={`Em aberto: ${formatMoney(kpis.open.value)} · Recuperado: ${formatMoney(kpis.recovered.value)} · Perda total: ${formatMoney(kpis.lost.value)}`}>
+              <Bars items={summary.byStatus} empty="Sem ocorrências neste filtro." />
             </Panel>
 
             <Panel title="Por filial / regional" description="Quantidade, taxa de recuperação e tempo médio.">

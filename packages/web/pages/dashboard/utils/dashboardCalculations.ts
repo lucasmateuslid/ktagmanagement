@@ -1,5 +1,6 @@
 
 import { Tag, Vehicle, Company, VehicleCategory, AppSettings, Schedule, Technician } from '../../../types';
+import { GUARDIAN_OFFLINE_FLOOR_HOURS } from '@ktag/shared';
 import { Truck, Bike, Activity, Car } from 'lucide-react';
 
 // --- SERVICE DATA CALCULATIONS ---
@@ -94,10 +95,11 @@ export const calculateMonthlyServiceSummary = (schedules: Schedule[], now = new 
   };
 };
 
+/** Mesma regra do Guardião 360: tag ou rastreador, fora os roubados, sem comunicar há 36 h ou mais (ou nunca). */
 export const oldestUncommunicativeVehicles = (vehicles: Vehicle[], now = Date.now()) => vehicles
-  .filter(vehicle => vehicle.tagId || vehicle.trackerId)
+  .filter(vehicle => (vehicle.tagId || vehicle.trackerId) && vehicle.status !== 'stolen')
   .map(vehicle => ({ vehicle, timestamp: vehicle.lastPosition?.timestamp || 0 }))
-  .filter(item => !item.timestamp || now - item.timestamp > 12 * 60 * 60_000)
+  .filter(item => !item.timestamp || now - item.timestamp >= GUARDIAN_OFFLINE_FLOOR_HOURS * 60 * 60_000)
   .sort((a, b) => a.timestamp - b.timestamp)
   .slice(0, 5);
 

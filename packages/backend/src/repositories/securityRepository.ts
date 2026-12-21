@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import type {
-  InterestCluster, SecurityIncident, SecurityIncidentEvent, SecurityIncidentSource, SecurityIncidentStatus,
+  TheftSummary, InterestCluster, SecurityIncident, SecurityIncidentEvent, SecurityIncidentSource, SecurityIncidentStatus,
   SecurityIncidentType, SecurityInterestPoint, SecurityRoutePoint,
 } from '@ktag/shared';
 import { postgres } from '../services/postgres.js';
@@ -94,6 +94,34 @@ export class OpenIncidentExistsError extends Error {
 }
 
 export const securityRepository = {
+  /** Roubos e furtos por mês nos últimos `months` meses (fuso de Brasília), com meses sem ocorrência zerados. */
+  async theftSummary(tenantId: string, months = 6): Promise<TheftSummary> {
+    const span = Math.min(24, Math.max(1, Math.floor(months) || 6));
+    const local = "date_trunc('month', now() AT TIME ZONE 'America/Sao_Paulo')";
+    const [series, open] = await Promise.all([
+      postgres().query(
+        `WITH months AS (
+           SELECT to_char(m, 'YYYY-MM') AS month
+             FROM generate_series(${local} - (($2::int - 1) * interval '1 month'), ${local}, interval '1 month') m
+         ), counts AS (
+           SELECT to_char(date_trunc('month', occurred_at AT TIME ZONE 'America/Sao_Paulo'), 'YYYY-MM') AS month,
+                  count(*) FILTER (WHERE type = 'theft')::int AS theft,
+                  count(*) FILTER (WHERE type = 'robbery')::int AS robbery
+             FROM security_incidents
+            WHERE tenant_id = $1 AND status <> 'cancelled'
+              AND (occurred_at AT TIME ZONE 'America/Sao_Paulo') >= ${local} - (($2::int - 1) * interval '1 month')
+            GROUP BY 1
+         )
+         SELECT m.month, coalesce(c.theft, 0) AS theft, coalesce(c.robbery, 0) AS robbery
+           FROM months m LEFT JOIN counts c USING (month) ORDER BY m.month`,
+        [tenantId, span],
+      ),
+      postgres().query(`SELECT count(*)::int AS open FROM security_incidents WHERE tenant_id = $1 AND status = 'open'`, [tenantId]),
+    ]);
+    const rows = series.rows.map((row: Row) => ({ month: String(row.month), theft: Number(row.theft), robbery: Number(row.robbery) }));
+    return { months: rows, total: rows.reduce((sum, row) => sum + row.theft + row.robbery, 0), open: Number(open.rows[0]?.open ?? 0) };
+  },
+
   async list(tenantId: string): Promise<SecurityIncident[]> {
     const { rows } = await postgres().query('SELECT * FROM security_incidents WHERE tenant_id = $1 ORDER BY occurred_at DESC, id DESC LIMIT 5000', [tenantId]);
     return rows.map(mapIncident);

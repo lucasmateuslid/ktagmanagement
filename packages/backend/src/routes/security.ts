@@ -123,6 +123,11 @@ securityRouter.get('/incidents', canView, route(async (req, res) => {
   res.set('Cache-Control', 'no-store').json({ ok: true, incidents, companies });
 }));
 
+securityRouter.get('/summary/thefts', canView, route(async (req, res) => {
+  const months = Math.min(24, Math.max(1, Number.parseInt(String(req.query.months ?? '6'), 10) || 6));
+  res.set('Cache-Control', 'private, max-age=60').json({ ok: true, data: await securityRepository.theftSummary(tenantOf(req), months) });
+}));
+
 securityRouter.get('/incidents/:id', canView, route(async (req, res) => {
   const tenantId = tenantOf(req);
   const incident = await securityRepository.get(tenantId, incidentId(req));

@@ -17,9 +17,15 @@ describe('dashboard operational summary', () => {
     expect(calculateRecentActivations(activated, now).slice(-2).map(item => item.total)).toEqual([1, 1]);
     const vehicles = [
       { id: 'recent', tagId: 'a', lastPosition: { timestamp: now.getTime() - 60_000 } },
-      { id: 'old', tagId: 'b', lastPosition: { timestamp: now.getTime() - 14 * 3_600_000 } },
+      { id: 'day-old', tagId: 'x', lastPosition: { timestamp: now.getTime() - 20 * 3_600_000 } }, // 20 h: ainda dentro das 36 h
+      { id: 'edge', tagId: 'y', lastPosition: { timestamp: now.getTime() - 36 * 3_600_000 } }, // 36 h exatas já é offline
+      { id: 'old', tagId: 'b', lastPosition: { timestamp: now.getTime() - 40 * 3_600_000 } },
+      { id: 'tracker-only', trackerId: 't1', lastPosition: { timestamp: now.getTime() - 50 * 3_600_000 } },
+      { id: 'stolen', tagId: 's', status: 'stolen', lastPosition: { timestamp: now.getTime() - 90 * 3_600_000 } }, // tratado no Centro de Segurança
+      { id: 'no-equipment', lastPosition: { timestamp: now.getTime() - 90 * 3_600_000 } },
       { id: 'missing', tagId: 'c' },
     ] as Vehicle[];
-    expect(oldestUncommunicativeVehicles(vehicles, now.getTime()).map(item => item.vehicle.id)).toEqual(['missing', 'old']);
+    // Mesma regra do Guardião 360: nunca comunicou primeiro, depois o mais antigo; 36 h em diante.
+    expect(oldestUncommunicativeVehicles(vehicles, now.getTime()).map(item => item.vehicle.id)).toEqual(['missing', 'tracker-only', 'old', 'edge']);
   });
 });

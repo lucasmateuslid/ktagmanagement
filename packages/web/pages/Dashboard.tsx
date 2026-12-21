@@ -31,6 +31,10 @@ import {
   oldestUncommunicativeVehicles,
 } from './dashboard/utils/dashboardCalculations';
 
+import { useOverviewExtras } from './dashboard/hooks/useOverviewExtras';
+import { AttentionPanel, MonthIndicatorsCard, TagSignalCard, TheftCard, TodayPanel, UpcomingBanner } from './dashboard/components/OverviewSections';
+import { buildAttentionItems, computeMonthIndicators, computeTodayAgenda, upcomingWithinHour } from './dashboard/utils/overviewCalculations';
+import { hasPermission, PERMISSIONS } from '../utils/permissions';
 import { TechnicianDashboard } from './TechnicianDashboard';
 import { useNotification } from '../contexts/NotificationContext';
 import { ConfirmModal } from '../components/ConfirmModal';
@@ -48,7 +52,7 @@ const COLORS = {
 
 export const Dashboard = () => {
   // trigger vite HMR
-  const { user } = useAuth();
+  const { user, customRoles } = useAuth();
   const navigate = useNavigate();
   const { t } = useLanguage();
   const { lastSync } = useConnection();
@@ -110,6 +114,20 @@ export const Dashboard = () => {
 
   // Veiculos sem tag
   const vehiclesWithoutTag = useMemo(() => vehicles.filter(v => !v.tagId), [vehicles]);
+
+  // Visão geral (estilo Lock): atenção agora, agenda do dia, sinal das tags, roubos e indicadores do mês.
+  const canGuardian = hasPermission(user, customRoles, PERMISSIONS.GUARDIAN);
+  const canSecurity = hasPermission(user, customRoles, PERMISSIONS.SECURITY);
+  const extras = useOverviewExtras({ vehicles, tags, clients, companies }, { guardian: canGuardian, security: canSecurity }, now);
+  const todayAgenda = useMemo(() => computeTodayAgenda(schedules, new Date(now)), [schedules, now]);
+  const monthIndicators = useMemo(() => computeMonthIndicators(schedules, new Date(now)), [schedules, now]);
+  const upcoming = useMemo(() => upcomingWithinHour(schedules, now), [schedules, now]);
+  const attentionItems = useMemo(() => buildAttentionItems({
+    guardian: extras.stats,
+    openIncidents: canSecurity ? (extras.thefts?.open ?? null) : null,
+    pendingToday: todayAgenda.pending,
+    vehiclesWithoutTag: vehiclesWithoutTag.length,
+  }), [extras.stats, extras.thefts, canSecurity, todayAgenda.pending, vehiclesWithoutTag.length]);
 
   const [alertSuccessModal, setAlertSuccessModal] = useState<{isOpen: boolean, plate: string}>({isOpen: false, plate: ''});
 
@@ -194,6 +212,18 @@ export const Dashboard = () => {
       </div>
 
 
+
+      {/* --- VISÃO GERAL: o que exige ação agora --- */}
+      <UpcomingBanner items={upcoming} />
+      <AttentionPanel items={attentionItems} loading={loading || (canGuardian && !extras.guardianReady)} />
+
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 [&>*]:min-w-0">
+        <TodayPanel agenda={todayAgenda} />
+        {extras.stats ? <div className="lg:row-span-2"><TagSignalCard stats={extras.stats} rows={extras.rows} /></div> : null}
+        {extras.thefts ? <TheftCard summary={extras.thefts} /> : null}
+      </div>
+
+      <MonthIndicatorsCard current={monthIndicators.current} previous={monthIndicators.previous} />
 
       {/* --- SEÇÃO 1: VEÍCULOS E EQUIPAMENTOS --- */}
       <div className="space-y-6">
@@ -404,8 +434,8 @@ export const Dashboard = () => {
               </div>
           </div>
           <div className="flex h-[300px] flex-col rounded-[32px] border border-zinc-200 bg-white p-8 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-              <div className="mb-4 flex items-center justify-between"><p className="text-[10px] font-black uppercase tracking-widest text-zinc-500">Veículos sem comunicação (Top 5)</p><AlertTriangle size={16} className="text-amber-500" /></div>
-              <div className="min-h-0 flex-1 space-y-2 overflow-y-auto">{noCommunication.length ? noCommunication.map(({ vehicle, timestamp }) => <Link key={vehicle.id} to={`/map?tagId=${encodeURIComponent(vehicle.tagId || `tracker:${vehicle.trackerId}`)}`} className="flex items-center justify-between rounded-xl bg-zinc-50 px-3 py-2 dark:bg-zinc-800/50"><div className="min-w-0"><p className="text-xs font-bold text-zinc-900 dark:text-white">{vehicle.plate}</p><p className="truncate text-[9px] text-zinc-400">{vehicle.model}</p></div><span className="shrink-0 rounded-lg bg-red-50 px-2 py-1 text-[9px] font-bold text-red-600 dark:bg-red-900/20">{timestamp ? `${Math.floor((now - timestamp) / 86_400_000)} dias` : 'Sem posição'}</span></Link>) : <p className="py-12 text-center text-xs text-zinc-400">Nenhum veículo sem comunicação.</p>}</div>
+              <div className="mb-4 flex items-center justify-between"><p className="text-[10px] font-black uppercase tracking-widest text-zinc-500">Sem comunicar há mais de 36 h (Top 5)</p><AlertTriangle size={16} className="text-amber-500" /></div>
+              <div className="min-h-0 flex-1 space-y-2 overflow-y-auto">{noCommunication.length ? noCommunication.map(({ vehicle, timestamp }) => <Link key={vehicle.id} to={canGuardian ? `/guardian/${encodeURIComponent(vehicle.id)}` : `/map?tagId=${encodeURIComponent(vehicle.tagId || `tracker:${vehicle.trackerId}`)}`} className="flex items-center justify-between rounded-xl bg-zinc-50 px-3 py-2 dark:bg-zinc-800/50"><div className="min-w-0"><p className="text-xs font-bold text-zinc-900 dark:text-white">{vehicle.plate}</p><p className="truncate text-[9px] text-zinc-400">{vehicle.model}</p></div><span className="shrink-0 rounded-lg bg-red-50 px-2 py-1 text-[9px] font-bold text-red-600 dark:bg-red-900/20">{timestamp ? `${Math.floor((now - timestamp) / 86_400_000)} dias` : 'Nunca comunicou'}</span></Link>) : <p className="py-12 text-center text-xs text-zinc-400">Nenhum veículo sem comunicação.</p>}</div>
           </div>
           </div>
       </div>
