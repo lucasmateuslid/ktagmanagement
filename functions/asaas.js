@@ -197,6 +197,12 @@ async function createPayment(apiKey, { customerId, valueCents, description, bill
   return res.data;
 }
 
+/** QR Code Pix e copia-e-cola de uma cobrança (a listagem de pagamentos não traz esses campos). */
+async function getPixQrCode(apiKey, paymentId) {
+  const res = await client(apiKey).get(`/payments/${paymentId}/pixQrCode`);
+  return res.data; // { encodedImage (base64 PNG), payload, expirationDate }
+}
+
 /** Reenvia o e-mail / notificação de um pagamento para o cliente. */
 async function sendPaymentNotification(apiKey, paymentId) {
   const res = await client(apiKey).post(`/payments/${paymentId}/sendNotification`);
@@ -252,6 +258,7 @@ module.exports = {
   getPayment,
   createPayment,
   sendPaymentNotification,
+  getPixQrCode,
   getAccount,
   getBalance,
   normalizeStatus,

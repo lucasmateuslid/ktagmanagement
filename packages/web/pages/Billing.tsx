@@ -1,13 +1,17 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { httpsCallable } from 'firebase/functions';
-import { functions } from '../services/firebase';
-import { useNotification } from '../contexts/NotificationContext';
-import { useTenant } from '../contexts/TenantContext';
-import type { Invoice, BillingCycle, BillingMethod, BillingStatus, TenantPlan } from '../types';
 import {
-  Receipt, CreditCard, RefreshCw, ExternalLink, Copy, Check, Loader2,
-  Calendar, AlertTriangle, CheckCircle2, CircleSlash, TrendingUp, Plug, QrCode, FileText, Clock,
+  Calendar, Check, CheckCircle2, CircleSlash, Clock, Copy, CreditCard, ExternalLink, FileText, Mail, Plug,
+  QrCode, Receipt, RefreshCw,
 } from 'lucide-react';
+import { functions } from '../services/firebase';
+import { useTenant } from '../contexts/TenantContext';
+import {
+  Alert, Badge, Button, EmptyState, KpiCard, ModuleHeader, PageContainer, SectionHeader, Skeleton, useToast,
+} from '../components/ui';
+import type { Invoice, BillingCycle, BillingMethod, BillingStatus, TenantPlan } from '../types';
+import { fmtBRL, friendlyBillingError, pickPendingInvoice, summarizeInvoices } from '../utils/billing';
+import { cn } from '../lib/utils';
 
 interface MyBillingResp {
   tenant: { id: string; name: string; slug: string; plan: TenantPlan; active: boolean };
@@ -24,30 +28,39 @@ interface MyBillingResp {
   };
 }
 
-const fmtBRL = (cents?: number) =>
-  ((cents ?? 0) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+interface PixData { encodedImage: string | null; payload: string | null; expirationDate: string | null }
+type BadgeTone = React.ComponentProps<typeof Badge>['tone'];
 
-const fmtDate = (ms?: number) =>
-  ms ? new Date(ms).toLocaleDateString('pt-BR') : '—';
+const fmtDate = (ms?: number) => (ms ? new Date(ms).toLocaleDateString('pt-BR') : '—');
+const fmtDateTime = (ms?: number) => (ms ? new Date(ms).toLocaleString('pt-BR') : '—');
 
-const fmtDateTime = (ms?: number) =>
-  ms ? new Date(ms).toLocaleString('pt-BR') : '—';
+const CYCLE_LABEL: Record<BillingCycle, string> = { MONTHLY: 'Mensal', QUARTERLY: 'Trimestral', YEARLY: 'Anual' };
+const METHOD_LABEL: Record<BillingMethod, string> = { PIX: 'Pix', BOLETO: 'Boleto', CREDIT_CARD: 'Cartão', UNDEFINED: 'Cliente escolhe' };
 
-const CYCLE_LABEL: Record<BillingCycle, string> = {
-  MONTHLY: 'Mensal',
-  QUARTERLY: 'Trimestral',
-  YEARLY: 'Anual',
+const BILLING_STATUS: Record<BillingStatus, { label: string; tone: BadgeTone }> = {
+  active: { label: 'Em dia', tone: 'emerald' },
+  overdue: { label: 'Inadimplente', tone: 'red' },
+  trialing: { label: 'Período de teste', tone: 'blue' },
+  canceled: { label: 'Cancelada', tone: 'neutral' },
+  none: { label: 'Sem plano', tone: 'accent' },
 };
 
-const METHOD_LABEL: Record<BillingMethod, string> = {
-  PIX: 'PIX',
-  BOLETO: 'Boleto',
-  CREDIT_CARD: 'Cartão',
-  UNDEFINED: 'Cliente escolhe',
+const INVOICE_STATUS: Record<string, { label: string; tone: BadgeTone }> = {
+  PENDING: { label: 'Pendente', tone: 'accent' },
+  RECEIVED: { label: 'Recebida', tone: 'emerald' },
+  CONFIRMED: { label: 'Confirmada', tone: 'emerald' },
+  OVERDUE: { label: 'Vencida', tone: 'red' },
+  REFUNDED: { label: 'Reembolsada', tone: 'blue' },
+  CANCELED: { label: 'Cancelada', tone: 'neutral' },
+};
+const InvoiceBadge = ({ status }: { status: string }) => {
+  const cfg = INVOICE_STATUS[status] || INVOICE_STATUS.PENDING;
+  return <Badge tone={cfg.tone} size="xs">{cfg.label}</Badge>;
 };
 
-export const Billing = () => {
-  const { addNotification } = useNotification();
+/** Mensalidade: assinatura, fatura em aberto com Pix na tela, envio por e-mail e histórico. */
+export const Billing: React.FC = () => {
+  const { toast } = useToast();
   const { tenantId } = useTenant();
   const [data, setData] = useState<MyBillingResp | null>(null);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
@@ -55,532 +68,339 @@ export const Billing = () => {
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState('');
 
-  const loadAll = async (showSpinner = false) => {
+  const loadAll = useCallback(async () => {
     if (!functions) return;
-    if (showSpinner) setLoading(true);
     setError('');
     try {
-      const fnBilling = httpsCallable<any, MyBillingResp>(functions, 'getMyTenantBilling');
-      const fnInvoices = httpsCallable<any, { invoices: Invoice[] }>(functions, 'listMyTenantInvoices');
-      const [b, i] = await Promise.all([fnBilling({ tenantId }), fnInvoices({ tenantId })]);
+      const [b, i] = await Promise.all([
+        httpsCallable<unknown, MyBillingResp>(functions, 'getMyTenantBilling')({ tenantId }),
+        httpsCallable<unknown, { invoices: Invoice[] }>(functions, 'listMyTenantInvoices')({ tenantId }),
+      ]);
       setData(b.data);
       setInvoices(i.data.invoices || []);
-    } catch (e: any) {
+    } catch (e) {
       console.error('billing load failed', e);
-      setError(e?.message || 'Falha ao carregar dados de cobrança.');
+      setError(friendlyBillingError(e, 'Não foi possível carregar a mensalidade. Tente novamente em instantes.'));
     } finally {
       setLoading(false);
     }
-  };
+  }, [tenantId]);
 
+  // Ao abrir, tenta sincronizar com o Asaas; se falhar, a leitura segue com o que já está salvo.
   useEffect(() => {
     let active = true;
-    const syncOnOpen = async () => {
-      if (!functions) return;
-      setLoading(true);
+    (async () => {
+      if (!functions) { setLoading(false); return; }
       setSyncing(true);
-      try {
-        const sync = httpsCallable(functions, 'syncMyTenantBilling');
-        await sync({ tenantId });
-      } catch (e) {
-        // A leitura ainda deve ocorrer: uma indisponibilidade momentânea do
-        // Asaas não pode deixar a tela inteira vazia.
-        console.warn('billing automatic sync failed', e);
-      } finally {
-        if (active) setSyncing(false);
-      }
+      try { await httpsCallable(functions, 'syncMyTenantBilling')({ tenantId }); }
+      catch (e) { console.warn('billing automatic sync failed', e); }
+      finally { if (active) setSyncing(false); }
       if (active) await loadAll();
-    };
-    syncOnOpen();
+    })();
     return () => { active = false; };
-  }, [tenantId]);
+  }, [tenantId, loadAll]);
 
   const handleSync = async () => {
     if (!functions || syncing) return;
     setSyncing(true);
-    setError('');
     try {
-      const fn = httpsCallable(functions, 'syncMyTenantBilling');
-      await fn({ tenantId });
+      await httpsCallable(functions, 'syncMyTenantBilling')({ tenantId });
       await loadAll();
-      addNotification?.('success', 'Sincronizado', 'Status de cobrança atualizado com o Asaas.');
-    } catch (e: any) {
-      const msg = e?.message || 'Falha ao sincronizar.';
-      setError(msg);
-      addNotification?.('error', 'Sync falhou', msg);
+      toast.success('Cobrança atualizada com o Asaas.');
+    } catch (e) {
+      const message = friendlyBillingError(e, 'Não foi possível sincronizar agora.');
+      setError(message);
+      toast.error(message);
     } finally {
       setSyncing(false);
     }
   };
 
-  const pending = useMemo(
-    () => invoices.find(i => i.status === 'PENDING' || i.status === 'OVERDUE'),
-    [invoices]
-  );
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center py-20">
-        <Loader2 className="animate-spin text-primary-500" />
-      </div>
-    );
-  }
+  const pending = useMemo(() => pickPendingInvoice(invoices), [invoices]);
+  const summary = useMemo(() => summarizeInvoices(invoices), [invoices]);
 
   return (
-    <div className="space-y-6 max-w-5xl">
-      <header className="flex items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-black uppercase tracking-widest text-zinc-900 dark:text-white">
-            Mensalidade
-          </h1>
-          <p className="text-zinc-500 text-sm mt-1">
-            Sua assinatura, faturas e instruções de pagamento
-          </p>
-        </div>
-        <button
-          onClick={handleSync}
-          disabled={syncing}
-          className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-primary-600 dark:text-primary-400 hover:text-primary-700 dark:hover:text-primary-300 px-3 py-2 rounded-xl border border-primary-500/20 bg-primary-500/5 hover:bg-primary-500/10 transition-colors disabled:opacity-50"
-        >
-          <RefreshCw size={13} className={syncing ? 'animate-spin' : ''} />
-          Sincronizar
-        </button>
-      </header>
-
-      {error && (
-        <div className="flex items-start gap-2 text-sm text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 rounded-xl px-4 py-3">
-          <AlertTriangle size={16} className="shrink-0 mt-0.5" />
-          <span>{error}</span>
-        </div>
-      )}
-
-      {data && !data.tenant.active && (
-        <div className="flex items-start gap-3 text-sm text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 rounded-2xl px-4 py-4">
-          <AlertTriangle size={18} className="shrink-0 mt-0.5" />
-          <div>
-            <div className="font-black uppercase tracking-widest text-[11px]">Acesso suspenso</div>
-            <p className="mt-1 text-[13px]">
-              A sua empresa está com acesso suspenso por inadimplência. Quite a fatura em aberto para reativar.
-            </p>
-          </div>
-        </div>
-      )}
-
-      <SubscriptionCard
-        plan={data?.tenant.plan}
-        billing={data?.billing}
-        pending={pending}
+    <PageContainer size="full" className="space-y-6">
+      <ModuleHeader
+        eyebrow="Conta"
+        title="Mensalidade"
+        subtitle="Sua assinatura, faturas e formas de pagamento"
+        actions={<Button variant="outline" onClick={handleSync} loading={syncing}><RefreshCw size={16} aria-hidden /> Sincronizar</Button>}
       />
 
-      {pending && (
-        <PendingPaymentCard invoice={pending} />
+      {error && <Alert tone="danger" title="Não foi possível atualizar a mensalidade">{error}</Alert>}
+      {data && !data.tenant.active && (
+        <Alert tone="danger" title="Acesso suspenso">
+          A sua empresa está com acesso suspenso por inadimplência. Quite a fatura em aberto para reativar.
+        </Alert>
       )}
 
-      <InvoicesList invoices={invoices} onChanged={() => loadAll()} />
-    </div>
+      {loading ? (
+        <div className="grid gap-6 xl:grid-cols-[minmax(0,1.5fr)_minmax(24rem,1fr)]" aria-busy="true">
+          <div className="space-y-6"><Skeleton className="h-52 w-full" /><Skeleton className="h-72 w-full" /></div>
+          <Skeleton className="h-96 w-full" />
+        </div>
+      ) : (
+        <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.5fr)_minmax(24rem,1fr)]">
+          <div className="min-w-0 space-y-6">
+            <SubscriptionCard plan={data?.tenant.plan} billing={data?.billing} />
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <KpiCard label="Em aberto" value={fmtBRL(summary.openCents)} hint={`${summary.openCount} ${summary.openCount === 1 ? 'fatura' : 'faturas'}`} />
+              <KpiCard label="Vencidas" value={String(summary.overdueCount)} hint={summary.overdueCount ? 'pague para evitar suspensão' : 'nenhuma'} />
+              <KpiCard className="col-span-2 sm:col-span-1" label="Pagas" value={String(summary.paidCount)} hint={fmtBRL(summary.paidCents)} />
+            </div>
+            <InvoicesList invoices={invoices} />
+          </div>
+
+          <aside className="min-w-0 xl:sticky xl:top-20">
+            <PaymentPanel key={pending?.id ?? 'none'} invoice={pending} status={data?.billing.status || 'none'} payerEmail={data?.billing.payerEmail} />
+          </aside>
+        </div>
+      )}
+    </PageContainer>
   );
 };
 
-// ─────────────────────────────────────────────────────────────────────────
-// Subscription summary card
-// ─────────────────────────────────────────────────────────────────────────
-
-const SubscriptionCard = ({
-  plan, billing, pending,
-}: {
-  plan?: TenantPlan;
-  billing?: MyBillingResp['billing'];
-  pending?: Invoice;
-}) => {
+function SubscriptionCard({ plan, billing }: { plan?: TenantPlan; billing?: MyBillingResp['billing'] }) {
   const status = billing?.status || 'none';
+  const cfg = BILLING_STATUS[status] || BILLING_STATUS.none;
   return (
-    <div className="relative overflow-hidden rounded-3xl border border-zinc-200 dark:border-zinc-800/80 bg-white dark:bg-zinc-900/50 p-6 md:p-7">
-      <div aria-hidden className="pointer-events-none absolute -top-24 -right-16 w-72 h-72 rounded-full bg-primary-500/10 blur-3xl" />
-      <div className="relative grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="md:col-span-2">
-          <div className="flex items-center gap-3 mb-2">
-            <span className="text-[10px] font-black uppercase tracking-widest text-zinc-500">Plano atual</span>
-            <PlanBadge plan={plan} />
-            <BillingStatusBadge status={status} />
-          </div>
-          <div className="font-display text-3xl font-black text-zinc-900 dark:text-white">
-            {billing?.priceCents ? fmtBRL(billing.priceCents) : 'Sem assinatura'}
-            {billing?.cycle && (
-              <span className="text-zinc-400 dark:text-zinc-500 text-base font-bold ml-2">
-                /{CYCLE_LABEL[billing.cycle].toLowerCase()}
-              </span>
-            )}
-          </div>
-          <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 gap-4 text-xs">
-            <Field icon={Calendar} label="Próximo vencimento" value={fmtDate(billing?.nextDueDate)} />
-            <Field icon={CreditCard} label="Método" value={billing?.method ? METHOD_LABEL[billing.method] : '—'} />
-            <Field icon={Clock} label="Última sincronização" value={billing?.lastSyncedAt ? fmtDateTime(billing.lastSyncedAt) : '—'} />
-          </div>
-        </div>
-
-        <div className="md:border-l border-zinc-200 dark:border-zinc-800 md:pl-6 flex flex-col justify-between">
-          {pending ? (
-            <>
-              <div>
-                <div className="text-[10px] font-black uppercase tracking-widest text-zinc-500 mb-1">
-                  Pagamento em aberto
-                </div>
-                <div className="font-display text-2xl font-black text-primary-500">
-                  {fmtBRL(pending.valueCents)}
-                </div>
-                <div className="text-[11px] text-zinc-500 mt-1">
-                  Vence em {fmtDate(pending.dueDate)}
-                </div>
-              </div>
-              {pending.invoiceUrl && (
-                <a
-                  href={pending.invoiceUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="mt-4 inline-flex items-center justify-center gap-2 bg-primary-500 hover:bg-primary-600 text-white font-black uppercase tracking-widest text-xs px-4 py-3 rounded-xl"
-                >
-                  Pagar agora <ExternalLink size={12} />
-                </a>
-              )}
-            </>
-          ) : status === 'active' || status === 'trialing' ? (
-            <div className="text-center md:text-left">
-              <CheckCircle2 size={28} className="text-emerald-500 mb-2 mx-auto md:mx-0" />
-              <div className="font-black uppercase tracking-widest text-xs text-emerald-600 dark:text-emerald-400">
-                Tudo em dia
-              </div>
-              <p className="text-[11px] text-zinc-500 mt-1">
-                Nenhuma fatura em aberto no momento.
-              </p>
-            </div>
-          ) : status === 'none' ? (
-            <div className="text-center md:text-left">
-              <Plug size={28} className="text-amber-500 mb-2 mx-auto md:mx-0" />
-              <div className="font-black uppercase tracking-widest text-xs text-amber-600 dark:text-amber-400">
-                Sem assinatura
-              </div>
-              <p className="text-[11px] text-zinc-500 mt-1">
-                Entre em contato com o suporte para configurar sua mensalidade.
-              </p>
-            </div>
-          ) : (
-            <div className="text-center md:text-left">
-              <CircleSlash size={28} className="text-zinc-400 mb-2 mx-auto md:mx-0" />
-              <div className="font-black uppercase tracking-widest text-xs text-zinc-500">
-                Assinatura cancelada
-              </div>
-            </div>
-          )}
-        </div>
+    <section className="m-card space-y-5" aria-label="Plano atual">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-label-xs font-black uppercase text-fg-3">Plano atual</span>
+        <Badge tone="neutral" size="xs">{plan || 'basic'}</Badge>
+        <Badge tone={cfg.tone} size="xs">{cfg.label}</Badge>
       </div>
+      <p className="font-display text-3xl font-black text-fg-1 sm:text-4xl">
+        {billing?.priceCents ? fmtBRL(billing.priceCents) : 'Sem assinatura'}
+        {billing?.cycle && <span className="ml-2 text-base font-bold text-fg-3">/{CYCLE_LABEL[billing.cycle].toLowerCase()}</span>}
+      </p>
+      <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <InfoField icon={<Calendar size={12} aria-hidden />} label="Próximo vencimento" value={fmtDate(billing?.nextDueDate)} />
+        <InfoField icon={<CreditCard size={12} aria-hidden />} label="Método" value={billing?.method ? METHOD_LABEL[billing.method] : '—'} />
+        <InfoField icon={<Clock size={12} aria-hidden />} label="Última sincronização" value={billing?.lastSyncedAt ? fmtDateTime(billing.lastSyncedAt) : '—'} />
+      </dl>
+      {status === 'none' && (
+        <p className="flex items-start gap-2 text-caption text-fg-2"><Plug size={14} aria-hidden className="mt-0.5 shrink-0 text-accent" /> Fale com o suporte para configurar a sua mensalidade.</p>
+      )}
+    </section>
+  );
+}
+
+function InfoField({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
+  return (
+    <div className="min-w-0">
+      <dt className="mb-1 flex items-center gap-1.5 text-2xs font-black uppercase text-fg-3">{icon}{label}</dt>
+      <dd className="truncate text-sm font-bold text-fg-1">{value}</dd>
     </div>
   );
-};
+}
 
-const Field = ({ icon: Icon, label, value }: { icon: any; label: string; value: string }) => (
-  <div>
-    <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-zinc-500 mb-1">
-      <Icon size={11} /> {label}
-    </div>
-    <div className="font-bold text-zinc-800 dark:text-zinc-200">{value}</div>
-  </div>
-);
+const callable = <Req, Res>(name: string) => httpsCallable<Req, Res>(functions!, name);
 
-// ─────────────────────────────────────────────────────────────────────────
-// Pending payment - PIX QR image + copia-e-cola / boleto linha digitável
-// ─────────────────────────────────────────────────────────────────────────
-
-const PendingPaymentCard = ({ invoice }: { invoice: Invoice }) => {
+/** Fatura em aberto: Pix (QR e copia-e-cola direto na tela), boleto e envio por e-mail. */
+function PaymentPanel({ invoice, status, payerEmail }: { invoice?: Invoice; status: BillingStatus; payerEmail?: string }) {
+  const { toast } = useToast();
   const [copied, setCopied] = useState<'pix' | 'boleto' | null>(null);
-  const method = invoice.billingType;
-  const isOverdue = invoice.status === 'OVERDUE';
+  const invoiceId = invoice?.id;
+  const allowsPix = invoice && (invoice.billingType === 'PIX' || invoice.billingType === 'UNDEFINED');
+  const allowsBoleto = invoice && (invoice.billingType === 'BOLETO' || invoice.billingType === 'UNDEFINED');
+  const stored: PixData | null = invoice?.pixPayload || invoice?.pixQrCode
+    ? { encodedImage: invoice.pixQrCode || null, payload: invoice.pixPayload || null, expirationDate: null } : null;
+  // O painel é remontado a cada fatura (key), então o estado inicial já diz se falta buscar o Pix.
+  const [pix, setPix] = useState<PixData | null>(stored);
+  const [pixState, setPixState] = useState<'idle' | 'loading' | 'error'>(allowsPix && !stored && invoiceId ? 'loading' : 'idle');
+  const [pixError, setPixError] = useState('');
+  const [emailing, setEmailing] = useState(false);
 
-  const hasPix = (method === 'PIX' || method === 'UNDEFINED') &&
-    (invoice.pixQrCode || invoice.pixPayload);
-  const hasBoleto = (method === 'BOLETO' || method === 'UNDEFINED') &&
-    (invoice.bankSlipUrl || invoice.boletoBarcode);
+  const [pixAttempt, setPixAttempt] = useState(0);
+  const retryPix = () => { setPixState('loading'); setPixAttempt(count => count + 1); };
 
-  const copyToClipboard = async (text: string, field: 'pix' | 'boleto') => {
+  useEffect(() => {
+    if (pixState !== 'loading' || !invoiceId || !functions) return undefined;
+    let active = true;
+    callable<{ paymentId: string }, PixData>('getMyInvoicePix')({ paymentId: invoiceId })
+      .then(res => { if (active) { setPix(res.data); setPixError(''); setPixState('idle'); } })
+      .catch(e => { if (active) { setPixError(friendlyBillingError(e, 'Não foi possível gerar o Pix agora.')); setPixState('error'); } });
+    return () => { active = false; };
+    // pixState muda dentro do próprio efeito; só uma nova tentativa (ou outra fatura) deve disparar a busca.
+  }, [invoiceId, pixAttempt]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const copy = async (text: string, field: 'pix' | 'boleto') => {
     try {
       await navigator.clipboard.writeText(text);
       setCopied(field);
-      setTimeout(() => setCopied(null), 2500);
-    } catch (e) {
-      console.error(e);
+      window.setTimeout(() => setCopied(null), 2500);
+    } catch {
+      toast.error('Não foi possível copiar. Selecione o código e copie manualmente.');
     }
   };
 
-  return (
-    <div className={`relative overflow-hidden rounded-3xl border p-6 ${
-      isOverdue
-        ? 'bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-900/40'
-        : 'bg-white dark:bg-zinc-900/50 border-zinc-200 dark:border-zinc-800'
-    }`}>
+  const sendEmail = async () => {
+    if (!invoiceId || !functions) return;
+    setEmailing(true);
+    try {
+      const res = await callable<{ paymentId: string }, { ok: boolean; sentTo: string }>('sendMyInvoiceEmail')({ paymentId: invoiceId });
+      toast.success(res.data.sentTo ? `Cobrança enviada para ${res.data.sentTo}.` : 'Cobrança enviada por e-mail.');
+    } catch (e) {
+      toast.error(friendlyBillingError(e, 'Não foi possível enviar o e-mail agora.'));
+    } finally {
+      setEmailing(false);
+    }
+  };
 
-      {/* Header: valor + vencimento + link de pagamento */}
-      <div className="flex items-start justify-between gap-4 mb-6">
-        <div>
-          <div className="flex items-center gap-2 mb-1.5">
-            <span className="text-[10px] font-black uppercase tracking-widest text-zinc-500">
-              {isOverdue ? 'Fatura vencida' : 'Pagamento pendente'}
-            </span>
-            <InvoiceStatusBadge status={invoice.status} />
-          </div>
-          <div className="font-display text-3xl font-black text-zinc-900 dark:text-white">
-            {fmtBRL(invoice.valueCents)}
-          </div>
-          <div className="flex items-center gap-4 mt-1.5 text-xs text-zinc-500">
-            <span>
-              Vencimento:{' '}
-              <span className={`font-bold ${isOverdue ? 'text-red-600 dark:text-red-400' : 'text-zinc-800 dark:text-zinc-200'}`}>
-                {fmtDate(invoice.dueDate)}
-              </span>
-            </span>
-            {invoice.description && (
-              <span className="text-zinc-400 hidden sm:inline truncate max-w-[200px]">
-                {invoice.description}
-              </span>
-            )}
-          </div>
-        </div>
-        {invoice.invoiceUrl && (
-          <a
-            href={invoice.invoiceUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="shrink-0 inline-flex items-center gap-2 bg-primary-500 hover:bg-primary-600 text-white font-black uppercase tracking-widest text-xs px-4 py-2.5 rounded-xl transition-colors"
-          >
-            <ExternalLink size={12} /> Ver no Asaas
-          </a>
-        )}
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-
-        {/* PIX */}
-        {hasPix && (
-          <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/50 p-4 flex flex-col gap-3">
-            <div className="flex items-center gap-2">
-              <QrCode size={14} className="text-primary-500" />
-              <span className="text-[10px] font-black uppercase tracking-widest text-zinc-500">PIX</span>
-            </div>
-
-            {/* QR Code image */}
-            {invoice.pixQrCode && (
-              <div className="flex justify-center">
-                <img
-                  src={`data:image/png;base64,${invoice.pixQrCode}`}
-                  alt="QR Code PIX"
-                  className="w-44 h-44 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white p-1"
-                />
-              </div>
-            )}
-
-            {/* Copia e cola */}
-            {invoice.pixPayload && (
-              <div>
-                <div className="text-[10px] font-black uppercase tracking-widest text-zinc-400 mb-1">
-                  Copia e cola
-                </div>
-                <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-[10px] font-mono break-all text-zinc-600 dark:text-zinc-400 max-h-20 overflow-y-auto">
-                  {invoice.pixPayload}
-                </div>
-                <button
-                  onClick={() => copyToClipboard(invoice.pixPayload!, 'pix')}
-                  className="mt-2 w-full inline-flex items-center justify-center gap-2 bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 hover:bg-zinc-700 dark:hover:bg-zinc-200 font-black uppercase tracking-widest text-xs px-3 py-2.5 rounded-xl transition-colors"
-                >
-                  {copied === 'pix'
-                    ? <><Check size={13} /> Copiado!</>
-                    : <><Copy size={13} /> Copiar código PIX</>}
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Boleto */}
-        {hasBoleto && (
-          <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/50 p-4 flex flex-col gap-3">
-            <div className="flex items-center gap-2">
-              <FileText size={14} className="text-primary-500" />
-              <span className="text-[10px] font-black uppercase tracking-widest text-zinc-500">Boleto bancário</span>
-            </div>
-
-            {/* Linha digitável */}
-            {invoice.boletoBarcode && (
-              <div>
-                <div className="text-[10px] font-black uppercase tracking-widest text-zinc-400 mb-1">
-                  Linha digitável
-                </div>
-                <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-[11px] font-mono break-all text-zinc-600 dark:text-zinc-400">
-                  {invoice.boletoBarcode}
-                </div>
-                <button
-                  onClick={() => copyToClipboard(invoice.boletoBarcode!, 'boleto')}
-                  className="mt-2 w-full inline-flex items-center justify-center gap-2 bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 hover:bg-zinc-700 dark:hover:bg-zinc-200 font-black uppercase tracking-widest text-xs px-3 py-2.5 rounded-xl transition-colors"
-                >
-                  {copied === 'boleto'
-                    ? <><Check size={13} /> Copiado!</>
-                    : <><Copy size={13} /> Copiar linha digitável</>}
-                </button>
-              </div>
-            )}
-
-            {/* PDF */}
-            {invoice.bankSlipUrl && (
-              <a
-                href={invoice.bankSlipUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center justify-center gap-2 border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 font-black uppercase tracking-widest text-xs px-3 py-2.5 rounded-xl transition-colors"
-              >
-                <FileText size={13} /> Baixar boleto PDF
-              </a>
-            )}
-          </div>
-        )}
-
-        {/* Fallback: sem PIX nem boleto, só invoiceUrl */}
-        {!hasPix && !hasBoleto && invoice.invoiceUrl && (
-          <div className="md:col-span-2 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/50 p-4 text-xs text-zinc-500">
-            Clique em{' '}
-            <strong className="text-zinc-700 dark:text-zinc-300">"Ver no Asaas"</strong>{' '}
-            para visualizar todas as formas de pagamento disponíveis.
-          </div>
-        )}
-      </div>
-    </div>
-  );
-};
-
-// ─────────────────────────────────────────────────────────────────────────
-// Invoice history
-// ─────────────────────────────────────────────────────────────────────────
-
-const InvoicesList = ({ invoices }: { invoices: Invoice[]; onChanged: () => void }) => {
-  if (!invoices.length) {
+  if (!invoice) {
     return (
-      <div className="rounded-3xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/50 p-10 text-center">
-        <Receipt size={28} className="mx-auto mb-3 text-zinc-400" />
-        <p className="text-sm font-bold uppercase tracking-widest text-zinc-500">
-          Nenhuma fatura emitida ainda
-        </p>
-        <p className="text-xs text-zinc-400 dark:text-zinc-500 mt-1">
-          Quando uma cobrança for gerada pelo Asaas, ela aparecerá aqui.
-        </p>
-      </div>
+      <section className="m-card" aria-label="Pagamento">
+        {status === 'active' || status === 'trialing' ? (
+          <EmptyState icon={<CheckCircle2 size={22} aria-hidden />} title="Tudo em dia" description="Nenhuma fatura em aberto no momento." />
+        ) : status === 'none' ? (
+          <EmptyState icon={<Plug size={22} aria-hidden />} title="Sem assinatura" description="Entre em contato com o suporte para configurar sua mensalidade." />
+        ) : (
+          <EmptyState icon={<CircleSlash size={22} aria-hidden />} title="Assinatura cancelada" description="Não há cobranças em aberto." />
+        )}
+      </section>
     );
   }
 
+  const overdue = invoice.status === 'OVERDUE';
   return (
-    <div className="rounded-3xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/50 overflow-hidden">
-      <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center gap-2">
-        <Receipt size={14} className="text-zinc-500" />
-        <h2 className="font-display text-sm font-black uppercase tracking-widest text-zinc-700 dark:text-zinc-300">
-          Histórico de faturas
-        </h2>
-        <span className="ml-auto text-[10px] font-bold uppercase tracking-widest text-zinc-500">
-          {invoices.length} {invoices.length === 1 ? 'fatura' : 'faturas'}
-        </span>
+    <section className={cn('m-card space-y-5', overdue && 'border-danger')} aria-label="Pagamento em aberto">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="flex flex-wrap items-center gap-2 text-label-xs font-black uppercase text-fg-3">
+            {overdue ? 'Fatura vencida' : 'Pagamento em aberto'} <InvoiceBadge status={invoice.status} />
+          </p>
+          <p className="mt-1 font-display text-3xl font-black text-fg-1">{fmtBRL(invoice.valueCents)}</p>
+          <p className="mt-1 text-caption text-fg-2">
+            Vencimento <span className={cn('font-bold', overdue ? 'text-danger' : 'text-fg-1')}>{fmtDate(invoice.dueDate)}</span>
+            {invoice.description ? <span className="text-fg-3"> · {invoice.description}</span> : null}
+          </p>
+        </div>
       </div>
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="bg-zinc-50 dark:bg-zinc-900/60 text-[10px] font-black uppercase tracking-widest text-zinc-500">
-            <tr>
-              <th className="text-left px-5 py-3">Vencimento</th>
-              <th className="text-left px-5 py-3">Valor</th>
-              <th className="text-left px-5 py-3">Método</th>
-              <th className="text-left px-5 py-3">Status</th>
-              <th className="text-left px-5 py-3">Pago em</th>
-              <th className="text-right px-5 py-3"></th>
-            </tr>
-          </thead>
-          <tbody>
-            {invoices.map(inv => (
-              <tr key={inv.id} className="border-t border-zinc-200 dark:border-zinc-800/60 hover:bg-zinc-50 dark:hover:bg-zinc-900/40 transition-colors">
-                <td className="px-5 py-3 text-zinc-700 dark:text-zinc-300 text-xs">
-                  {fmtDate(inv.dueDate)}
-                </td>
-                <td className="px-5 py-3 font-mono text-zinc-800 dark:text-zinc-200">
-                  {fmtBRL(inv.valueCents)}
-                </td>
-                <td className="px-5 py-3 text-zinc-500 text-[11px] uppercase tracking-widest">
-                  {inv.billingType ? METHOD_LABEL[inv.billingType] : '—'}
-                </td>
-                <td className="px-5 py-3">
-                  <InvoiceStatusBadge status={inv.status} />
-                </td>
-                <td className="px-5 py-3 text-zinc-500 text-xs">
-                  {inv.paidAt ? fmtDate(inv.paidAt) : <span className="text-zinc-400 dark:text-zinc-600">—</span>}
-                </td>
-                <td className="px-5 py-3 text-right">
-                  {inv.invoiceUrl ? (
-                    <a
-                      href={inv.invoiceUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-widest text-primary-600 dark:text-primary-400 hover:text-primary-700 dark:hover:text-primary-300"
-                    >
-                      Ver <ExternalLink size={11} />
-                    </a>
-                  ) : (
-                    <span className="text-zinc-400 dark:text-zinc-600">—</span>
-                  )}
-                </td>
+
+      {allowsPix && (
+        <div className="space-y-3 rounded-xl border border-line bg-surface-2 p-4">
+          <p className="flex items-center gap-2 text-label-sm font-black uppercase text-fg-2"><QrCode size={14} aria-hidden className="text-accent" /> Pagar com Pix</p>
+          {pixState === 'loading' && <div aria-busy="true" className="space-y-3"><Skeleton className="mx-auto h-48 w-48" /><Skeleton className="h-10 w-full" /></div>}
+          {pixState === 'error' && (
+            <Alert tone="warning" title="Pix indisponível">
+              {pixError}
+              <Button variant="outline" className="mt-3" onClick={retryPix}><RefreshCw size={14} aria-hidden /> Tentar de novo</Button>
+            </Alert>
+          )}
+          {pixState === 'idle' && pix?.encodedImage && (
+            <div className="flex justify-center">
+              <img src={`data:image/png;base64,${pix.encodedImage}`} alt="QR Code do Pix" className="h-48 w-48 rounded-xl border border-line bg-white p-1.5" />
+            </div>
+          )}
+          {pixState === 'idle' && pix?.payload && (
+            <div className="space-y-2">
+              <p className="text-2xs font-black uppercase text-fg-3">Pix copia e cola</p>
+              <p className="max-h-20 overflow-y-auto break-all rounded-md border border-line bg-surface px-3 py-2 font-mono text-2xs text-fg-2">{pix.payload}</p>
+              <Button className="w-full" onClick={() => void copy(pix.payload!, 'pix')}>
+                {copied === 'pix' ? <><Check size={16} aria-hidden /> Código copiado</> : <><Copy size={16} aria-hidden /> Copiar código Pix</>}
+              </Button>
+            </div>
+          )}
+          {pixState === 'idle' && !pix && <p className="text-caption text-fg-3">Abra a fatura no Asaas para ver todas as formas de pagamento.</p>}
+        </div>
+      )}
+
+      {allowsBoleto && (invoice.boletoBarcode || invoice.bankSlipUrl) && (
+        <div className="space-y-3 rounded-xl border border-line bg-surface-2 p-4">
+          <p className="flex items-center gap-2 text-label-sm font-black uppercase text-fg-2"><FileText size={14} aria-hidden className="text-accent" /> Boleto bancário</p>
+          {invoice.boletoBarcode && (
+            <>
+              <p className="break-all rounded-md border border-line bg-surface px-3 py-2 font-mono text-2xs text-fg-2">{invoice.boletoBarcode}</p>
+              <Button variant="outline" className="w-full" onClick={() => void copy(invoice.boletoBarcode!, 'boleto')}>
+                {copied === 'boleto' ? <><Check size={16} aria-hidden /> Copiado</> : <><Copy size={16} aria-hidden /> Copiar linha digitável</>}
+              </Button>
+            </>
+          )}
+          {invoice.bankSlipUrl && (
+            <a href={invoice.bankSlipUrl} target="_blank" rel="noreferrer" className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-md border border-line text-sm font-bold text-fg-1 hover:bg-surface">
+              <FileText size={16} aria-hidden /> Baixar boleto em PDF
+            </a>
+          )}
+        </div>
+      )}
+
+      <div className="space-y-2 border-t border-line pt-4">
+        <Button variant="outline" className="w-full" onClick={() => void sendEmail()} loading={emailing} disabled={!payerEmail}>
+          <Mail size={16} aria-hidden /> Enviar cobrança por e-mail
+        </Button>
+        <p className="text-caption text-fg-3">{payerEmail ? 'O e-mail com a fatura vai para o contato de cobrança cadastrado.' : 'Nenhum e-mail de cobrança cadastrado. Fale com o suporte.'}</p>
+        {invoice.invoiceUrl && (
+          <a href={invoice.invoiceUrl} target="_blank" rel="noreferrer" className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-md text-sm font-bold text-accent hover:underline">
+            Ver fatura no Asaas <ExternalLink size={14} aria-hidden />
+          </a>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** Histórico: tabela a partir do tablet e cartões no celular. */
+function InvoicesList({ invoices }: { invoices: Invoice[] }) {
+  if (!invoices.length) {
+    return <EmptyState icon={<Receipt size={22} aria-hidden />} title="Nenhuma fatura emitida ainda" description="Quando uma cobrança for gerada pelo Asaas, ela aparecerá aqui." />;
+  }
+  return (
+    <section aria-label="Histórico de faturas" className="space-y-3">
+      <SectionHeader>Histórico de faturas · {invoices.length}</SectionHeader>
+
+      <ul className="space-y-2 md:hidden">
+        {invoices.map(inv => (
+          <li key={inv.id} className="rounded-2xl border border-line bg-surface p-4 shadow-sm">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="font-mono text-base font-bold tabular-nums text-fg-1">{fmtBRL(inv.valueCents)}</p>
+                <p className="mt-0.5 text-caption text-fg-2">Vence {fmtDate(inv.dueDate)} · {inv.billingType ? METHOD_LABEL[inv.billingType] : '—'}</p>
+              </div>
+              <InvoiceBadge status={inv.status} />
+            </div>
+            <div className="mt-3 flex items-center justify-between gap-3 text-caption text-fg-3">
+              <span>{inv.paidAt ? `Pago em ${fmtDate(inv.paidAt)}` : 'Não pago'}</span>
+              {inv.invoiceUrl && <a href={inv.invoiceUrl} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-1 font-bold text-accent">Ver fatura <ExternalLink size={12} aria-hidden /></a>}
+            </div>
+          </li>
+        ))}
+      </ul>
+
+      <div className="hidden overflow-hidden rounded-2xl border border-line bg-surface shadow-sm md:block">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="bg-surface-2 text-left text-label-xs font-black uppercase text-fg-3">
+              <tr>
+                <th scope="col" className="px-5 py-3">Vencimento</th>
+                <th scope="col" className="px-5 py-3">Valor</th>
+                <th scope="col" className="hidden px-5 py-3 2xl:table-cell">Método</th>
+                <th scope="col" className="px-5 py-3">Status</th>
+                <th scope="col" className="px-5 py-3">Pago em</th>
+                <th scope="col" className="px-5 py-3 text-right"><span className="sr-only">Fatura</span></th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {invoices.map(inv => (
+                <tr key={inv.id} className="transition-colors duration-quick hover:bg-surface-2">
+                  <td className="px-5 py-3 text-fg-1">{fmtDate(inv.dueDate)}</td>
+                  <td className="px-5 py-3 font-mono tabular-nums text-fg-1">{fmtBRL(inv.valueCents)}</td>
+                  <td className="hidden px-5 py-3 text-caption font-bold uppercase text-fg-2 2xl:table-cell">{inv.billingType ? METHOD_LABEL[inv.billingType] : '—'}</td>
+                  <td className="px-5 py-3"><InvoiceBadge status={inv.status} /></td>
+                  <td className="px-5 py-3 text-fg-2">{inv.paidAt ? fmtDate(inv.paidAt) : '—'}</td>
+                  <td className="px-5 py-3 text-right">
+                    {inv.invoiceUrl
+                      ? <a href={inv.invoiceUrl} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-1 font-bold text-accent hover:underline">Ver <ExternalLink size={12} aria-hidden /></a>
+                      : <span className="text-fg-3">—</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
-    </div>
+    </section>
   );
-};
+}
 
-// ─────────────────────────────────────────────────────────────────────────
-// Badges
-// ─────────────────────────────────────────────────────────────────────────
-
-const PlanBadge = ({ plan }: { plan?: TenantPlan }) => {
-  const cls = plan === 'enterprise' ? 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20'
-    : plan === 'pro' ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20'
-    : 'bg-zinc-200/60 dark:bg-zinc-800/60 text-zinc-700 dark:text-zinc-300 border-zinc-300 dark:border-zinc-700';
-  return (
-    <span className={`text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full border ${cls}`}>
-      {plan || 'basic'}
-    </span>
-  );
-};
-
-const BillingStatusBadge = ({ status }: { status: BillingStatus }) => {
-  const map: Record<BillingStatus, { label: string; cls: string; Icon: any }> = {
-    active: { label: 'Em dia', cls: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20', Icon: CheckCircle2 },
-    overdue: { label: 'Inadimplente', cls: 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20', Icon: AlertTriangle },
-    trialing: { label: 'Trial', cls: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20', Icon: TrendingUp },
-    canceled: { label: 'Cancelada', cls: 'bg-zinc-200/60 dark:bg-zinc-800/60 text-zinc-700 dark:text-zinc-300 border-zinc-300 dark:border-zinc-700', Icon: CircleSlash },
-    none: { label: 'Sem plano', cls: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20', Icon: Plug },
-  };
-  const cfg = map[status] || map.none;
-  const Icon = cfg.Icon;
-  return (
-    <span className={`inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full border ${cfg.cls}`}>
-      <Icon size={11} /> {cfg.label}
-    </span>
-  );
-};
-
-const InvoiceStatusBadge = ({ status }: { status: string }) => {
-  const map: Record<string, { label: string; cls: string }> = {
-    PENDING: { label: 'Pendente', cls: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20' },
-    RECEIVED: { label: 'Recebida', cls: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20' },
-    CONFIRMED: { label: 'Confirmada', cls: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20' },
-    OVERDUE: { label: 'Vencida', cls: 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20' },
-    REFUNDED: { label: 'Reembolsada', cls: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20' },
-    CANCELED: { label: 'Cancelada', cls: 'bg-zinc-200/60 dark:bg-zinc-800/60 text-zinc-700 dark:text-zinc-300 border-zinc-300 dark:border-zinc-700' },
-  };
-  const cfg = map[status] || map.PENDING;
-  return (
-    <span className={`text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full border ${cfg.cls}`}>
-      {cfg.label}
-    </span>
-  );
-};

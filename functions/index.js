@@ -16,6 +16,7 @@ const dns = require("node:dns").promises;
 const net = require("node:net");
 const crypto = require("node:crypto");
 const asaas = require("./asaas");
+const { maskEmail, isPayableStatus, takeCooldown } = require('./billingHelpers');
 const {
   isValidCPF,
   isValidCpfCnpj,
@@ -2444,6 +2445,7 @@ exports.listMyTenantInvoices = onCall(async (request) => {
  * 60s por tenant para evitar abuse.
  */
 const _syncCooldown = new Map();
+const _emailCooldown = new Map();
 exports.syncMyTenantBilling = onCall(ASAAS_OPTS, async (request) => {
   const { tenantId } = await requireTenantAdmin(request);
   const last = _syncCooldown.get(tenantId) || 0;
@@ -2493,6 +2495,65 @@ exports.syncMyTenantBilling = onCall(ASAAS_OPTS, async (request) => {
 
   _syncCooldown.set(tenantId, Date.now());
   return { ok: true, invoicesCount: payments.length, status: statusFromSub };
+});
+
+/**
+ * Pix da fatura em aberto do PRÓPRIO tenant, para pagar direto na tela (QR Code + copia-e-cola).
+ * O Asaas só devolve esses dados no endpoint próprio, então são buscados sob demanda.
+ * Body: { paymentId }
+ */
+exports.getMyInvoicePix = onCall(ASAAS_OPTS, async (request) => {
+  const { tenantId } = await requireTenantAdmin(request);
+  const paymentId = String((request.data || {}).paymentId || '').trim();
+  if (!paymentId) throw new HttpsError('invalid-argument', 'paymentId obrigatório.');
+
+  const invSnap = await admin.firestore().collection('tenants').doc(tenantId).collection('invoices').doc(paymentId).get();
+  if (!invSnap.exists) throw new HttpsError('not-found', 'Fatura não encontrada.');
+  if (!isPayableStatus(invSnap.data().status)) throw new HttpsError('failed-precondition', 'Esta fatura não está em aberto.');
+
+  const apiKey = ASAAS_API_KEY.value();
+  if (!apiKey) throw new HttpsError('failed-precondition', 'ASAAS_API_KEY não configurada.');
+  try {
+    const pix = await asaas.getPixQrCode(apiKey, paymentId);
+    return { encodedImage: pix.encodedImage || null, payload: pix.payload || null, expirationDate: pix.expirationDate || null };
+  } catch (e) {
+    const msg = e?.response?.data?.errors?.[0]?.description || e?.message || 'Erro Asaas';
+    console.error('[getMyInvoicePix] falha Asaas:', { tenantId, paymentId, msg });
+    throw new HttpsError('internal', `Não foi possível gerar o Pix agora: ${msg}`);
+  }
+});
+
+/**
+ * O admin do tenant pede o reenvio da cobrança por e-mail (o Asaas envia ao e-mail do pagador).
+ * Uma vez a cada 5 minutos por fatura. Body: { paymentId }
+ */
+exports.sendMyInvoiceEmail = onCall(ASAAS_OPTS, async (request) => {
+  const { tenantId } = await requireTenantAdmin(request);
+  const paymentId = String((request.data || {}).paymentId || '').trim();
+  if (!paymentId) throw new HttpsError('invalid-argument', 'paymentId obrigatório.');
+
+  const tenantRef = admin.firestore().collection('tenants').doc(tenantId);
+  const [invSnap, tenantSnap] = await Promise.all([tenantRef.collection('invoices').doc(paymentId).get(), tenantRef.get()]);
+  if (!invSnap.exists) throw new HttpsError('not-found', 'Fatura não encontrada.');
+  if (!isPayableStatus(invSnap.data().status)) throw new HttpsError('failed-precondition', 'Esta fatura não está em aberto.');
+  const email = tenantSnap.data()?.billing?.payerEmail;
+  if (!email) throw new HttpsError('failed-precondition', 'Nenhum e-mail de cobrança cadastrado. Fale com o suporte.');
+
+  const wait = takeCooldown(_emailCooldown, `${tenantId}:${paymentId}`, 5 * 60_000);
+  if (wait > 0) throw new HttpsError('resource-exhausted', `Cobrança enviada há pouco. Tente de novo em ${Math.ceil(wait / 60)} min.`);
+
+  const apiKey = ASAAS_API_KEY.value();
+  if (!apiKey) throw new HttpsError('failed-precondition', 'ASAAS_API_KEY não configurada.');
+  try {
+    await asaas.sendPaymentNotification(apiKey, paymentId);
+  } catch (e) {
+    _emailCooldown.delete(`${tenantId}:${paymentId}`); // falha não consome a janela
+    const msg = e?.response?.data?.errors?.[0]?.description || e?.message || 'Erro Asaas';
+    console.error('[sendMyInvoiceEmail] falha Asaas:', { tenantId, paymentId, msg });
+    throw new HttpsError('internal', `Não foi possível enviar o e-mail agora: ${msg}`);
+  }
+  await logAudit(null, 'REMIND', 'Invoice', `Cobrança reenviada por e-mail pelo próprio tenant: payment=${paymentId}`, tenantId, request.auth?.uid || null);
+  return { ok: true, sentTo: maskEmail(email) };
 });
 
 /**
