@@ -5,11 +5,14 @@ import {
   ChevronDown,
   Cpu,
   Link2Off,
+  MapPinned,
   Package,
   PackageSearch,
   Plug,
   Radar,
+  Receipt,
   ShieldCheck,
+  Tag,
   TrendingUp,
   WalletCards,
 } from "lucide-react";
@@ -136,6 +139,67 @@ export function ProblemSection() {
         </div>
         <div className="section-cta" data-reveal>
           <CtaButton>Quero achar o desperdício da minha operação</CtaButton>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export function TagsSection() {
+  const items = [
+    {
+      icon: Tag,
+      title: "Ainda não usa tags? Comece sem complicar.",
+      text: "A tag entra na mesma tela dos chips, rastreadores e veículos. Onde ela atende, você troca uma linha paga por uma tag.",
+    },
+    {
+      icon: Receipt,
+      title: "Paga caro para mantê-las? Veja onde cortar.",
+      text: "O diagnóstico lista cada tag e cada linha ativa e mostra o que custa mais do que deveria, antes da próxima fatura.",
+    },
+    {
+      icon: MapPinned,
+      title: "Veículo levado, caminho de volta.",
+      text: "Marcou como roubado, o sistema mapeia pontos de interesse e cria pontos de calor onde ele fica parado.",
+    },
+  ];
+  return (
+    <section id="tags" className="sales-section tags-section" aria-labelledby="tags-title">
+      <div className="sales-shell">
+        <div className="section-heading" data-reveal>
+          <h2 id="tags-title">
+            Sua empresa ainda não usa tags?
+            <br />
+            Ou paga caro demais para mantê-las?
+            <br />
+            <span>Nós temos a solução.</span>
+          </h2>
+          <p>
+            A tag rastreia o veículo sem depender de uma linha de chip com
+            mensalidade. Com o Monitora 360 você coloca tags na operação, controla
+            cada uma no mesmo sistema e para de pagar por cobertura que não usa.
+          </p>
+        </div>
+        <div className="tags-layout">
+          <div className="tags-proof" data-reveal>
+            <strong>Mais de meio milhão de reais</strong>
+            <span>em veículos recuperados com tags e Monitora 360.</span>
+            <small>A cobertura depende do modelo e do local. Confirmamos no diagnóstico.</small>
+          </div>
+          <ul className="tags-list">
+            {items.map(({ icon: Icon, title, text }, i) => (
+              <li key={title} data-reveal style={stagger(i)}>
+                <Icon size={24} aria-hidden="true" />
+                <div>
+                  <h3>{title}</h3>
+                  <p>{text}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="section-cta" data-reveal>
+          <CtaButton>Quero o diagnóstico grátis das minhas tags</CtaButton>
         </div>
       </div>
     </section>

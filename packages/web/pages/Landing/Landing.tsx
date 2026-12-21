@@ -12,6 +12,7 @@ import {
   ProblemSection,
   ReferenceCompanies,
   SalesFAQ,
+  TagsSection,
 } from "./components/SalesSections";
 import LeadForm from "./components/LeadForm";
 import Footer from "./components/Footer";
@@ -21,6 +22,7 @@ import { useScrollReveal } from "./useScrollReveal";
 import "./landing.css";
 import "./consult.css";
 import "./orbit.css";
+import "./tags.css";
 export default function Landing() {
   const [mode, setMode] = useState<OperationMode>("integrated");
   const root = useRef<HTMLDivElement>(null);
@@ -61,6 +63,7 @@ export default function Landing() {
         <ScrollStory />
         <ProblemSection />
         <RecoveryStory />
+        <TagsSection />
         <OperationPreview />
         <GrowthSection />
         <DiagnosticSteps />
