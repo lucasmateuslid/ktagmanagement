@@ -4,6 +4,7 @@ import Navbar from "./components/Navbar";
 import HeroSection from "./components/HeroSection";
 import ScrollStory from "./components/ScrollStory";
 import RecoveryStory from "./components/RecoveryStory";
+import { AboutSection, ProofBar } from "./components/AboutSections";
 import OperationPreview from "./components/OperationPreview";
 import {
   DiagnosticSteps,
@@ -25,6 +26,7 @@ import "./consult.css";
 import "./orbit.css";
 import "./tags.css";
 import "./differentials.css";
+import "./about.css";
 export default function Landing() {
   const [mode, setMode] = useState<OperationMode>("integrated");
   const root = useRef<HTMLDivElement>(null);
@@ -61,6 +63,7 @@ export default function Landing() {
       <Navbar />
       <main id="conteudo">
         <HeroSection />
+        <ProofBar />
         <ReferenceCompanies />
         <ScrollStory />
         <ProblemSection />
@@ -68,6 +71,7 @@ export default function Landing() {
         <TagsSection />
         <OperationPreview />
         <DifferentialsSection />
+        <AboutSection />
         <GrowthSection />
         <DiagnosticSteps />
         <OperationModes mode={mode} onModeChange={setMode} />
