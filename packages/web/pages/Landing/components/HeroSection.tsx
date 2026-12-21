@@ -1,5 +1,7 @@
+import { useEffect, useState } from "react";
 import { ArrowDown, ArrowUpRight, Check } from "lucide-react";
 import { Button } from "../../../components/ui/button";
+import { HEADLINES, headlineFromSearch } from "../headline";
 
 const SPOTS = [
   { x: 150, y: 190, r: 78, label: "Local recorrente", sub: "ponto de interesse" },
@@ -48,15 +50,17 @@ function HeroMap() {
 }
 
 export default function HeroSection() {
+  // Lê ?titulo=N só no navegador, para o HTML pré-renderizado ficar sempre na opção 1.
+  const [headline, setHeadline] = useState<(typeof HEADLINES)[number]>(HEADLINES[0]);
+  useEffect(() => setHeadline(headlineFromSearch(window.location.search)), []);
   return (
     <section id="topo" className="orbit-hero">
       <div className="sales-shell">
         <div className="orbit-hero__copy">
           <h1>
-            Chip pago sem uso. Rastreador parado.{" "}
-            <span>Veículo roubado sem recuperar.</span>
+            {headline.title} <span>{headline.accent}</span>
           </h1>
-          <p>Cada um custa dinheiro todo mês. O Monitora 360 acha e recupera.</p>
+          <p>{headline.text}</p>
           <div className="hero-actions">
             <Button asChild className="sales-button" size="lg">
               <a href="#demonstracao">
