@@ -17,6 +17,7 @@ const net = require("node:net");
 const crypto = require("node:crypto");
 const asaas = require("./asaas");
 const { maskEmail, isPayableStatus, takeCooldown } = require('./billingHelpers');
+const { singleApprovedTenant, tenantFromOrigin } = require('./tenantHelpers');
 const {
   isValidCPF,
   isValidCpfCnpj,
@@ -1271,7 +1272,23 @@ async function requireTenantAdmin(request) {
     throw new HttpsError('unauthenticated', 'Login obrigatório.');
   }
   const callerUid = request.auth.uid;
-  const tenantId = resolveTenantId(request);
+  let tenantId = resolveTenantId(request);
+  if (!tenantId) {
+    // Sem tenantId na request nem nos claims: o endereço do site que fez a chamada (subdomínio = tenant).
+    // O Origin pode ser forjado, mas ele só ESCOLHE o tenant; o check de admin abaixo vale do mesmo jeito.
+    const headers = request.rawRequest?.headers || {};
+    tenantId = tenantFromOrigin(headers.origin) || tenantFromOrigin(headers.referer);
+  }
+  if (!tenantId) {
+    // Painel admin/apex: o servidor decide pelo vínculo do uid (/identities/{uid}/memberships).
+    // Só resolve com um único vínculo aprovado.
+    const memberships = await membershipColRef(callerUid).get();
+    const picked = singleApprovedTenant(memberships.docs.map(d => ({ id: d.id, status: d.data().status })));
+    if (picked.ambiguous) {
+      throw new HttpsError('invalid-argument', 'Usuário vinculado a mais de um tenant: informe o tenantId.');
+    }
+    tenantId = picked.tenantId;
+  }
   if (!tenantId) {
     throw new HttpsError('invalid-argument', 'tenantId não informado.');
   }

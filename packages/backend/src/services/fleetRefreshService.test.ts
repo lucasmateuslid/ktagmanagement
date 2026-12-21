@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { splitFleetReport, type FleetRefreshReport } from './fleetRefreshService.js';
+import { fleetEntryPlate, splitFleetReport, withReadablePlates, type FleetRefreshReport } from './fleetRefreshService.js';
+import { encryptTenantValue } from './vehicleSearch.js';
 
 test('splits thousands of vehicle outcomes and map positions into bounded Firestore parts', () => {
   const report: FleetRefreshReport = {
@@ -14,4 +15,21 @@ test('splits thousands of vehicle outcomes and map positions into bounded Firest
   assert.ok(parts.every(part => part.vehicles.length <= 100 && part.locations.length <= 100));
   assert.deepEqual(parts.flatMap(part => part.vehicles), report.vehicles);
   assert.deepEqual(parts.flatMap(part => part.locations), report.locations);
+});
+
+test('report shows the readable plate even though the vehicle stores it encrypted', () => {
+  const stored = encryptTenantValue('tenant-a', 'ABC1D23');
+  assert.notEqual(stored, 'ABC1D23');
+  assert.equal(fleetEntryPlate('tenant-a', stored), 'ABC1D23');
+  assert.equal(fleetEntryPlate('tenant-a', 'ABC1D23'), 'ABC1D23');
+  assert.equal(fleetEntryPlate('tenant-a', ''), 'Sem placa');
+  assert.equal(fleetEntryPlate('tenant-a', undefined), 'Sem placa');
+});
+
+test('reports saved before the fix are decrypted on read and plain plates pass through', () => {
+  const report = { vehicles: [
+    { vehicleId: '1', plate: encryptTenantValue('tenant-a', 'XYZ9K88'), model: 'GOL' },
+    { vehicleId: '2', plate: 'QWE1R23', model: 'UNO' },
+  ] } as unknown as FleetRefreshReport;
+  assert.deepEqual(withReadablePlates('tenant-a', report).vehicles.map(entry => entry.plate), ['XYZ9K88', 'QWE1R23']);
 });

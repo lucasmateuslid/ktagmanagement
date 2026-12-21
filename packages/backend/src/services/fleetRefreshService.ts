@@ -7,6 +7,7 @@ import { duplicateKtagKeys, pairKtagResults, shouldSyncKtagKeys } from './ktagFl
 import { makeKtagRefreshItem, syncKtagKeysForTenant } from './ktagKeySyncService.js';
 import { addressResolverAvailable, displayAddressAt, resolveServerAddress, reusableAddressAt, samePosition } from './serverAddressResolver.js';
 import { traccarClient } from './traccarClient.js';
+import { decryptTenantValue } from './vehicleSearch.js';
 import { xadTagRepository } from '../repositories/xadtagRepository.js';
 import { toTrackedPosition } from './xadtagService.js';
 import { afterVehicleLink, canPromotePosition, canPromoteVehiclePosition, positionAgeMinutes, validPosition, withoutUndefined } from './currentPosition.js';
@@ -157,6 +158,13 @@ export type FleetRefreshReport = {
 
 const emptySummary = () => ({ totalVehicles: 0, linkedVehicles: 0, positionsUpdated: 0, addressesResolved: 0, addressesReused: 0, addressesFailed: 0, withoutPosition: 0, errors: 0 });
 const REPORT_PART_SIZE = 100;
+
+/** A placa fica cifrada no Firestore (o cadastro grava assim); o relatório mostra sempre a placa legível. */
+export const fleetEntryPlate = (tenantId: string, value: unknown) => decryptTenantValue(tenantId, value).trim() || 'Sem placa';
+
+/** Relatórios gravados antes da correção ainda trazem a placa cifrada: decifra na leitura. Texto puro passa direto. */
+export const withReadablePlates = <T extends { vehicles: FleetRefreshEntry[] }>(tenantId: string, report: T): T =>
+  ({ ...report, vehicles: (report.vehicles || []).map(entry => ({ ...entry, plate: fleetEntryPlate(tenantId, entry.plate) })) });
 
 export function splitFleetReport(report: FleetRefreshReport) {
   const count = Math.max(Math.ceil(report.vehicles.length / REPORT_PART_SIZE), Math.ceil(report.locations.length / REPORT_PART_SIZE));
@@ -490,7 +498,7 @@ export async function refreshTenantFleet(tenantId: string, trigger: 'worker' | '
         : (location === trackerLocation ? updatedTrackers.has(trackerId) : updatedTags.has(tagId)) ? 'updated' : 'unchanged';
       if (status === 'no_position') summary.withoutPosition++; if (status === 'error') summary.errors++;
       const timestamp = location ? positionTime(location) : null;
-      return { vehicleId: vehicle.id, plate: String(vehicle.get('plate') || 'Sem placa'), model: String(vehicle.get('model') || ''), tagId: location?.tagId || tagId || (trackerId ? `tracker:${trackerId}` : null),
+      return { vehicleId: vehicle.id, plate: fleetEntryPlate(tenantId, vehicle.get('plate')), model: String(vehicle.get('model') || ''), tagId: location?.tagId || tagId || (trackerId ? `tracker:${trackerId}` : null),
         tagIdentifier: tagIdentifier || (trackerId || null), provider: location?.provider || null, status, address: displayAddressAt(location),
         timestamp, ageMinutes: positionAgeMinutes(timestamp), attemptedAt: startedAt, ...(error ? { error } : {}) };
     });
@@ -524,7 +532,7 @@ export async function latestTenantFleetRefresh(tenantId: string): Promise<FleetR
     || (latest.get('busy') === true && Date.now() - Number(latest.get('startedAt') || 0) < 30 * 60_000);
   if (latest.exists) {
     const report = latest.data() as FleetRefreshReport;
-    if (busy || !report.partsRunId || !report.partsCount) return { ...report, busy, vehicles: report.vehicles || [], locations: report.locations || [] };
+    if (busy || !report.partsRunId || !report.partsCount) return withReadablePlates(tenantId, { ...report, busy, vehicles: report.vehicles || [], locations: report.locations || [] });
     const runRef = adminDb.doc(`tenants/${tenantId}/fleet_refresh_reports/${report.partsRunId}`);
     const parts: Array<{ vehicles: FleetRefreshEntry[]; locations: any[] }> = [];
     for (let index = 0; index < report.partsCount; index += 10) {
@@ -533,7 +541,7 @@ export async function latestTenantFleetRefresh(tenantId: string): Promise<FleetR
       if (reads.some(part => !part.exists)) throw new Error('Relatório incompleto; tente atualizar novamente.');
       parts.push(...reads.map(part => part.data() as { vehicles: FleetRefreshEntry[]; locations: any[] }));
     }
-    return { ...report, busy, vehicles: parts.flatMap(part => part.vehicles), locations: parts.flatMap(part => part.locations) };
+    return withReadablePlates(tenantId, { ...report, busy, vehicles: parts.flatMap(part => part.vehicles), locations: parts.flatMap(part => part.locations) });
   }
   const now = Date.now();
   return { id: randomUUID(), tenantId, trigger: 'manual', startedAt: now, completedAt: now, busy, summary: emptySummary(), vehicles: [], locations: [] };
