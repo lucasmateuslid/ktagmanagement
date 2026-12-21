@@ -1,11 +1,12 @@
 import React, { useState, useSyncExternalStore } from 'react';
 import { PackagePlus, Plus, SquareStack } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
-import { Alert, Button, ConfirmDialog, ConfirmStrongModal, EmptyState, ModuleHeader, Pagination, Select, Skeleton, useToast } from '../../components/ui';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Alert, Button, ConfirmDialog, ConfirmStrongModal, EmptyState, ModuleHeader, Pagination, SegmentedControl, Select, Skeleton, useToast } from '../../components/ui';
 import { storage } from '../../services/storage';
 import { jsonInit, trackersApi } from '../trackers/hooks/trackersApi';
 import { PAGE_SIZES } from '../trackers/utils/trackerList';
 import { ChipCards } from './components/ChipCards';
+import { ChipCostPanel } from './components/ChipCostPanel';
 import { ChipDetailsModal } from './components/ChipDetailsModal';
 import { ChipFilters } from './components/ChipFilters';
 import type { ChipActionHandlers } from './components/ChipRowActions';
@@ -26,6 +27,9 @@ export function ChipsPage() {
   const list = useChipList(data.rows);
   const exporter = useChipExport(list.filtered, list.selection.selected);
   const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const tab: 'list' | 'costs' = params.get('tab') === 'costs' ? 'costs' : 'list';
+  const [now] = useState(() => Date.now());
   const { toast } = useToast();
   const wide = useIsWide();
   const [details, setDetails] = useState<string | null>(null);
@@ -64,6 +68,10 @@ export function ChipsPage() {
       <ModuleHeader title="Lista de chips" subtitle="Linhas, operadoras, brokers e associação com os equipamentos."
         actions={<><Button type="button" variant="outline" onClick={() => navigate('/assets/chips/batch')}><PackagePlus size={16} aria-hidden /> Cadastro em lote</Button><Button type="button" onClick={() => navigate('/assets/chips/new')}><Plus size={16} aria-hidden /> Adicionar</Button></>} />
       {data.error && <Alert tone="danger" title="Não foi possível carregar" onDismiss={() => data.setError('')}>{data.error}</Alert>}
+      <SegmentedControl<'list' | 'costs'> aria-label="Seções dos chips" value={tab} className="sm:max-w-sm"
+        onChange={next => setParams(next === 'costs' ? { tab: 'costs' } : {}, { replace: true })}
+        options={[{ value: 'list', label: 'Lista' }, { value: 'costs', label: 'Custos e economia' }]} />
+      {tab === 'costs' ? <ChipCostPanel rows={data.rows} loading={data.loading} now={now} /> : (<>
       <ChipStatusSummary counts={list.counts} association={list.filters.association} loading={data.loading} onSelect={association => list.updateFilters({ association })} />
       <ChipFilters applied={list.filters} onApply={filters => list.updateFilters(filters)} suppliers={data.suppliers} />
       <ChipToolbar search={list.filters.search} onSearch={search => list.updateFilters({ search })}
@@ -84,6 +92,8 @@ export function ChipsPage() {
         </div>
         <Pagination summary={`Total de ${list.paged.total} ${list.paged.total === 1 ? 'item' : 'itens'}`} page={list.page} pageCount={list.paged.pageCount} onPrevious={() => list.setPage(list.page - 1)} onNext={() => list.setPage(list.page + 1)} />
       </div>
+
+      </>)}
 
       <ChipDetailsModal row={detailsRow} onClose={() => setDetails(null)} />
       <ConfirmDialog open={!!unlinking} onClose={() => setUnlinking(null)} onConfirm={unlink} tone="warning" title="Desassociar chip" confirmLabel="Desassociar"
