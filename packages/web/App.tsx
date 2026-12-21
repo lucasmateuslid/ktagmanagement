@@ -33,6 +33,8 @@ const Settings = lazy(() => import('./pages/Settings').then(m => ({ default: m.S
 const IntegrationsPage = lazy(() => import('./pages/settings/integrations/IntegrationsPage').then(m => ({ default: m.IntegrationsPage })));
 const IntegrationFormPage = lazy(() => import('./pages/settings/integrations/IntegrationFormPage').then(m => ({ default: m.IntegrationFormPage })));
 const Security = lazy(() => import('./pages/Security').then(m => ({ default: m.Security })));
+const Guardian = lazy(() => import('./pages/guardian/GuardianPage').then(m => ({ default: m.GuardianPage })));
+const GuardianTreatmentPage = lazy(() => import('./pages/guardian/GuardianTreatmentPage').then(m => ({ default: m.GuardianTreatmentPage })));
 const NewIncidentPage = lazy(() => import('./pages/security/NewIncidentPage').then(m => ({ default: m.NewIncidentPage })));
 const IncidentDetailPage = lazy(() => import('./pages/security/IncidentDetailPage').then(m => ({ default: m.IncidentDetailPage })));
 const Users = lazy(() => import('./pages/Users').then(m => ({ default: m.Users })));
@@ -153,6 +155,8 @@ const TenantRoutes = () => (
       <Route path="/vehicles/:id" element={<RoleProtectedRoute permission="ROUTE_VEHICLES"><VehicleDetails /></RoleProtectedRoute>} />
       <Route path="/security" element={<RoleProtectedRoute permission="ROUTE_SECURITY"><Security /></RoleProtectedRoute>} />
       <Route path="/security/new" element={<RoleProtectedRoute permission="ROUTE_SECURITY"><NewIncidentPage /></RoleProtectedRoute>} />
+      <Route path="/guardian" element={<RoleProtectedRoute permission="ROUTE_GUARDIAN"><Guardian /></RoleProtectedRoute>} />
+      <Route path="/guardian/:vehicleId" element={<RoleProtectedRoute permission="ROUTE_GUARDIAN"><GuardianTreatmentPage /></RoleProtectedRoute>} />
       <Route path="/security/incidents/:incidentId" element={<RoleProtectedRoute permission="ROUTE_SECURITY"><IncidentDetailPage /></RoleProtectedRoute>} />
       {/* /settings é acessível por qualquer usuário autenticado — a tela
           interna gateia cards por hasPermission(). */}

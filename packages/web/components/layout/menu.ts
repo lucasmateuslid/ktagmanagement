@@ -1,7 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import {
   LayoutGrid, Map, ShieldAlert, Tags, CarFront, FileText, Users, ClipboardList,
-  Calendar, Wrench, Plus, Wallet, MessageSquare, Package, Receipt, Boxes, Satellite,
+  Calendar, Wrench, Plus, Wallet, MessageSquare, Package, Receipt, Boxes, Satellite, RadioTower,
 } from 'lucide-react';
 
 export interface MenuItem {
@@ -44,6 +44,7 @@ const baseSections = (role?: string): MenuSection[] => [
     title: 'Operações',
     items: [
       { label: 'Segurança', path: '/security', icon: ShieldAlert, perm: 'ROUTE_SECURITY' },
+      { label: 'Guardião 360', path: '/guardian', icon: RadioTower, perm: 'ROUTE_GUARDIAN' },
       { label: 'Veículos', path: '/vehicles', icon: CarFront, perm: 'ROUTE_VEHICLES' },
       { label: 'Envios', path: '/envios', icon: Package, perm: 'ROUTE_SHIPMENTS', module: 'shipments' },
       { label: 'Clientes', path: '/clients', icon: Users, perm: 'ROUTE_CLIENTS' },

@@ -26,6 +26,7 @@ import { blockingRouter } from "./routes/blocking.js";
 import { vehiclesRouter } from "./routes/vehicles.js";
 import { tagsRouter } from "./routes/tags.js";
 import { securityRouter } from "./routes/security.js";
+import { guardianRouter } from "./routes/guardian.js";
 import { publicTrackingRouter } from "./routes/publicTracking.js";
 import { sgaRouter } from "./routes/sga.js";
 import { integrationsRouter } from "./routes/integrations.js";
@@ -696,6 +697,7 @@ async function startServer() {
   app.use('/api/vehicles', vehiclesRouter);
   app.use('/api/tags', tagsRouter);
   app.use('/api/security', securityRouter);
+  app.use('/api/guardian', guardianRouter);
   app.use('/api/sga', sgaRouter);
   // Credenciais de integração por tenant (cofre no servidor, segredos mascarados nas respostas).
   app.use('/api/integrations', integrationsRouter);

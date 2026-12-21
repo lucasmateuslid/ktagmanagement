@@ -34,6 +34,8 @@ const PERMISSION_GROUPS: Array<{
       { id: PERMISSIONS.SECURITY,   label: 'Segurança',          hint: 'Ver ocorrências, indicadores, mapa de calor e consultar veículos' },
       { id: PERMISSIONS.SECURITY_MANAGE, label: 'Gerenciar segurança', hint: 'Registrar roubo/furto, alterar situação e gerar links de monitoramento' },
       { id: PERMISSIONS.SECURITY_DELETE, label: 'Cancelar/excluir ocorrências', hint: 'Cancelar registros e excluir ocorrências permanentemente' },
+      { id: PERMISSIONS.GUARDIAN, label: 'Guardião 360', hint: 'Ver quais tags estão sem comunicar, há quanto tempo e as fichas de tratativa' },
+      { id: PERMISSIONS.GUARDIAN_MANAGE, label: 'Tratar veículos no Guardião', hint: 'Abrir e atualizar fichas, assumir tratativas e ajustar as faixas de alerta' },
     ],
   },
   {

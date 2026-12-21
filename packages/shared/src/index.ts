@@ -533,5 +533,6 @@ export interface ManagedTracker {
 export * from './security';
 export * from './integrations';
 export * from './communication';
+export * from './guardian';
 export * from './chip';
 export * from './scheduling';
