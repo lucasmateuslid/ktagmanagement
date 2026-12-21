@@ -59,7 +59,7 @@ describe('arquivos do guia de marca no site', () => {
     const html = readFileSync(resolve(__dirname, '../../index.html'), 'utf8');
     const manifest = JSON.parse(readFileSync(resolve(publicDir, 'site.webmanifest'), 'utf8')) as { icons: Array<{ src: string }> };
     const refs = [
-      ...[...html.matchAll(/(?:href|content)="(\/[^"#?]+\.(?:svg|png|ico|webmanifest))"/g)].map(m => m[1]),
+      ...[...html.matchAll(/(?:href|content)="(\/[^"#?]+\.(?:svg|png|ico|webmanifest))(?:\?[^"#]*)?"/g)].map(m => m[1]),
       ...manifest.icons.map(i => i.src),
     ];
     expect(refs.length).toBeGreaterThanOrEqual(6);
