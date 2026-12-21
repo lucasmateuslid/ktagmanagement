@@ -1,94 +1,62 @@
 // @vitest-environment jsdom
 import React from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  within,
-} from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import Landing from "../Landing";
-afterEach(() => {
-  cleanup();
-  vi.restoreAllMocks();
-});
-describe("fluxo comercial da landing", () => {
-  it("recomenda, sincroniza ciclos e leva a simulação ao formulário", () => {
-    render(<Landing />);
-    const quantity = screen.getByLabelText("Quantos veículos você gerencia?");
-    fireEvent.change(quantity, { target: { value: "3500" } });
-    fireEvent.click(screen.getByRole("checkbox", { name: /Gestão avançada/ }));
-    const billing = screen.getByRole("group", {
-      name: "Ciclo de cobrança da simulação",
-    });
-    fireEvent.click(within(billing).getByRole("button", { name: /Anual/ }));
-    const plansBilling = screen.getByRole("group", {
-      name: "Ciclo de cobrança dos planos",
-    });
-    expect(
-      within(plansBilling)
-        .getByRole("button", { name: /Anual/ })
-        .getAttribute("aria-pressed"),
-    ).toBe("true");
-    fireEvent.click(
-      screen.getByRole("link", { name: "Receber proposta deste plano" }),
-    );
-    expect(screen.getByRole("status").textContent).toContain(
-      "Pro · Anual · 3.500 veículos",
-    );
-    fireEvent.change(quantity, { target: { value: "" } });
-    expect(
-      screen.queryByRole("link", { name: "Receber proposta deste plano" }),
-    ).toBeNull();
-    expect(screen.getByRole("alert").textContent).toContain(
-      "quantidade inteira",
-    );
-  });
-  it("alterna a visualização de chips e gerencia menu mobile com Escape", () => {
-    render(<Landing />);
-    fireEvent.click(screen.getByRole("button", { name: "Chips" }));
-    expect(screen.getByRole("table").textContent).toContain("Ocioso");
-    expect(
-      screen.getByText("Menos linhas esquecidas. Mais controle."),
-    ).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Abrir menu" }));
-    expect(
-      screen.getByRole("navigation", { name: "Navegação mobile" }),
-    ).toBeTruthy();
-    fireEvent.keyDown(document, { key: "Escape" });
-    expect(
-      screen.queryByRole("navigation", { name: "Navegação mobile" }),
-    ).toBeNull();
-  });
-  it("valida o telefone antes de preparar o WhatsApp, sem transmissão no teste", () => {
-    const open = vi.spyOn(window, "open").mockReturnValue(null);
+afterEach(cleanup);
+describe("landing consultiva", () => {
+  it("promete o diagnóstico e não mostra preço em lugar nenhum", () => {
     const { container } = render(<Landing />);
-    fireEvent.change(screen.getByLabelText("Seu nome"), {
-      target: { value: "Pessoa Teste" },
-    });
-    fireEvent.change(screen.getByLabelText("Empresa"), {
-      target: { value: "Empresa Teste" },
-    });
-    fireEvent.change(screen.getByLabelText("E-mail corporativo"), {
-      target: { value: "teste@example.com" },
-    });
-    fireEvent.change(screen.getByLabelText("WhatsApp"), {
-      target: { value: "123" },
-    });
-    fireEvent.submit(container.querySelector("form")!);
-    expect(open).not.toHaveBeenCalled();
-    fireEvent.change(screen.getByLabelText("WhatsApp"), {
-      target: { value: "84999999999" },
-    });
-    fireEvent.submit(container.querySelector("form")!);
-    expect(open).toHaveBeenCalledWith(
-      expect.stringContaining("https://wa.me/558440028922?text="),
-      "_blank",
-      "noopener,noreferrer",
-    );
     expect(
-      screen.getByRole("link", { name: /Se o WhatsApp não abriu/ }),
-    ).toBeTruthy();
+      screen.getByRole("heading", { level: 1 }).textContent,
+    ).toContain("Feito para rastrear veículos.");
+    // Valores de veículos recuperados (exemplo ilustrativo) ficam em [data-recovery]; o resto não pode ter preço.
+    const clone = container.cloneNode(true) as HTMLElement;
+    clone.querySelectorAll("[data-recovery]").forEach((node) => node.remove());
+    expect(clone.textContent ?? "").not.toMatch(/R\$|\/mês|Simulador|Planos/i);
+    const exact = screen.getAllByRole("link", {
+      name: /diagnóstico grátis da minha operação/i,
+    });
+    expect(exact.length).toBeGreaterThanOrEqual(1);
+    const toForm = container.querySelectorAll('a[href="#demonstracao"]');
+    expect(toForm.length).toBeGreaterThanOrEqual(5);
+  });
+  it("mostra os logos da prova social com texto alternativo", () => {
+    render(<Landing />);
+    expect(screen.getByAltText("Logo da Lock Proteção Veicular")).toBeTruthy();
+    expect(screen.getByAltText("Logo da Mercosul Proteção Veicular")).toBeTruthy();
+  });
+  it("escolher o modo de uso muda o resumo do formulário", () => {
+    render(<Landing />);
+    fireEvent.click(screen.getByRole("button", { name: /Não tem\? Comece completo/ }));
+    expect(screen.getAllByText(/Monitora 360 como sistema de rastreamento/).length).toBeGreaterThan(0);
+  });
+  it("lista as conexões pedidas e não cita Traccar nem K-TAG", () => {
+    const { container } = render(<Landing />);
+    const strip = container.querySelector(".integration-strip")!;
+    const names = Array.from(strip.querySelectorAll("strong")).map(
+      (node) => node.textContent,
+    );
+    expect(names).toEqual(["SGA", "Ileva", "Rastrosystem", "RedeVeiculos", "Siprov"]);
+    expect(container.textContent).not.toMatch(/Traccar|K-TAG/i);
+  });
+  it("o formulário pergunta uma coisa por vez e termina no WhatsApp", () => {
+    render(<Landing />);
+    const answer = (label: RegExp, value: string, button: RegExp) => {
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+      fireEvent.click(screen.getByRole("button", { name: button }));
+    };
+    fireEvent.click(screen.getByRole("button", { name: /^Continuar/ }));
+    expect(screen.getByRole("alert").textContent).toContain("nome");
+    answer(/Seu nome/, "Lucas Silva", /^Continuar/);
+    answer(/Empresa ou associação/, "Proteção Sul", /^Continuar/);
+    answer(/Cidade onde opera/, "Natal/RN", /^Continuar/);
+    answer(/WhatsApp com DDD/, "84999999999", /^Continuar/);
+    expect(screen.getByRole("heading", { name: "Nos conte a sua dor." })).toBeTruthy();
+    answer(/O que mais pesa/, "Pago chip parado todo mês", /^Finalizar/);
+    expect(screen.getByRole("heading", { name: "Agora vem falar com a gente." })).toBeTruthy();
+    const link = screen.getByRole("link", { name: /Falar com a equipe no WhatsApp/ });
+    expect(link.getAttribute("href")).toMatch(/^https:\/\/wa\.me\/558440028922\?text=/);
+    expect(decodeURIComponent(link.getAttribute("href")!)).toContain("Cidade onde opera: Natal/RN");
   });
 });

@@ -4,9 +4,9 @@ import { Button } from "../../../components/ui/button";
 import BrandMark from "./BrandMark";
 const NAV_ITEMS = [
   ["Plataforma", "#produto"],
-  ["Como funciona", "#como-funciona"],
-  ["Simulador", "#simulador"],
-  ["Planos", "#planos"],
+  ["Diagnóstico", "#diagnostico"],
+  ["Integrações", "#modos"],
+  ["Dúvidas", "#faq"],
 ] as const;
 export default function Navbar() {
   const [open, setOpen] = useState(false);
@@ -35,7 +35,7 @@ export default function Navbar() {
         </nav>
         <Button asChild className="sales-button sales-nav__cta">
           <a href="#demonstracao">
-            Falar com especialista <ArrowUpRight size={16} />
+            Quero meu diagnóstico <ArrowUpRight size={16} />
           </a>
         </Button>
         <button
@@ -62,7 +62,7 @@ export default function Navbar() {
           </a>
         ))}
         <a href="#demonstracao" onClick={() => setOpen(false)}>
-          Falar com especialista <ArrowUpRight size={16} />
+          Quero meu diagnóstico <ArrowUpRight size={16} />
         </a>
       </nav>
     </header>
