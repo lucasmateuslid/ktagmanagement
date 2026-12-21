@@ -53,7 +53,7 @@ export default function HeroSection() {
       <div className="sales-shell">
         <div className="orbit-hero__copy">
           <h1>
-            Feito para recuperar veículos.{" "}
+            Feito para rastrear veículos.{" "}
             <span>Pensado para fortalecer a sua operação.</span>
           </h1>
           <p>

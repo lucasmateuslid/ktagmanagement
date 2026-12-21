@@ -7,6 +7,7 @@ import RecoveryStory from "./components/RecoveryStory";
 import OperationPreview from "./components/OperationPreview";
 import {
   DiagnosticSteps,
+  DifferentialsSection,
   GrowthSection,
   OperationModes,
   ProblemSection,
@@ -23,6 +24,7 @@ import "./landing.css";
 import "./consult.css";
 import "./orbit.css";
 import "./tags.css";
+import "./differentials.css";
 export default function Landing() {
   const [mode, setMode] = useState<OperationMode>("integrated");
   const root = useRef<HTMLDivElement>(null);
@@ -65,6 +67,7 @@ export default function Landing() {
         <RecoveryStory />
         <TagsSection />
         <OperationPreview />
+        <DifferentialsSection />
         <GrowthSection />
         <DiagnosticSteps />
         <OperationModes mode={mode} onModeChange={setMode} />

@@ -3,8 +3,16 @@ import {
   ArrowUpRight,
   Check,
   ChevronDown,
+  Boxes,
   Cpu,
   Link2Off,
+  Wrench,
+  ShieldAlert,
+  QrCode,
+  Palette,
+  KanbanSquare,
+  Flame,
+  FileBarChart,
   MapPinned,
   Package,
   PackageSearch,
@@ -200,6 +208,73 @@ export function TagsSection() {
         </div>
         <div className="section-cta" data-reveal>
           <CtaButton>Quero o diagnóstico grátis das minhas tags</CtaButton>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export function DifferentialsSection() {
+  const items = [
+    {
+      icon: ShieldAlert,
+      title: "Centro de Segurança",
+      text: "Sinistros, consulta de veículos e inteligência de recuperação reunidos em uma única tela.",
+    },
+    {
+      icon: Flame,
+      title: "Pontos de calor",
+      text: "Com o veículo marcado como roubado, o sistema mapeia pontos de interesse e mostra onde ele fica parado.",
+    },
+    {
+      icon: KanbanSquare,
+      title: "Central de agendamentos",
+      text: "Instalações, manutenções e retiradas em quadro Kanban, com status e responsável de cada serviço.",
+    },
+    {
+      icon: Wrench,
+      title: "Gestão de técnicos",
+      text: "Escalas, regiões, valores e financeiro da equipe externa, sem procurar técnico no WhatsApp.",
+    },
+    {
+      icon: Palette,
+      title: "A sua marca",
+      text: "White-label por subdomínio: cada empresa com a sua logo, o seu nome e as suas cores.",
+    },
+    {
+      icon: Boxes,
+      title: "Estoque conectado",
+      text: "Cada rastreador, chip e tag com status e vínculo, do estoque até o veículo.",
+    },
+    {
+      icon: QrCode,
+      title: "Mensalidade com Pix",
+      text: "Cobrança da mensalidade por Pix, boleto ou cartão, direto pela plataforma.",
+    },
+    {
+      icon: FileBarChart,
+      title: "Relatórios e auditoria",
+      text: "Relatórios da operação e trilha de auditoria de quem fez o quê.",
+    },
+  ];
+  return (
+    <section id="diferenciais" className="sales-section diff-section" aria-labelledby="diff-title">
+      <div className="sales-shell">
+        <div className="diff-heading" data-reveal>
+          <span className="diff-heading__ghost" aria-hidden="true">Nossos diferenciais</span>
+          <h2 id="diff-title">Nossos diferenciais</h2>
+        </div>
+        <ul className="diff-grid">
+          {items.map(({ icon: Icon, title, text }, i) => (
+            <li key={title} data-reveal style={stagger(i % 4)}>
+              <Icon size={30} strokeWidth={1.5} aria-hidden="true" />
+              <h3>{title}</h3>
+              <p>{text}</p>
+            </li>
+          ))}
+        </ul>
+        <div className="section-cta" data-reveal>
+          <CtaButton>Quero conhecer na prática</CtaButton>
         </div>
       </div>
     </section>

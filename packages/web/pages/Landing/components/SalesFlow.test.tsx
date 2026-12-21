@@ -9,7 +9,7 @@ describe("landing consultiva", () => {
     const { container } = render(<Landing />);
     expect(
       screen.getByRole("heading", { level: 1 }).textContent,
-    ).toContain("Feito para recuperar veículos.");
+    ).toContain("Feito para rastrear veículos.");
     // Valores de veículos recuperados (exemplo ilustrativo) ficam em [data-recovery]; o resto não pode ter preço.
     const clone = container.cloneNode(true) as HTMLElement;
     clone.querySelectorAll("[data-recovery]").forEach((node) => node.remove());
