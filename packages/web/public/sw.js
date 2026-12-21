@@ -7,8 +7,9 @@ self.addEventListener('push', function(event) {
     
     const options = {
       body: data.body,
-      icon: data.icon || '/vite.svg',
-      badge: data.icon || '/vite.svg', // Ícone monocromático para Android/Barra de tarefas
+      icon: data.icon || '/icon-192.png',
+      // Monocromático (só a silhueta importa) para a barra de status do Android.
+      badge: '/brand/png/simbolo-mono-branco-512.png',
       vibrate: [100, 50, 100],
       data: {
         url: data.url || '/'

@@ -1,5 +1,5 @@
 export const BRAND = {
-  name: 'KTagFinder',
+  name: 'Monitora 360',
   domain: 'ktagfinder.app',
   whatsapp: '558440028922',
   primaryColor: '#f59e0b',

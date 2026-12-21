@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { BottomNav, type BottomNavItem } from '../../components/ui/bottom-nav';
 import { IconButton } from '../../components/ui/icon-button';
+import { MonitoraLogo } from '../../components/ui/monitora-logo';
 import { Drawer } from '../../components/layout/Drawer';
 import { NavGroup, NavLinkItem } from '../../components/layout/nav';
 import { isPathActive } from '../../components/layout/menu';
@@ -163,10 +164,11 @@ const AdminSidebarContent = ({
 }: AdminSidebarContentProps) => (
   <>
     <div className={cn('flex items-center gap-3 border-b border-line px-4 py-4', collapsed && 'justify-center px-2', inDrawer && 'pr-14')}>
-      <img src="/brand/logo-mark.svg" alt="" className="h-10 w-10 shrink-0 object-contain" />
-      {!collapsed && (
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold text-fg-1">Monitora 360</p>
+      {collapsed ? (
+        <MonitoraLogo variant="symbol" width={32} />
+      ) : (
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <MonitoraLogo variant="horizontal" width={148} />
           <p className="text-caption text-fg-2">Super admin</p>
         </div>
       )}

@@ -27,6 +27,8 @@ export type { IconButtonProps } from './icon-button';
 export { Input, inputClassName } from './input';
 export type { InputProps } from './input';
 export { Modal } from './modal';
+export { MonitoraLogo, monitoraLogoSrc, clampLogoWidth, MIN_LOGO_WIDTH } from './monitora-logo';
+export type { MonitoraLogoProps, MonitoraLogoVariant, MonitoraLogoTone, MonitoraLogoMono } from './monitora-logo';
 export { PageContainer, PageHeader, StatsGrid } from './page-container';
 export { Detail, Eyebrow, IconTile, KpiCard, SectionHeader, StatusDot } from './primitives';
 export { ProgressBar, UsageBadge } from './progress-bar';

@@ -1,0 +1,11 @@
+:root {
+  /* Monitora 360 — cores da marca */
+  --m360-ambar: #F59E0B;        /* laranja em fundo escuro */
+  --m360-ambar-claro: #D97706;  /* laranja em fundo claro */
+  --m360-tinta: #18181B;        /* preto do símbolo e do texto */
+  --m360-fundo-escuro: #09090B;
+  --m360-branco: #FFFFFF;
+  --m360-cinza: #71717A;        /* slogan em fundo claro */
+  --m360-cinza-escuro: #A1A1AA; /* slogan em fundo escuro */
+  --m360-fonte: "Manrope", system-ui, sans-serif; /* peso 800 no nome */
+}

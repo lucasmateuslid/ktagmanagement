@@ -38,7 +38,7 @@ export function buildWhatsAppLeadUrl(
       : null;
   const cents = estimate?.monthlyCents ?? null;
   const message = [
-    "Olá! Quero conhecer o Monitora360.",
+    "Olá! Quero conhecer o Monitora 360.",
     "",
     `Nome: ${lead.name.trim()}`,
     `Empresa: ${lead.company.trim()}`,

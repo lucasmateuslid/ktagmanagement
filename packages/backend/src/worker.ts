@@ -75,7 +75,7 @@ async function notifySuspendedTenant(tenantId: string) {
   const targets = new Set(users.docs.filter(doc => doc.get('notificationPreferences.billingUpdates') !== false).map(doc => String(doc.get('id') || doc.id)));
   if (!targets.size) return;
   const subscriptions = await adminDb.collection('push_subscriptions').where('tenantId', '==', tenantId).get();
-  const payload = JSON.stringify({ title: 'Empresa suspensa por inadimplência', body: 'Seu acesso foi suspenso por fatura em atraso há mais de 7 dias. Regularize para reativar.', url: '/#/billing', icon: 'https://cdn-icons-png.flaticon.com/512/854/854878.png' });
+  const payload = JSON.stringify({ title: 'Empresa suspensa por inadimplência', body: 'Seu acesso foi suspenso por fatura em atraso há mais de 7 dias. Regularize para reativar.', url: '/#/billing', icon: '/icon-192.png' });
   await Promise.all(subscriptions.docs.filter(doc => targets.has(String(doc.get('userId') || ''))).map(async doc => {
     try { await webpush.sendNotification(doc.get('subscription'), payload); }
     catch (error: any) { if (error?.statusCode === 404 || error?.statusCode === 410) await doc.ref.delete(); else console.error(JSON.stringify({ event: 'billing.push.failed', tenantId, error: error?.message || String(error) })); }

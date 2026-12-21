@@ -23,7 +23,7 @@ export const AdminLogin = () => {
         className="absolute right-4 top-4"
       />
       <IdentifierFirstLogin
-        brand={{ name: 'Monitora 360', logoUrl: '/brand/logo-mark.svg', caption: 'Painel da plataforma' }}
+        brand={{ name: 'Monitora 360', logoUrl: theme === 'dark' ? '/brand/simbolo-escuro.svg' : '/brand/simbolo.svg', caption: 'Painel da plataforma' }}
         title="Entrar no painel"
         description="Acesso restrito e auditado."
         allowCpf={false}

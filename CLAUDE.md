@@ -20,6 +20,16 @@ Console operacional "mission control": carbono (zinc) + **um único acento âmba
 
 Movimento só responde a uma ação (abrir, expandir, confirmar), de 150 a 250 ms, e respeita `prefers-reduced-motion`. Brilho/gradientes decorativos continuam restritos à Landing (`pages/Landing/`); o `shadow-glow-amber` só no CTA de marca.
 
+## Marca (logo Monitora 360)
+
+Guia completo em `docs/brand/GUIA-DA-MARCA.md`; arquivos em `packages/web/public/brand/` (SVG e `png/`) e ícones/manifesto na raiz de `public/`.
+
+- **Sempre** `<MonitoraLogo variant="horizontal|slogan|vertical|name|symbol">` (`components/ui`). Ele troca a versão clara/escura pelo tema, ou fixe com `tone="on-light|on-dark"`, e aplica os mínimos do guia (horizontal 120 px, slogan 180, símbolo 24). Nunca digite "monitora360" em texto nem aponte para SVG na mão.
+- **Whitelabel vence:** logo, nome e `--theme-primary` do tenant têm prioridade; a logo Monitora 360 é só o padrão quando o tenant não definiu a dele.
+- Cores da logo são fixas (`--m360-ambar`, `--m360-ambar-claro` etc. em `index.css`), separadas do acento da UI. Em fundo branco a logo usa `#D97706`, nunca `#F59E0B`.
+- Não: trocar as cores dos pontos, separar "monitora" de "360", esticar/girar, pôr a logo direto sobre foto (use faixa escura ou a versão `mono`).
+- Grafia do nome: **Monitora 360** (com espaço).
+
 ## Tokens (use os semânticos, nunca cores cruas)
 
 - **Acento:** `bg-accent`, `bg-accent-hover`, `text-accent`, `text-fg-on-accent` (sólido). Tint/borda com opacidade: `bg-primary-500/10`, `border-primary-500/30`, `ring-primary-500/30` (`accent/10` **não funciona**: `var()` não aceita modificador de opacidade). `primary-*` é interceptado pelo whitelabel (`--theme-primary`). **Nunca** `amber-*`.

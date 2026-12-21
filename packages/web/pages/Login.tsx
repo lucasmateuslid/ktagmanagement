@@ -90,7 +90,7 @@ export const Login = () => {
   }
 
   const name = branding?.name || tenant?.name || PLATFORM_NAME;
-  const logoUrl = pickBrandLogo(branding, theme, theme === 'dark' ? '/brand/logo-mark-dark.svg' : '/brand/logo-mark.svg');
+  const logoUrl = pickBrandLogo(branding, theme, theme === 'dark' ? '/brand/simbolo-escuro.svg' : '/brand/simbolo.svg');
   const customBrand = name !== PLATFORM_NAME;
 
   return (

@@ -32,6 +32,16 @@
     --m360-primary-950: #451a03;
     --m360-primary-bright: #FFC800;
 
+    /* Cores FIXAS da logo (guia da marca, docs/brand/cores.css). Não seguem o
+       whitelabel: servem a logo, o OG e os ícones. Para a UI use accent/primary-*. */
+    --m360-ambar:        #F59E0B; /* ponto da logo em fundo escuro */
+    --m360-ambar-claro:  #D97706; /* ponto da logo em fundo claro (o âmbar fica fraco no branco: 2,2:1) */
+    --m360-tinta:        #18181B; /* M e "monitora" */
+    --m360-fundo-escuro: #09090B; /* fundo escuro e theme-color do app */
+    --m360-branco:       #FFFFFF;
+    --m360-cinza:        #71717A; /* slogan em fundo claro */
+    --m360-cinza-escuro: #A1A1AA; /* slogan em fundo escuro */
+
     /* Palette crua — carbon (zinc). 450 existe só para o fg-3 do tema escuro (AA). */
     --m360-zinc-50:  #fafafa;
     --m360-zinc-100: #f4f4f5;

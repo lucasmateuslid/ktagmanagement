@@ -12,6 +12,7 @@ import {
   Signal,
   WalletCards,
 } from "lucide-react";
+import { MonitoraLogo } from "../../../components/ui/monitora-logo";
 const VIEWS = [
   {
     id: "tracking",
@@ -250,10 +251,7 @@ export function OperationWindow({ view = "tracking" }: { view?: View }) {
     <div className="operation-window">
       <div className="operation-topbar">
         <div>
-          <img src="/brand/logo-mark.svg" alt="" width="22" height="22" />
-          <strong>
-            monitora<span>360</span>
-          </strong>
+          <MonitoraLogo variant="horizontal" tone="on-dark" width={120} />
         </div>
         <span>
           <i /> CENTRAL DE OPERAÇÕES

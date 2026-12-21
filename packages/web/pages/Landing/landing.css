@@ -157,20 +157,6 @@
   flex-shrink: 0;
   color: var(--fg-1);
 }
-.sales-brand > span {
-  font: 800 23px/1 var(--font-display);
-  letter-spacing: -0.065em;
-}
-.sales-brand > span > span {
-  color: var(--m360-primary-600);
-}
-.sales-brand small {
-  display: block;
-  margin-top: 7px;
-  font: 700 7px/1 var(--font-sans);
-  letter-spacing: 0.15em;
-  color: var(--fg-2);
-}
 .sales-nav__links {
   display: flex;
   align-items: center;
@@ -1876,16 +1862,6 @@
     font-size: 8px;
     letter-spacing: 0.14em;
   }
-  .sales-brand > span {
-    font-size: 21px;
-  }
-  .sales-brand img {
-    width: 32px;
-    height: 32px;
-  }
-  .sales-brand small {
-    font-size: 6px;
-  }
   .sales-hero h1 {
     font-size: clamp(43px, 11.4vw, 54px);
   }
@@ -1929,12 +1905,9 @@
   .operation-topbar > span:not(.operation-avatar) {
     font-size: 5px;
   }
-  .operation-topbar strong {
-    font-size: 10px;
-  }
   .operation-topbar img {
-    width: 18px;
-    height: 18px;
+    width: 120px;
+    height: auto;
   }
   .operation-body {
     grid-template-columns: 1fr;
