@@ -13,10 +13,10 @@
     </script>
     <title>Monitora 360</title>
     
-    <!-- Fonts: Manrope for headings, Inter for UI -->
+    <!-- Fonts (estilo Lock): Manrope (600-800) para títulos e KPI, Inter (400-900) para a UI -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300..900&family=Manrope:wght@400..800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
 
     <!-- Leaflet CSS -->
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
@@ -40,7 +40,7 @@
         border-radius: 50%;
         background-color: #f59e0b;
         color: #000;
-        font-weight: 900;
+        font-weight: 700;
         font-family: 'Manrope', sans-serif;
         font-size: 12px;
         display: flex;
@@ -51,7 +51,7 @@
       }
     </style>
 </head>
-  <body class="bg-zinc-100 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 transition-colors duration-200 antialiased selection:bg-primary-500/30 selection:text-primary-500">
+  <body class="bg-app text-fg-1 antialiased selection:bg-primary-500/30 selection:text-primary-500">
     <div id="root"></div>
     <script>
       // Fix for "Cannot set property fetch of #<Window> which has only a getter"

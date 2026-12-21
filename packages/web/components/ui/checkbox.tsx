@@ -18,10 +18,12 @@ export interface CheckboxProps {
   name?: string;
   children?: React.ReactNode;
   className?: string;
+  /** Nome acessível quando não há texto (children). */
+  'aria-label'?: string;
 }
 
 export const Checkbox = React.forwardRef<HTMLButtonElement, CheckboxProps>(
-  ({ checked = false, onChange, disabled, indeterminate, id, name, children, className }, ref) => {
+  ({ checked = false, onChange, disabled, indeterminate, id, name, children, className, 'aria-label': ariaLabel }, ref) => {
     const state: RxCheckbox.CheckedState = indeterminate
       ? 'indeterminate'
       : checked;
@@ -39,6 +41,7 @@ export const Checkbox = React.forwardRef<HTMLButtonElement, CheckboxProps>(
           ref={ref}
           id={id}
           name={name}
+          aria-label={ariaLabel}
           checked={state}
           disabled={disabled}
           onCheckedChange={(v) => {
@@ -46,12 +49,11 @@ export const Checkbox = React.forwardRef<HTMLButtonElement, CheckboxProps>(
             onChange?.(v === true);
           }}
           className={cn(
-            'shrink-0 h-5 w-5 rounded border border-line bg-surface-2',
-            'inline-flex items-center justify-center transition-colors',
-            'data-[state=checked]:bg-primary-500 data-[state=checked]:border-primary-500',
-            'data-[state=indeterminate]:bg-primary-500 data-[state=indeterminate]:border-primary-500',
-            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 focus-visible:ring-offset-1 focus-visible:ring-offset-surface',
-            'group-hover:border-primary-500/50',
+            'shrink-0 h-5 w-5 rounded border border-line-strong bg-surface-2',
+            'inline-flex items-center justify-center transition-colors duration-quick',
+            'data-[state=checked]:bg-accent data-[state=checked]:border-accent',
+            'data-[state=indeterminate]:bg-accent data-[state=indeterminate]:border-accent',
+            'group-hover:border-accent',
           )}
         >
           <RxCheckbox.Indicator>

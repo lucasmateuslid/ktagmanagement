@@ -64,23 +64,23 @@ export const IncidentsTab: React.FC<Props> = ({ incidents, companies, loading, r
     <div className="space-y-8">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard className="p-6">
-          <div className="flex items-start justify-between"><span className="m-eyebrow">Em aberto</span><Clock size={18} className="text-primary-500" aria-hidden /></div>
-          {loading ? <Skeleton className="mt-4 h-10 w-24" /> : <p className="mt-4 font-display text-4xl font-black text-fg-1">{kpis.open.count}</p>}
+          <div className="flex items-start justify-between"><span className="text-caption text-fg-2">Em aberto</span><Clock size={18} className="text-primary-500" aria-hidden /></div>
+          {loading ? <Skeleton className="mt-4 h-10 w-24" /> : <p className="mt-4 font-display text-4xl font-semibold text-fg-1">{kpis.open.count}</p>}
           <p className="mt-1 text-caption text-fg-2">{formatMoney(kpis.open.value)} ainda em risco</p>
         </KpiCard>
         <KpiCard className="p-6">
-          <div className="flex items-start justify-between"><span className="m-eyebrow">Recuperados</span><CheckCircle2 size={18} className="text-success" aria-hidden /></div>
-          {loading ? <Skeleton className="mt-4 h-10 w-24" /> : <p className="mt-4 font-display text-4xl font-black text-fg-1">{kpis.recovered.count}</p>}
+          <div className="flex items-start justify-between"><span className="text-caption text-fg-2">Recuperados</span><CheckCircle2 size={18} className="text-success" aria-hidden /></div>
+          {loading ? <Skeleton className="mt-4 h-10 w-24" /> : <p className="mt-4 font-display text-4xl font-semibold text-fg-1">{kpis.recovered.count}</p>}
           <p className="mt-1 text-caption text-fg-2">{formatMoney(kpis.recovered.value)} salvos · taxa {kpis.recoveryRateByCount === null ? '—' : `${kpis.recoveryRateByCount.toFixed(1).replace('.', ',')}%`}</p>
         </KpiCard>
         <KpiCard className="p-6">
-          <div className="flex items-start justify-between"><span className="m-eyebrow">Perda total</span><TrendingDown size={18} className="text-danger" aria-hidden /></div>
-          {loading ? <Skeleton className="mt-4 h-10 w-24" /> : <p className="mt-4 font-display text-4xl font-black text-fg-1">{kpis.lost.count}</p>}
+          <div className="flex items-start justify-between"><span className="text-caption text-fg-2">Perda total</span><TrendingDown size={18} className="text-danger" aria-hidden /></div>
+          {loading ? <Skeleton className="mt-4 h-10 w-24" /> : <p className="mt-4 font-display text-4xl font-semibold text-fg-1">{kpis.lost.count}</p>}
           <p className="mt-1 text-caption text-fg-2">{formatMoney(kpis.lost.value)} de prejuízo</p>
         </KpiCard>
         <KpiCard className="p-6">
-          <div className="flex items-start justify-between"><span className="m-eyebrow">Tempo médio de recuperação</span><Timer size={18} className="text-info" aria-hidden /></div>
-          {loading ? <Skeleton className="mt-4 h-10 w-32" /> : <p className="mt-4 font-display text-4xl font-black text-fg-1">{formatDuration(recovery.meanMs, unit)}</p>}
+          <div className="flex items-start justify-between"><span className="text-caption text-fg-2">Tempo médio de recuperação</span><Timer size={18} className="text-info" aria-hidden /></div>
+          {loading ? <Skeleton className="mt-4 h-10 w-32" /> : <p className="mt-4 font-display text-4xl font-semibold text-fg-1">{formatDuration(recovery.meanMs, unit)}</p>}
           <p className="mt-1 text-caption text-fg-2">Mediana {formatDuration(recovery.medianMs, unit)} · {recovery.sample} {recovery.sample === 1 ? 'caso' : 'casos'}</p>
           <SegmentedControl<DurationUnit>
             aria-label="Unidade do tempo médio"
@@ -121,17 +121,17 @@ export const IncidentsTab: React.FC<Props> = ({ incidents, companies, loading, r
                     className="rounded-2xl border border-line bg-surface p-5 text-left shadow-sm transition-colors hover:border-danger/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
                   >
                     <div className="flex items-start justify-between gap-3">
-                      <span className="font-mono text-xl font-black tracking-widest text-fg-1">{item.vehiclePlate}</span>
+                      <span className="font-mono text-xl font-semibold tracking-wide text-fg-1">{item.vehiclePlate}</span>
                       <div className="flex flex-wrap justify-end gap-1.5">
                         <Badge tone="red">{incidentTypeLabel(item.type)}</Badge>
                         {urgency && <Badge tone={urgency.tone}>{urgency.label}</Badge>}
                       </div>
                     </div>
-                    <p className="mt-1 truncate text-caption font-semibold uppercase text-fg-2">{item.vehicleModel || 'Modelo não informado'}</p>
+                    <p className="mt-1 truncate text-caption text-fg-2">{item.vehicleModel || 'Modelo não informado'}</p>
                     {item.clientName && <p className="truncate text-caption text-fg-3">{item.clientName}</p>}
                     <dl className="mt-4 grid grid-cols-2 gap-3">
-                      <div><dt className="m-eyebrow">Aberto há</dt><dd className="mt-1 text-sm font-bold text-fg-1">{daysSince(item.timestamp)} d</dd></div>
-                      <div><dt className="m-eyebrow">Sinistrado</dt><dd className="mt-1 text-sm font-bold text-fg-1">{formatMoney(item.stolenValue)}</dd></div>
+                      <div><dt className="text-caption text-fg-2">Aberto há</dt><dd className="mt-1 text-sm font-bold text-fg-1">{daysSince(item.timestamp)} d</dd></div>
+                      <div><dt className="text-caption text-fg-2">Sinistrado</dt><dd className="mt-1 text-sm font-bold text-fg-1">{formatMoney(item.stolenValue)}</dd></div>
                     </dl>
                     <p className="mt-3 truncate text-caption text-fg-3">{item.occurrenceLocation?.address || item.location?.address || 'Local não informado'}</p>
                   </button>
@@ -165,7 +165,7 @@ export const IncidentsTab: React.FC<Props> = ({ incidents, companies, loading, r
               <caption className="sr-only">Histórico de ocorrências encerradas</caption>
               <thead className="bg-surface-2">
                 <tr>{['Veículo', 'Tipo / B.O.', 'Sinistrado', 'Tempo até recuperar', 'Encerrado em', 'Situação'].map(head => (
-                  <th key={head} scope="col" className="px-4 py-3 text-label-xs uppercase text-fg-3">{head}</th>
+                  <th key={head} scope="col" className="px-4 py-3 text-caption font-medium text-fg-2">{head}</th>
                 ))}</tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -176,8 +176,8 @@ export const IncidentsTab: React.FC<Props> = ({ incidents, companies, loading, r
                     <tr key={item.id} className="hover:bg-surface-2">
                       <td className="px-4 py-3">
                         <button type="button" onClick={() => open_(item.id)} className="rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
-                          <span className="block font-mono text-sm font-black tracking-wider text-fg-1">{item.vehiclePlate}</span>
-                          <span className="block max-w-56 truncate text-caption uppercase text-fg-2">{item.vehicleModel}</span>
+                          <span className="block font-mono text-sm font-semibold tracking-wide text-fg-1">{item.vehiclePlate}</span>
+                          <span className="block max-w-56 truncate text-caption text-fg-2">{item.vehicleModel}</span>
                         </button>
                       </td>
                       <td className="px-4 py-3 text-caption text-fg-2"><span className="block font-semibold text-fg-1">{incidentTypeLabel(item.type)}</span>B.O. {item.policeReport || '—'}</td>

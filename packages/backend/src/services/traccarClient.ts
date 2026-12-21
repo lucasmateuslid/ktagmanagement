@@ -62,6 +62,7 @@ export class TraccarClient {
     const devices = await this.request<TraccarDevice[]>(`/devices?uniqueId=${encodeURIComponent(uniqueId)}`, { operation: 'findDeviceByUniqueId' });
     return devices.find(device => device.uniqueId === uniqueId) ?? null;
   }
+  getDevices() { return this.request<TraccarDevice[]>('/devices', { operation: 'getDevices' }); }
   getDevice(id: number) { return this.request<TraccarDevice>(`/devices/${id}`, { operation: 'getDevice' }); }
   createDevice(input: Omit<TraccarDevice, 'id' | 'status'>) { return this.request<TraccarDevice>('/devices', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input), operation: 'createDevice' }); }
   updateDevice(id: number, input: Partial<TraccarDevice>) { return this.request<TraccarDevice>(`/devices/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input), operation: 'updateDevice' }); }

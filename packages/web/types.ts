@@ -1,3 +1,4 @@
+import type { ProviderType, SchedulingManagedMember, UnavailabilityPeriod } from '@ktag/shared';
 
 export interface CustomRole {
   id: string;
@@ -339,6 +340,8 @@ export interface SimCard {
   supplierId?: string;
   planName?: string;
   monthlyCost: number;
+  /** Franquia de dados (MBytes), opcional. */
+  dataMb?: number;
   status: InventoryLifecycleStatus;
   trackerId?: string;
   vehicleId?: string;
@@ -739,9 +742,21 @@ export interface Technician {
   pixKey?: string;
   active: boolean;
   color?: string; 
-  serviceLocationType?: 'Ponto Fixo' | 'Domicílio';
+  serviceLocationType?: 'Ponto Fixo' | 'Domicílio' | 'Ambos';
   services?: string[]; // Lista de DeviceTypes que o técnico atende
-  unavailableDates?: string[]; // Array de datas ISO (YYYY-MM-DD)
+  /** Legado: dias inteiros sem atender (YYYY-MM-DD). A agenda lê como bloqueio de dia inteiro. */
+  unavailableDates?: string[];
+  /** Bloqueios por horário com motivo (dia, manhã, tarde ou intervalo livre). */
+  unavailabilityPeriods?: UnavailabilityPeriod[];
+  providerType?: ProviderType;
+  companyName?: string;
+  fixedServiceLocation?: { name: string; address: string; lat?: number; lng?: number };
+  /** Regiões atendidas; vazio = todas. */
+  allowedRegionIds?: string[];
+  preferredRegionIds?: string[];
+  dailyCapacity?: number;
+  /** Membros de uma gestora: cada um é uma agenda própria. */
+  managedTechnicians?: SchedulingManagedMember[];
   serviceRates?: {
     installation: number;
     maintenance: number;
@@ -826,6 +841,27 @@ export interface Schedule {
   history: ScheduleHistory[];
   createdAt: number;
   analysisStartedAt?: number; 
+  submittedAt?: number;
+  claimedAt?: number;
+  claimedById?: string;
+  claimedByName?: string;
+  /** Responsável pela análise (quem assumiu a solicitação). */
+  responsibleAdmin?: string;
+  responsibleName?: string;
+  firstConfirmedAt?: number;
+  completedAt?: number;
+  managedTechnicianId?: string;
+  managedTechnicianName?: string;
+  fixedPointId?: string;
+  estimatedServiceDurationMinutes?: number;
+  scheduledStart?: string;
+  scheduledEnd?: string;
+  operationalWindowCode?: string;
+  regionId?: string;
+  operationalValidation?: { risk?: 'VIABLE' | 'ATTENTION' | 'UNFEASIBLE' | 'CONDITIONAL'; reasons?: string[]; previousTravelMinutes?: number };
+  clientStatus?: string;
+  version?: number;
+  requestFlow?: string;
 }
 
 export type FeedbackType = 'suggestion' | 'bug' | 'improvement';

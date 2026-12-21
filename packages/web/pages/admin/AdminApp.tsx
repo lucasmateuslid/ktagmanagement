@@ -2,6 +2,7 @@ import * as React from 'react';
 import { HashRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { SystemAdminProvider, useSystemAdmin } from '../../contexts/SystemAdminContext';
 import { AdminThemeProvider } from '../../hooks/useAdminTheme';
+import { Spinner } from '../../components/ui/spinner';
 import { AdminLogin } from './AdminLogin';
 import { AdminLayout } from './AdminLayout';
 import { AdminDashboard } from './AdminDashboard';
@@ -21,10 +22,14 @@ import { AdminTraccarIntegration } from './AdminTraccarIntegration';
 
 const AdminGate = () => {
   const { admin, loading } = useSystemAdmin();
-  if (loading) {
+  // Spinner só na verificação inicial: durante o login (loading=true) a tela de login precisa
+  // continuar montada para mostrar o botão em carregamento e o erro inline.
+  const [bootstrapped, setBootstrapped] = React.useState(false);
+  if (!loading && !bootstrapped) setBootstrapped(true);
+  if (loading && !bootstrapped) {
     return (
-      <div className="min-h-screen bg-zinc-950 flex items-center justify-center">
-        <div className="w-10 h-10 border-4 border-amber-500 border-t-transparent rounded-full animate-spin" />
+      <div className="flex min-h-screen items-center justify-center bg-app text-fg-2">
+        <Spinner size={32} label="Carregando painel" />
       </div>
     );
   }

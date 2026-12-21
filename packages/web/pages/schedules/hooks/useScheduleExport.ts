@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useNotification } from '../../../contexts/NotificationContext';
 import { Schedule, Technician, User, Company } from '../../../types';
-import { calculateServiceValue, calculateScheduleTotal } from '../utils/scheduleFinancialUtils';
+import { calculateServiceValue } from '../utils/scheduleFinancialUtils';
 import { exportRowsToXlsx } from '../../../utils/excel';
 import { formatPhone } from '@ktag/shared';
 

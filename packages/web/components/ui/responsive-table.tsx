@@ -60,7 +60,7 @@ const alignClass = (a?: TableColumn<any>['align']) => {
  * - Desktop (md+): tabela tradicional com `<table>`.
  * - Mobile (<md): vira lista de cards por linha (variant=cards) ou faz scroll horizontal (variant=scroll).
  *
- * Mantém visual do app: bg-white dark:bg-zinc-900, headers uppercase font-black tracking-widest.
+ * Tokens semânticos: bg-surface, border-line; cabeçalhos em caption fg-2 (sentence case).
  */
 export function ResponsiveTable<T>({
   data,
@@ -79,19 +79,19 @@ export function ResponsiveTable<T>({
 
   const desktop = (
     <div className={cn(
-      'rounded-[24px] md:rounded-[28px] border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden',
+      'rounded-2xl border border-line bg-surface overflow-hidden',
       mobileVariant === 'cards' ? 'hidden md:block' : 'block',
     )}>
       <div className={cn(mobileVariant === 'scroll' && 'overflow-x-auto')}>
         <table className="w-full min-w-full">
-          <thead className="bg-zinc-50/60 dark:bg-zinc-950/40 border-b border-zinc-100 dark:border-zinc-800">
+          <thead className="bg-surface-2 border-b border-line">
             <tr>
               {columns.map((col) => (
                 <th
                   key={col.key}
                   style={col.width ? { width: col.width } : undefined}
                   className={cn(
-                    'text-[10px] font-black uppercase tracking-widest text-zinc-500 dark:text-zinc-400',
+                    'text-left text-caption font-medium text-fg-2',
                     cellPad,
                     alignClass(col.align),
                     hideClass(col.hideBelow),
@@ -102,10 +102,10 @@ export function ResponsiveTable<T>({
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/60">
+          <tbody className="divide-y divide-line">
             {data.length === 0 ? (
               <tr>
-                <td colSpan={columns.length} className="px-6 py-12 text-center text-zinc-400 text-xs font-bold uppercase tracking-widest">
+                <td colSpan={columns.length} className="px-6 py-12 text-center text-sm text-fg-2">
                   {emptyMessage}
                 </td>
               </tr>
@@ -114,16 +114,20 @@ export function ResponsiveTable<T>({
                 <tr
                   key={getKey(row, i)}
                   onClick={() => onRowClick?.(row, i)}
+                  tabIndex={onRowClick ? 0 : undefined}
+                  onKeyDown={onRowClick ? (e) => {
+                    if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onRowClick(row, i); }
+                  } : undefined}
                   className={cn(
-                    'transition-colors',
-                    onRowClick && 'cursor-pointer hover:bg-zinc-50 dark:hover:bg-white/5',
+                    'transition-colors duration-quick',
+                    onRowClick && 'cursor-pointer hover:bg-surface-2',
                   )}
                 >
                   {columns.map((col) => (
                     <td
                       key={col.key}
                       className={cn(
-                        'text-sm text-zinc-700 dark:text-zinc-300',
+                        'text-sm text-fg-1',
                         cellPad,
                         alignClass(col.align),
                         hideClass(col.hideBelow),
@@ -150,7 +154,7 @@ export function ResponsiveTable<T>({
       {desktop}
       <div className="md:hidden space-y-3">
         {data.length === 0 ? (
-          <div className="rounded-[24px] border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-5 py-10 text-center text-zinc-400 text-xs font-bold uppercase tracking-widest">
+          <div className="rounded-2xl border border-line bg-surface px-5 py-10 text-center text-sm text-fg-2">
             {emptyMessage}
           </div>
         ) : (
@@ -158,13 +162,19 @@ export function ResponsiveTable<T>({
             <div
               key={getKey(row, i)}
               onClick={() => onRowClick?.(row, i)}
+              // Com ações no card, elas são o ponto de interação (o card inteiro não vira botão aninhado).
+              role={onRowClick && !mobileCardActions ? 'button' : undefined}
+              tabIndex={onRowClick && !mobileCardActions ? 0 : undefined}
+              onKeyDown={onRowClick && !mobileCardActions ? (e) => {
+                if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onRowClick(row, i); }
+              } : undefined}
               className={cn(
-                'rounded-[20px] border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 shadow-sm',
-                onRowClick && 'cursor-pointer active:scale-[0.99] transition-transform',
+                'rounded-2xl border border-line bg-surface p-4 shadow-sm',
+                onRowClick && 'cursor-pointer active:scale-[0.99] transition-transform duration-quick',
               )}
             >
               {mobileCardTitle && (
-                <div className="mb-3 pb-3 border-b border-zinc-100 dark:border-zinc-800 font-bold text-sm text-zinc-900 dark:text-white">
+                <div className="mb-3 pb-3 border-b border-line font-semibold text-sm text-fg-1">
                   {mobileCardTitle(row, i)}
                 </div>
               )}
@@ -176,10 +186,10 @@ export function ResponsiveTable<T>({
                       key={col.key}
                       className={cn('min-w-0', col.mobileFullRow && 'col-span-2')}
                     >
-                      <dt className="text-[9px] font-black uppercase tracking-widest text-zinc-400 dark:text-zinc-500 mb-0.5 truncate">
+                      <dt className="text-caption text-fg-2 mb-0.5 truncate">
                         {col.mobileLabel ?? col.header}
                       </dt>
-                      <dd className="text-xs font-medium text-zinc-700 dark:text-zinc-200 break-words">
+                      <dd className="text-sm font-medium text-fg-1 break-words">
                         {value}
                       </dd>
                     </div>
@@ -187,7 +197,7 @@ export function ResponsiveTable<T>({
                 })}
               </dl>
               {mobileCardActions && (
-                <div className="mt-3 pt-3 border-t border-zinc-100 dark:border-zinc-800 flex flex-wrap gap-2">
+                <div className="mt-3 pt-3 border-t border-line flex flex-wrap gap-2">
                   {mobileCardActions(row, i)}
                 </div>
               )}

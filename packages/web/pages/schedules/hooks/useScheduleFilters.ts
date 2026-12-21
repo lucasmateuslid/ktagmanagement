@@ -1,161 +1,64 @@
-
-import { useState, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
+import { useScheduleHistory } from './useScheduleHistory';
 import { Schedule, Technician, User } from '../../../types';
 import { useAuth } from '../../../contexts/AuthContext';
-import { normalizePhone } from '@ktag/shared';
+import {
+  DEFAULT_QUEUE_FILTERS, filterQueueBase, filterQueueStage, isRequestedBy, queueStage, queueTabCounts,
+  type QueueFilters, type QueueStage,
+} from '../utils/scheduleQueue';
 
+export type AdminTab = QueueStage;
+
+/**
+ * Estado e listas da Central. A lógica de filtro é pura (`utils/scheduleQueue.ts`, com testes);
+ * aqui só ficam os estados e a escolha da lista conforme o perfil.
+ */
 export const useScheduleFilters = (
   schedules: Schedule[],
   technicians: Technician[],
   user: User | null,
-  viewDate: Date
+  now: number,
+  initial?: Partial<QueueFilters>,
 ) => {
   const { isAdmin } = useAuth();
   const isPrivileged = isAdmin || user?.role === 'moderator' || user?.role === 'admin_tecnico';
 
-  // State
-  const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState<string>('active'); // User logic
-  const [adminTab, setAdminTab] = useState<'pendentes' | 'agendados' | 'historico'>('pendentes'); // Admin logic
+  const [filters, setFilters] = useState<QueueFilters>({ ...DEFAULT_QUEUE_FILTERS, ...initial });
+  const [adminTab, setAdminTab] = useState<AdminTab>('pendentes');
+  /** Solicitante e "Minhas solicitações" usam esta alternância (em andamento / histórico). */
+  const [statusFilter, setStatusFilter] = useState<string>('active');
   const [showMyRequests, setShowMyRequests] = useState(false);
-  
-  // Dropdowns (Admin)
-  const [filterTech, setFilterTech] = useState('Todos Técnicos');
-  const [filterService, setFilterService] = useState('Todos Serviços');
-  const [filterStatusDropdown, setFilterStatusDropdown] = useState('Todos Status');
-  const [filterDevice, setFilterDevice] = useState('Todos Dispositivos');
-  
-  // Date Filter (Overrides month view)
-  const [filterDate, setFilterDate] = useState('');
+
+  const setFilter = useCallback(<K extends keyof QueueFilters>(key: K, value: QueueFilters[K]) => setFilters(previous => ({ ...previous, [key]: value })), []);
+  const resetFilters = useCallback(() => setFilters(DEFAULT_QUEUE_FILTERS), []);
+
+  const history = useScheduleHistory(schedules, { enabled: isPrivileged, now, filterStartDate: filters.startDate });
+  const filterCtx = useMemo(() => ({ userId: user?.id, now, windowStart: history.windowStart }), [user?.id, now, history.windowStart]);
+  const base = useMemo(() => filterQueueBase(schedules, filters, filterCtx), [schedules, filters, filterCtx]);
 
   const filteredList = useMemo(() => {
-    let filtered = schedules;
+    const finalStage = (s: Schedule) => queueStage(s) === 'historico';
+    const byStatusFilter = (list: Schedule[]) => statusFilter === 'completed' ? list.filter(finalStage) : statusFilter === 'active' ? list.filter(s => !finalStage(s)) : list;
 
-    // 1. Search Text
-    if (searchTerm) {
-        const lower = searchTerm.toLowerCase();
-        const phoneTerm = normalizePhone(searchTerm);
-        filtered = filtered.filter(s => 
-            s.vehiclePlate.toLowerCase().includes(lower) || 
-            s.vehicleModel.toLowerCase().includes(lower) ||
-            s.requesterName.toLowerCase().includes(lower) ||
-            s.clientName?.toLowerCase().includes(lower) ||
-            s.locationAddress.toLowerCase().includes(lower) ||
-            s.osNumber?.toLowerCase().includes(lower) ||
-            s.installedImei?.toLowerCase().includes(lower) ||
-            s.installedTagImei?.toLowerCase().includes(lower) ||
-            (phoneTerm.length > 0 && normalizePhone(s.clientPhone).includes(phoneTerm))
-        );
+    if (isPrivileged && !showMyRequests) return filterQueueStage(base, adminTab, filters, filterCtx);
+    if (isPrivileged) return byStatusFilter(base.filter(s => isRequestedBy(s, user?.id)));
+    if (user?.role === 'technician') {
+      const techId = technicians.find(t => t.email?.toLowerCase() === user?.email?.toLowerCase())?.id || user?.id;
+      return byStatusFilter(base.filter(s => s.technicianId === techId));
     }
+    return byStatusFilter(base);
+  }, [base, adminTab, filters, filterCtx, isPrivileged, showMyRequests, statusFilter, technicians, user]);
 
-    if (isPrivileged) {
-        // 2. Admin Logic
-        if (showMyRequests) {
-            // Filtra por ID do usuário ou histórico de ação
-            filtered = filtered.filter(s => s.requesterId === user?.id || s.history.some(h => h.actionBy === user?.name));
-            
-            // APLICA LÓGICA DE USUÁRIO (Abas: Em Andamento vs Histórico)
-            if (statusFilter === 'active') {
-                filtered = filtered.filter(s => !['Concluída', 'Cancelada', 'Frustrada'].includes(s.status));
-            } else if (statusFilter === 'completed') {
-                filtered = filtered.filter(s => ['Concluída', 'Cancelada', 'Frustrada'].includes(s.status));
-            }
-        } else {
-            if (adminTab === 'pendentes') {
-                filtered = filtered.filter(s => ['Solicitada', 'Em análise', 'Em orçamento', 'Autorizada'].includes(s.status));
-                // Para pendentes, filtro de data é opcional (geralmente vê tudo), mas se tiver data, filtra pela preferred
-                if (filterDate) {
-                    filtered = filtered.filter(s => s.preferredDate === filterDate);
-                }
-            } else if (adminTab === 'agendados') {
-                filtered = filtered.filter(s => ['Confirmada', 'Reagendada', 'Técnico no local', 'Cliente no local', 'Aguardando Vínculo'].includes(s.status));
-                
-                // DATE FILTER LOGIC
-                if (filterDate) {
-                    // Filtra pela data exata
-                    filtered = filtered.filter(s => (s.confirmedDate || s.preferredDate) === filterDate);
-                } else {
-                    // Fallback para Filtro de Mês (viewDate)
-                    filtered = filtered.filter(s => {
-                        const d = new Date((s.confirmedDate || s.preferredDate) + 'T12:00:00');
-                        return d.getMonth() === viewDate.getMonth() && d.getFullYear() === viewDate.getFullYear();
-                    });
-                }
-
-            } else if (adminTab === 'historico') {
-                filtered = filtered.filter(s => ['Concluída', 'Cancelada', 'Frustrada'].includes(s.status));
-                
-                // DATE FILTER LOGIC
-                if (filterDate) {
-                    filtered = filtered.filter(s => {
-                        // Tenta usar confirmedDate, se não existir (canceladas antes de agendar), usa createdAt
-                        const target = s.confirmedDate || new Date(s.createdAt).toISOString().split('T')[0];
-                        return target === filterDate;
-                    });
-                } else {
-                    // Month filter
-                    filtered = filtered.filter(s => {
-                        const d = s.createdAt ? new Date(s.createdAt) : new Date();
-                        return d.getMonth() === viewDate.getMonth() && d.getFullYear() === viewDate.getFullYear();
-                    });
-                }
-            }
-        }
-
-        // 3. Dropdown Filters (Apenas se não estiver vendo Minhas Solicitações)
-        if (!showMyRequests) {
-            if (filterService !== 'Todos Serviços') {
-                filtered = filtered.filter(s => s.serviceType === filterService);
-            }
-            if (filterStatusDropdown !== 'Todos Status') {
-                filtered = filtered.filter(s => s.status === filterStatusDropdown);
-            }
-            if (filterDevice !== 'Todos Dispositivos') {
-                filtered = filtered.filter(s => s.deviceType === filterDevice);
-            }
-            if (filterTech !== 'Todos Técnicos') {
-                if (filterTech === 'Sem Técnico') {
-                    filtered = filtered.filter(s => !s.technicianId);
-                } else {
-                    const techId = technicians.find(t => t.name === filterTech)?.id;
-                    if (techId) filtered = filtered.filter(s => s.technicianId === techId);
-                }
-            }
-        }
-
-    } else if (user?.role === 'technician') {
-        // 4. Technician Logic
-        const techId = technicians.find(t => t.email?.toLowerCase() === user?.email.toLowerCase())?.id || user?.id;
-        filtered = filtered.filter(s => s.technicianId === techId);
-        
-        if (statusFilter === 'active') {
-            filtered = filtered.filter(s => !['Concluída', 'Cancelada', 'Frustrada'].includes(s.status));
-        } else if (statusFilter === 'completed') {
-            filtered = filtered.filter(s => ['Concluída', 'Cancelada', 'Frustrada'].includes(s.status));
-        }
-    } else {
-        // 5. User Logic
-        if (statusFilter === 'active') {
-            filtered = filtered.filter(s => !['Concluída', 'Cancelada', 'Frustrada'].includes(s.status));
-        } else if (statusFilter === 'completed') {
-            filtered = filtered.filter(s => ['Concluída', 'Cancelada', 'Frustrada'].includes(s.status));
-        }
-    }
-
-    return filtered;
-  }, [schedules, searchTerm, statusFilter, adminTab, isPrivileged, filterTech, filterService, filterStatusDropdown, filterDevice, filterDate, technicians, showMyRequests, viewDate, user]);
+  const tabCounts = useMemo(
+    () => (isPrivileged && !showMyRequests ? queueTabCounts(base, filters, filterCtx) : null),
+    [base, filters, filterCtx, isPrivileged, showMyRequests],
+  );
 
   return {
-    searchTerm, setSearchTerm,
-    statusFilter, setStatusFilter,
+    filters, setFilter, resetFilters,
     adminTab, setAdminTab,
+    statusFilter, setStatusFilter,
     showMyRequests, setShowMyRequests,
-    filterTech, setFilterTech,
-    filterService, setFilterService,
-    filterStatusDropdown, setFilterStatusDropdown,
-    filterDevice, setFilterDevice,
-    filterDate, setFilterDate,
-    filteredList,
-    isPrivileged
+    base, filteredList, tabCounts, isPrivileged, history, windowStart: history.windowStart,
   };
 };

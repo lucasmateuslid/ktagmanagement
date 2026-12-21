@@ -125,6 +125,14 @@ service cloud.firestore {
             && get(/databases/$(database)/documents/tenants/$(tenantId)/custom_roles/$(memberDoc(tenantId).customRoleId)).data.permissions.hasAny([permission]));
     }
 
+    // Como hasTenantPermission, mas SEM herdar moderador: só admin do tenant ou cargo com a permissão.
+    function hasStrictTenantPermission(tenantId, permission) {
+      return isTenantAdmin(tenantId)
+        || (approvedMemberDoc(tenantId)
+            && memberDoc(tenantId).get('customRoleId', '') != ''
+            && get(/databases/$(database)/documents/tenants/$(tenantId)/custom_roles/$(memberDoc(tenantId).customRoleId)).data.permissions.hasAny([permission]));
+    }
+
     // Licença operacional concedida pelo superadmin ao TENANT. Permissão de
     // usuário/cargo nunca consegue ampliar esta lista.
     function tenantModuleEnabled(tenantId, moduleId) {
@@ -247,6 +255,10 @@ service cloud.firestore {
                             && !(request.resource.data.type in ['XADTAG', 'H_TAG'])
                             && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['linkedEntityType', 'linkedEntityId', 'linkedEntityName', 'linkedAt', 'linkedBy', 'activeTrackingAssignmentId', 'lastPosition', 'imei', 'traccarUniqueId', 'traccarDeviceId', 'integrationStatus', 'communicationValidatedAt']);
     }
+    // Segredos de equipamento (senha): nunca pelo navegador; só Admin SDK.
+    match /tenants/{tenantId}/tracker_secrets/{docId} {
+      allow read, write: if false;
+    }
     match /tenants/{tenantId}/trackers/{docId} {
       allow read: if isInternalMember(tenantId);
       // Escrita somente pela API validada (Admin SDK).
@@ -321,6 +333,35 @@ service cloud.firestore {
     }
     match /tenants/{tenantId}/technicians/{docId} {
       allow read, write: if isInternalMember(tenantId) && tenantModuleEnabled(tenantId, 'scheduling');
+    }
+    // Agenda operacional: leitura para quem opera a agenda; escrita por permissão de ação
+    // (configuração e regiões x plano/escala/bloqueios). Sempre exige o módulo licenciado.
+    match /tenants/{tenantId}/schedule_config/{docId} {
+      allow read: if isInternalMember(tenantId) && tenantModuleEnabled(tenantId, 'scheduling');
+      allow write: if hasStrictTenantPermission(tenantId, 'ACTION_OPERATIONAL_CONFIG') && tenantModuleEnabled(tenantId, 'scheduling');
+    }
+    match /tenants/{tenantId}/schedule_regions/{docId} {
+      allow read: if isInternalMember(tenantId) && tenantModuleEnabled(tenantId, 'scheduling');
+      allow write: if hasStrictTenantPermission(tenantId, 'ACTION_OPERATIONAL_CONFIG') && tenantModuleEnabled(tenantId, 'scheduling');
+    }
+    match /tenants/{tenantId}/technician_availability/{docId} {
+      allow read: if isInternalMember(tenantId) && tenantModuleEnabled(tenantId, 'scheduling');
+      allow write: if hasTenantPermission(tenantId, 'ACTION_OPERATIONAL_PLAN') && tenantModuleEnabled(tenantId, 'scheduling');
+    }
+    match /tenants/{tenantId}/region_plans/{docId} {
+      allow read: if isInternalMember(tenantId) && tenantModuleEnabled(tenantId, 'scheduling');
+      allow write: if hasTenantPermission(tenantId, 'ACTION_OPERATIONAL_PLAN') && tenantModuleEnabled(tenantId, 'scheduling');
+    }
+    match /tenants/{tenantId}/schedule_blocks/{docId} {
+      allow read: if isInternalMember(tenantId) && tenantModuleEnabled(tenantId, 'scheduling');
+      allow write: if hasTenantPermission(tenantId, 'ACTION_OPERATIONAL_PLAN') && tenantModuleEnabled(tenantId, 'scheduling');
+    }
+    // Só o servidor: trava de concorrência por dia/recurso e contador sequencial da OS.
+    match /tenants/{tenantId}/schedule_day_locks/{docId} {
+      allow read, write: if false;
+    }
+    match /tenants/{tenantId}/schedule_counters/{docId} {
+      allow read, write: if false;
     }
     match /tenants/{tenantId}/technician_payments/{docId} {
       allow read: if isTenantModerator(tenantId) && tenantModuleEnabled(tenantId, 'scheduling');

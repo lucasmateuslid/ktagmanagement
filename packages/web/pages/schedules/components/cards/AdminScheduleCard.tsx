@@ -1,140 +1,188 @@
-
 import React from 'react';
+import { ArrowRightLeft, CheckCircle2, MapPin, SearchCheck, User, UserCircle2, UserPlus, Wrench } from 'lucide-react';
+import { deadlineLabel, type AgendaDeadline } from '@ktag/shared';
 import { Schedule, Technician } from '../../../../types';
-import { User, UserCircle2, Wrench, MapPin, SearchCheck } from 'lucide-react';
-import { getStatusStyle } from '../../utils/scheduleStatusUtils';
-import { getTimeElapsedStr, getDisplayDate, isScheduleOverdue } from '../../utils/scheduleTimeUtils';
+import { cn } from '../../../../lib/utils';
+import { formatBrl, formatDuration } from '../../../../utils/scheduleDates';
 import { calculateServiceValue } from '../../utils/scheduleFinancialUtils';
+import { getDisplayDate, getDisplayTime } from '../../utils/scheduleTimeUtils';
+import { getDelayState, safeText } from '../../utils/scheduleDomain';
+import { canClaimSchedule, responsibleOf } from '../../utils/scheduleQueue';
+import { effectiveStatus, getStatusStyle, isTerminalSchedule } from '../../utils/scheduleStatusUtils';
+import { ScheduleStatusBadge } from '../ScheduleStatusBadge';
+import { ScheduleTimer } from '../ScheduleTimer';
+import { ScheduleCompletionNotice } from '../ScheduleCompletionNotice';
 
 interface AdminScheduleCardProps {
   item: Schedule;
+  /** Posição na fila ordenada. */
+  queuePosition?: number;
   technicians: Technician[];
   onClick: (item: Schedule) => void;
+  /** Valida o serviço que aguarda vínculo. */
+  onValidate?: (item: Schedule) => void;
+  onClaim?: (item: Schedule) => void;
+  onTransfer?: (item: Schedule) => void;
+  /** Prazo em andamento (assumir, agendar ou concluir), calculado pela página com a configuração da agenda. */
+  deadline?: AgendaDeadline | null;
+  /** Ação de assumir/transferir em andamento neste cartão. */
+  busy?: boolean;
+  now: number;
 }
 
-export const AdminScheduleCard: React.FC<AdminScheduleCardProps> = ({ item, technicians, onClick }) => {
+const DEADLINE_TONE = {
+  overdue: 'border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-400',
+  warning: 'border-yellow-500/30 bg-yellow-500/10 text-yellow-700 dark:text-yellow-400',
+  ok: 'border-line bg-surface-2 text-fg-2',
+} as const;
+
+const LABEL = 'text-2xs font-black uppercase tracking-widest text-fg-3';
+const actionButton = 'relative z-10 inline-flex h-10 items-center gap-1.5 rounded-md border px-3 text-2xs font-black uppercase tracking-widest transition-colors duration-quick active:scale-[0.96] disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500';
+
+export const AdminScheduleCard: React.FC<AdminScheduleCardProps> = ({ item, queuePosition, technicians, onClick, onValidate, onClaim, onTransfer, deadline, busy, now }) => {
   const assignedTech = technicians.find(t => t.id === item.technicianId);
-  const styleConfig = getStatusStyle(item.status);
-  
-  const isUnderAnalysis = ['Em análise', 'Em orçamento'].includes(item.status);
-  const analysisHistory = [...item.history].reverse().find(h => 
-      h.action === 'Assumiu' || 
-      h.action === 'Verificando' || 
-      h.statusSnapshot === 'Em análise' || 
-      h.statusSnapshot === 'Em orçamento' ||
-      (h.action === 'Confirmou' && item.status === 'Confirmada')
-  );
-
-  const showAnalysisInfo = isUnderAnalysis && analysisHistory?.actionBy;
-  const responsibleName = analysisHistory?.actionBy;
-  const techName = assignedTech ? assignedTech.name : 'A definir';
-  const techColor = assignedTech ? (assignedTech.color || '#3b82f6') : '#e4e4e7';
-  
-  const timeElapsedStr = getTimeElapsedStr(item.createdAt);
-  const displayDate = getDisplayDate(item);
-  const isOverdue = isScheduleOverdue(item);
-
-  const serviceVal = calculateServiceValue(item, assignedTech);
-  const totalVal = serviceVal + (item.displacementValue || 0);
+  const style = getStatusStyle(item.status);
+  const responsible = responsibleOf(item);
+  const responsibleName = responsible?.name;
+  const requestedAt = Number(item.submittedAt || item.createdAt || 0);
+  const time = getDisplayTime(item);
+  const displayDate = getDisplayDate(item) + (time ? ` às ${time}` : '');
+  const delay = getDelayState(item, now);
+  const terminal = isTerminalSchedule(item);
+  const unclaimed = canClaimSchedule(item);
+  const serviceValue = assignedTech?.serviceRates ? calculateServiceValue(item, assignedTech) : 0;
+  const totalValue = serviceValue + (item.displacementValue || 0);
+  const canValidate = !!onValidate && effectiveStatus(item) === 'AGUARDANDO_VINCULO';
 
   return (
-    <div onClick={() => onClick(item)} className={`bg-white dark:bg-zinc-900 p-6 rounded-[24px] border shadow-sm hover:shadow-xl transition-all cursor-pointer relative group border-l-[6px] flex flex-col h-full min-h-[340px] ${isOverdue ? 'border-red-500/50 dark:border-red-500/50 ring-1 ring-red-500/20' : 'border-zinc-200 dark:border-zinc-800'}`} style={{ borderLeftColor: isOverdue ? '#ef4444' : styleConfig.color }}>
-        {/* Header: Badge Status + Date/Time */}
-        <div className="flex justify-between items-start mb-2">
-            <div className="flex flex-col gap-2">
-                <div className="flex items-center gap-2 flex-wrap">
-                    <span className={`px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest w-fit ${styleConfig.badgeBg} ${styleConfig.badgeText}`}>
-                        {item.status}
-                    </span>
-                    {isOverdue && (
-                        <span className="px-3 py-1.5 rounded-full text-[9px] font-black uppercase tracking-widest bg-red-100 text-red-600 dark:bg-red-900/40 dark:text-red-400 flex items-center gap-1 border border-red-200 dark:border-red-800 animate-pulse">
-                            Atenção: +24h
-                        </span>
-                    )}
-                </div>
-            </div>
-            <div className="text-right">
-                <div className="text-[10px] font-bold text-zinc-400">{displayDate}</div>
-                {!['Concluída', 'Cancelada', 'Frustrada'].includes(item.status) && (
-                    <div className="text-lg font-black text-zinc-900 dark:text-white leading-none">{timeElapsedStr}</div>
-                )}
-            </div>
+    <article
+      className={cn(
+        'group relative flex h-full flex-col rounded-card-lg border border-l-[5px] bg-surface p-5 text-left shadow-sm transition-all duration-quick hover:shadow-lg',
+        delay.isOverdue ? 'border-red-500/50 ring-1 ring-red-500/20' : 'border-line',
+      )}
+      style={{ borderLeftColor: delay.isOverdue ? '#ef4444' : style.color }}
+    >
+      {/* Status + data/hora */}
+      <div className="mb-2 flex min-h-[46px] items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+          <ScheduleStatusBadge status={item.status} />
+          {delay.isOverdue && (
+            <span className="flex items-center gap-1 rounded-full border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-2xs font-black uppercase tracking-widest text-red-700 dark:text-red-400">
+              Atrasado há {formatDuration(delay.overdueMinutes)}
+            </span>
+          )}
         </div>
-
-        <div className="flex items-center gap-3 mb-1">
-            <span className="text-[10px] font-mono text-zinc-300 dark:text-zinc-600"># {item.id.slice(0, 2).toUpperCase()}</span>
+        <div className="flex shrink-0 flex-col items-end gap-1 text-right">
+          <span className="text-2xs font-bold text-fg-3">{displayDate}</span>
+          <ScheduleTimer schedule={item} omitOverdue showWaiting />
         </div>
+      </div>
 
-        <h2 className="text-4xl font-display font-black text-zinc-900 dark:text-white uppercase tracking-tighter mb-1 truncate" title={item.vehiclePlate}>{item.vehiclePlate}</h2>
-        <p className="text-[10px] font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest mb-6 truncate" title={item.vehicleModel}>{item.vehicleModel}</p>
+      {/* OS e posição na fila */}
+      <div className="mb-2 flex min-h-[26px] items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5">
+          {item.osNumber && <span className="text-2xs font-black uppercase tracking-wide text-fg-1" title="Número da OS">{item.osNumber}</span>}
+          <span className="text-2xs font-medium text-fg-3">
+            Fila #{queuePosition ?? '—'} · pedido em {requestedAt ? new Date(requestedAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'}
+          </span>
+        </div>
+        {canValidate && (
+          <button
+            type="button"
+            onClick={() => onValidate!(item)}
+            className={cn(actionButton, 'shrink-0 border-emerald-500/30 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-400')}
+            aria-label={`Validar serviço ${item.vehiclePlate}`}
+          >
+            <CheckCircle2 size={14} aria-hidden /> Validar
+          </button>
+        )}
+      </div>
 
-        <div className="space-y-4 mb-6 flex-1">
-            <div className="flex items-start gap-3">
-                <div className="mt-0.5"><User size={14} className="text-zinc-300"/></div>
-                <div className="flex flex-col min-w-0 flex-1">
-                    <span className="text-[9px] font-black text-zinc-400 uppercase tracking-widest">SOLICITANTE:</span>
-                    <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200 uppercase truncate" title={item.requesterName}>{item.requesterName}</span>
-                </div>
+      {(unclaimed || deadline) && (
+        <div className="mb-2 flex flex-wrap items-center gap-2">
+          {unclaimed && <span className="rounded-full border border-line bg-surface-2 px-3 py-1 text-2xs font-black uppercase tracking-widest text-fg-2">Sem responsável</span>}
+          {deadline && <span className={cn('rounded-full border px-3 py-1 text-2xs font-black uppercase tracking-widest', DEADLINE_TONE[deadline.state])}>{deadlineLabel(deadline)}</span>}
+        </div>
+      )}
+
+      <div className="mb-2 empty:hidden"><ScheduleCompletionNotice schedule={item} /></div>
+
+      {/* Placa e modelo: o botão cobre o cartão inteiro (alvo grande e acessível) */}
+      <h2 className="mb-1 truncate font-display text-3xl font-black uppercase tracking-tighter text-fg-1" title={item.vehiclePlate}>
+        <button
+          type="button"
+          onClick={() => onClick(item)}
+          aria-label={`Abrir solicitação ${item.vehiclePlate}`}
+          className="max-w-full truncate rounded-md text-left uppercase after:absolute after:inset-0 after:rounded-card-lg after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-primary-500"
+        >
+          {item.vehiclePlate}
+        </button>
+      </h2>
+      <p className="mb-4 truncate text-2xs font-bold uppercase tracking-wide text-fg-2" title={item.vehicleModel}>{item.vehicleModel}</p>
+
+      <dl className="mb-4 grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="flex min-w-0 items-start gap-2">
+          <User size={14} aria-hidden className="mt-0.5 shrink-0 text-fg-3" />
+          <div className="flex min-w-0 flex-1 flex-col"><dt className={LABEL}>Solicitante:</dt><dd className="truncate text-xs font-bold uppercase text-fg-1" title={safeText(item.requesterName)}>{safeText(item.requesterName) || '—'}</dd></div>
+        </div>
+        <div className="flex min-w-0 items-start gap-2">
+          <UserCircle2 size={14} aria-hidden className="mt-0.5 shrink-0 text-fg-3" />
+          <div className="flex min-w-0 flex-1 flex-col">
+            <dt className={LABEL}>Cliente:</dt>
+            <dd className="truncate text-xs font-bold uppercase text-fg-1" title={safeText(item.clientName) || 'N/A'}>{safeText(item.clientName) || 'N/A'}</dd>
+            {item.clientPhone && <dd className="truncate font-mono text-2xs text-fg-3">{item.clientPhone}</dd>}
+          </div>
+        </div>
+        <div className="flex min-w-0 items-start gap-2">
+          <Wrench size={14} aria-hidden className="mt-0.5 shrink-0 text-fg-3" />
+          <div className="flex min-w-0 flex-1 flex-col"><dt className={LABEL}>Serviço:</dt><dd className="truncate text-xs font-black uppercase text-blue-600 dark:text-blue-400" title={item.serviceType}>{item.serviceType}</dd></div>
+        </div>
+        <div className="flex min-w-0 items-start gap-2">
+          <MapPin size={14} aria-hidden className="mt-0.5 shrink-0 text-fg-3" />
+          <div className="flex min-w-0 flex-col"><dt className={LABEL}>Local:</dt><dd className="line-clamp-2 text-2xs font-medium leading-tight text-fg-2">{safeText(item.locationAddress) || 'Endereço não informado'}</dd></div>
+        </div>
+        {responsibleName && (
+          <div className="col-span-full flex min-w-0 items-start gap-3 rounded-xl border border-primary-500/20 bg-primary-500/10 p-3">
+            <SearchCheck size={14} aria-hidden className="mt-0.5 shrink-0 text-primary-500" />
+            <div className="flex min-w-0 flex-1 flex-col">
+              <dt className="text-2xs font-black uppercase tracking-widest text-primary-700 dark:text-primary-400">Responsável pela análise:</dt>
+              <dd className="truncate text-xs font-bold uppercase text-fg-1">{responsibleName}</dd>
             </div>
-            <div className="flex items-start gap-3">
-                <div className="mt-0.5"><UserCircle2 size={14} className="text-zinc-300"/></div>
-                <div className="flex flex-col min-w-0 flex-1">
-                    <span className="text-[9px] font-black text-zinc-400 uppercase tracking-widest">CLIENTE:</span>
-                    <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200 uppercase truncate" title={item.clientName || 'N/A'}>{item.clientName || 'N/A'}</span>
-                    {item.clientPhone && <span className="text-[9px] font-mono text-zinc-400 truncate">{item.clientPhone}</span>}
-                </div>
-            </div>
-            <div className="flex items-start gap-3">
-                <div className="mt-0.5"><Wrench size={14} className="text-zinc-300"/></div>
-                <div className="flex flex-col min-w-0 flex-1">
-                    <span className="text-[9px] font-black text-zinc-400 uppercase tracking-widest">SERVIÇO:</span>
-                    <span className="text-xs font-black text-blue-600 dark:text-blue-400 uppercase">{item.serviceType}</span>
-                </div>
-            </div>
-            <div className="flex items-start gap-3">
-                <div className="mt-0.5"><MapPin size={14} className="text-zinc-300"/></div>
-                <div className="flex flex-col">
-                    <span className="text-[9px] font-black text-zinc-400 uppercase tracking-widest">LOCAL:</span>
-                    <span className="text-[10px] font-medium text-zinc-600 dark:text-zinc-300 leading-tight line-clamp-2">{item.locationAddress}</span>
-                </div>
-            </div>
-            {isUnderAnalysis && responsibleName && (
-                <div className="flex items-start gap-3 p-3 bg-amber-50 dark:bg-amber-900/10 rounded-xl border border-amber-100 dark:border-amber-900/20 animate-in fade-in slide-in-from-top-1">
-                    <div className="mt-0.5"><SearchCheck size={14} className="text-amber-500"/></div>
-                    <div className="flex flex-col min-w-0 flex-1">
-                        <span className="text-[9px] font-black text-amber-600 dark:text-amber-500 uppercase tracking-widest">RESPONSÁVEL PELA ANÁLISE:</span>
-                        <span className="text-xs font-bold text-amber-900 dark:text-amber-200 uppercase truncate">{responsibleName}</span>
-                    </div>
-                </div>
+            {onTransfer && !terminal && (
+              <button type="button" onClick={() => onTransfer(item)} disabled={busy} className={cn(actionButton, '-my-1 shrink-0 border-primary-500/30 text-fg-1 hover:bg-primary-500/10')} aria-label={`Transferir responsável da solicitação ${item.vehiclePlate}`}>
+                <ArrowRightLeft size={14} aria-hidden /> Transferir
+              </button>
             )}
-        </div>
+          </div>
+        )}
+      </dl>
 
-        {/* Footer */}
-        <div className="border-t border-zinc-100 dark:border-zinc-800 pt-4 flex justify-between items-end">
-            <div className="flex flex-col">
-                <span className="text-[8px] font-black text-zinc-400 uppercase tracking-widest mb-1">TÉCNICO</span>
-                <div className="flex items-center gap-2">
-                    {assignedTech && (
-                        <div className="w-2 h-2 rounded-full" style={{ backgroundColor: techColor }} />
-                    )}
-                    <span className={`text-xs font-bold uppercase ${!assignedTech ? 'text-zinc-400 italic' : 'text-zinc-900 dark:text-white'}`}>
-                        {techName}
-                    </span>
-                </div>
-            </div>
-            
-            {assignedTech && assignedTech.serviceRates && (
-                <div className="text-right">
-                    <div className="text-[9px] font-bold text-amber-500">
-                        R$ {serviceVal.toFixed(2)} 
-                        {item.displacementValue ? <span className="text-zinc-400"> + R$ {item.displacementValue}</span> : ''}
-                    </div>
-                    <div className="text-xs font-black text-zinc-900 dark:text-white">
-                        Total: R$ {totalVal.toFixed(2)}
-                    </div>
-                </div>
-            )}
+      {unclaimed && onClaim && (
+        <div className="mb-4">
+          <button type="button" onClick={() => onClaim(item)} disabled={busy} className={cn(actionButton, 'border-primary-500/40 bg-primary-500/10 text-fg-1 hover:bg-primary-500/20')} aria-label={`Assumir solicitação ${item.vehiclePlate}`}>
+            <UserPlus size={14} aria-hidden /> {busy ? 'Assumindo…' : 'Assumir'}
+          </button>
         </div>
-    </div>
+      )}
+
+      {/* Rodapé: técnico e valores */}
+      <div className="flex items-end justify-between gap-3 border-t border-line pt-4">
+        <div className="flex min-w-0 flex-col">
+          <span className="mb-1 text-2xs font-black uppercase tracking-widest text-fg-3">Técnico</span>
+          <div className="flex min-w-0 items-center gap-2">
+            {assignedTech && <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: assignedTech.color || '#3b82f6' }} />}
+            <span className={cn('truncate text-xs font-bold uppercase', assignedTech ? 'text-fg-1' : 'italic text-fg-3')}>{assignedTech ? assignedTech.name : 'A definir'}</span>
+          </div>
+        </div>
+        {assignedTech?.serviceRates && (
+          <div className="shrink-0 text-right">
+            <div className="text-2xs font-bold text-primary-600 dark:text-primary-400">
+              {formatBrl(serviceValue)}{item.displacementValue ? <span className="text-fg-3"> + {formatBrl(item.displacementValue)}</span> : null}
+            </div>
+            <div className="text-xs font-black text-fg-1">Total: {formatBrl(totalValue)}</div>
+          </div>
+        )}
+      </div>
+    </article>
   );
 };

@@ -1,7 +1,8 @@
 /**
  * Tema único para Recharts/Leaflet/SVG embeds.
  *
- * Lê CSS vars `--brand-*` em runtime — então respeita whitelabel sem
+ * Lê os tokens semânticos (`--accent`, `--bg-elevated`, `--fg-*`, `--border-*`,
+ * `--success|warning|danger|info`) em runtime — então respeita tema e whitelabel sem
  * precisar prop-drilling. Use em qualquer chart no lugar de hex hardcoded.
  *
  * Os fallbacks são para SSR / build time onde `document` não existe.
@@ -21,34 +22,31 @@ const FALLBACK = {
   info: '#3b82f6',
 };
 
-/** Lê uma var CSS `--name` (formato `R G B`) e retorna `rgb(R, G, B)`. */
-function readRgbVar(name: string, fallback: string): string {
+/** Lê um token CSS (`--name`) já resolvido (hex/rgb) ou devolve o fallback. */
+function readVar(name: string, fallback: string): string {
   if (typeof window === 'undefined' || typeof document === 'undefined') return fallback;
   try {
-    const raw = getComputedStyle(document.documentElement)
-      .getPropertyValue(name)
-      .trim();
-    if (!raw) return fallback;
-    return `rgb(${raw.replace(/\s+/g, ', ')})`;
+    const raw = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    return raw || fallback;
   } catch {
     return fallback;
   }
 }
 
-/** Snapshot do tema — chame em cada render que dependa de chart. */
+/** Snapshot do tema — chame em cada render que dependa de chart (troca de tema muda os valores). */
 export function getChartTheme() {
   return {
-    brand:        readRgbVar('--brand-500', FALLBACK.brand),
-    brand400:     readRgbVar('--brand-400', FALLBACK.brand400),
-    surface:      readRgbVar('--surface-raised', FALLBACK.surface),
-    surfaceMuted: readRgbVar('--surface-sunken', FALLBACK.surfaceMuted),
-    border:       readRgbVar('--border-strong', FALLBACK.border),
-    content:      readRgbVar('--content', FALLBACK.content),
-    contentMuted: readRgbVar('--content-muted', FALLBACK.contentMuted),
-    success:      readRgbVar('--success', FALLBACK.success),
-    warning:      readRgbVar('--warning', FALLBACK.warning),
-    danger:       readRgbVar('--danger', FALLBACK.danger),
-    info:         readRgbVar('--info', FALLBACK.info),
+    brand:        readVar('--accent', FALLBACK.brand),
+    brand400:     readVar('--accent-hover', FALLBACK.brand400),
+    surface:      readVar('--bg-elevated', FALLBACK.surface),
+    surfaceMuted: readVar('--bg-surface-2', FALLBACK.surfaceMuted),
+    border:       readVar('--border-strong', FALLBACK.border),
+    content:      readVar('--fg-1', FALLBACK.content),
+    contentMuted: readVar('--fg-2', FALLBACK.contentMuted),
+    success:      readVar('--success', FALLBACK.success),
+    warning:      readVar('--warning', FALLBACK.warning),
+    danger:       readVar('--danger', FALLBACK.danger),
+    info:         readVar('--info', FALLBACK.info),
   };
 }
 
@@ -58,7 +56,14 @@ export function getChartTheme() {
  */
 export function getChartPalette(): string[] {
   const t = getChartTheme();
-  return [t.brand, '#52525b', '#71717a', '#a1a1aa', '#d4d4d8', t.brand400];
+  return [
+    t.brand,
+    readVar('--m360-zinc-600', '#52525b'),
+    readVar('--m360-zinc-500', '#71717a'),
+    readVar('--m360-zinc-400', '#a1a1aa'),
+    readVar('--m360-zinc-300', '#d4d4d8'),
+    t.brand400,
+  ];
 }
 
 /** Estilo padrão para `<Tooltip contentStyle={...}>` do Recharts. */
@@ -71,7 +76,7 @@ export function getTooltipStyle(): React.CSSProperties {
     fontSize: 12,
     color: t.content,
     padding: '8px 12px',
-    boxShadow: '0 12px 32px -8px rgb(0 0 0 / 0.4)',
+    boxShadow: 'var(--shadow-float)',
   };
 }
 

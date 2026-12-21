@@ -3,26 +3,35 @@ import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { Button } from './button';
 
-/** Cabeçalho de módulo de lista: | EYEBROW · TÍTULO · subtítulo | ações. */
+/** Cabeçalho de módulo de lista: eyebrow · título · subtítulo | ações. */
 export function ModuleHeader({
   eyebrow, title, subtitle, actions, className,
-}: { eyebrow: string; title: React.ReactNode; subtitle?: React.ReactNode; actions?: React.ReactNode; className?: string }) {
+}: {
+  /** Micro-label da seção (ex.: "Frota"). */
+  eyebrow?: string;
+  title: React.ReactNode;
+  subtitle?: React.ReactNode;
+  actions?: React.ReactNode;
+  className?: string;
+}) {
   return (
     <header className={cn('flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between', className)}>
       <div className="min-w-0">
-        <p className="flex items-center gap-2 m-eyebrow">
-          <span aria-hidden className="m-section-head__bar !h-3.5 !w-[3px]" />
-          {eyebrow}
-        </p>
+        {eyebrow && (
+          <p className="flex items-center gap-2 m-eyebrow">
+            <span aria-hidden className="m-section-head__bar !h-3.5 !w-[3px]" />
+            {eyebrow}
+          </p>
+        )}
         <h1 className="mt-2 font-display text-2xl font-black uppercase tracking-tight text-fg-1 sm:text-3xl">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-fg-2">{subtitle}</p>}
+        {subtitle && <p className="mt-1 text-sm font-medium uppercase text-fg-2">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2 sm:shrink-0">{actions}</div>}
     </header>
   );
 }
 
-/** Barra de busca em pílula (raio 24, sombra), opcionalmente fixa no topo, com ações à direita. */
+/** Barra de busca (raio 2xl, sombra de repouso), opcionalmente fixa no topo, com ações à direita. */
 export function SearchBar({
   value, onChange, placeholder, label, actions, sticky = true, className,
 }: {
@@ -38,7 +47,7 @@ export function SearchBar({
   return (
     <div
       className={cn(
-        'flex items-center gap-2 rounded-2xl border border-line bg-surface py-2 pl-4 pr-2 shadow-sm',
+        'flex items-center gap-2 rounded-2xl border border-line bg-surface py-2 pl-4 pr-2 shadow-sm transition-[border-color,box-shadow] duration-quick focus-within:border-accent focus-within:ring-2 focus-within:ring-accent-ring',
         sticky && 'sticky top-4 z-sticky',
         className,
       )}
@@ -50,7 +59,7 @@ export function SearchBar({
         onChange={e => onChange(e.target.value)}
         placeholder={placeholder}
         aria-label={label ?? placeholder}
-        className="h-10 min-w-0 flex-1 bg-transparent text-sm font-semibold text-fg-1 placeholder:font-medium placeholder:text-fg-3 focus:outline-none"
+        className="h-10 min-w-0 flex-1 bg-transparent text-sm text-fg-1 outline-none placeholder:text-fg-3"
       />
       {actions && <div className="flex shrink-0 items-center gap-2 border-l border-line pl-2">{actions}</div>}
     </div>
@@ -76,7 +85,7 @@ export function Pagination({
   const canNext = hasNext ?? (pageCount ? page < pageCount : false);
   return (
     <nav aria-label="Paginação" className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <p className="text-caption font-semibold text-fg-2">{summary}</p>
+      <p className="text-caption text-fg-2">{summary}</p>
       <div className="flex items-center gap-2">
         {onFirst && (
           <Button type="button" variant="outline" disabled={page <= 1 || loading} onClick={onFirst}>Primeira</Button>
@@ -84,7 +93,7 @@ export function Pagination({
         <Button type="button" variant="outline" size="icon" aria-label="Página anterior" disabled={page <= 1 || loading} onClick={onPrevious}>
           <ChevronLeft size={16} aria-hidden />
         </Button>
-        <span className="min-w-16 text-center text-caption font-bold text-fg-1" aria-live="polite">
+        <span className="min-w-16 text-center text-caption font-medium tabular-nums text-fg-1" aria-live="polite">
           {pageCount ? `${page} de ${pageCount}` : `Página ${page}`}
         </span>
         <Button type="button" variant="outline" size="icon" aria-label="Próxima página" disabled={!canNext || loading} onClick={onNext}>

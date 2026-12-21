@@ -43,7 +43,7 @@ export const LookupResult: React.FC<{ data: SecurityVehicleLookup; stacked?: boo
       </InfoCard>
 
       {data.value && (
-        <p className="rounded-2xl border border-primary-500/30 bg-primary-500/10 p-4 text-sm text-fg-1 lg:col-span-2">
+        <p className="rounded-2xl border border-accent-ring bg-accent-soft p-4 text-sm text-fg-1 lg:col-span-2">
           Valor sugerido para o sinistro: <strong>{formatMoney(data.value.amount)}</strong> (FIPE {data.value.source === 'sga' ? 'do SGA' : 'do cadastro'}).
         </p>
       )}

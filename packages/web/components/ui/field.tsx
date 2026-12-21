@@ -60,7 +60,7 @@ export function Field({
       {label && (
         <label
           htmlFor={id}
-          className="text-label-xs text-fg-2 uppercase select-none"
+          className="select-none text-sm font-medium text-fg-1"
         >
           {label}
           {required && <span className="text-danger ml-1" aria-hidden>*</span>}
@@ -68,11 +68,11 @@ export function Field({
       )}
       {child}
       {error ? (
-        <p id={errorId} role="alert" className="text-caption font-bold text-danger">
+        <p id={errorId} role="alert" className="text-caption font-medium text-danger">
           {error}
         </p>
       ) : hint ? (
-        <p id={hintId} className="text-caption text-fg-3">
+        <p id={hintId} className="text-caption text-fg-2">
           {hint}
         </p>
       ) : null}

@@ -61,16 +61,16 @@ export const CurrencyInput = React.forwardRef<HTMLInputElement, CurrencyInputPro
       <div className="w-full">
         <div
           className={cn(
-            'flex h-11 w-full items-stretch overflow-hidden rounded-lg border bg-surface-2 transition-colors',
+            'flex h-11 w-full items-stretch overflow-hidden rounded-md border bg-surface-2 transition-colors',
             'border-line hover:border-line-2',
-            focused && 'border-accent ring-2 ring-primary-500/30',
+            focused && 'border-accent ring-2 ring-accent-ring',
             showError && 'border-danger',
             disabled && 'opacity-50 cursor-not-allowed',
             containerClassName,
           )}
         >
           {showSymbol && (
-            <span className="flex items-center border-r border-line px-3 text-2xs font-black uppercase tracking-widest text-accent select-none">
+            <span className="flex items-center border-r border-line px-3 text-sm font-medium text-fg-2 select-none">
               R$
             </span>
           )}
@@ -90,14 +90,15 @@ export const CurrencyInput = React.forwardRef<HTMLInputElement, CurrencyInputPro
             placeholder="0,00"
             aria-invalid={showError || undefined}
             className={cn(
-              'min-w-0 flex-1 bg-transparent px-3 text-sm font-mono text-fg-1 placeholder:text-fg-3 focus:outline-none',
+              // O contêiner mostra o foco (borda de acento + ring) via `focused`.
+              'min-w-0 flex-1 bg-transparent px-3 text-sm font-mono text-fg-1 placeholder:text-fg-3 outline-none',
               className,
             )}
             {...props}
           />
         </div>
         {showError && errorMsg && (
-          <p className="mt-1 text-2xs font-bold uppercase tracking-widest text-danger">{errorMsg}</p>
+          <p className="mt-1 text-caption font-medium text-danger">{errorMsg}</p>
         )}
       </div>
     );

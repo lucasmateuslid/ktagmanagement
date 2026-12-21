@@ -102,9 +102,9 @@ export const HeatmapTab: React.FC = () => {
           <aside className="space-y-4">
             <section className="rounded-2xl border border-line bg-surface p-5 shadow-sm">
               <SectionHeader>Resumo</SectionHeader>
-              <p className="mt-3 font-display text-3xl font-black text-fg-1">{data?.total ?? '—'}</p>
+              <p className="mt-3 font-display text-3xl font-semibold text-fg-1">{data?.total ?? '—'}</p>
               <p className="text-caption text-fg-2">ocorrências no mapa</p>
-              {!!data?.withoutLocation && <p className="mt-3 rounded-xl bg-primary-500/10 p-3 text-caption text-fg-1">{data.withoutLocation} sem coordenadas ficam fora do mapa.</p>}
+              {!!data?.withoutLocation && <p className="mt-3 rounded-xl bg-accent-soft p-3 text-caption text-fg-1">{data.withoutLocation} sem coordenadas ficam fora do mapa.</p>}
             </section>
             <section className="rounded-2xl border border-line bg-surface p-5 shadow-sm">
               <SectionHeader variant="neutral">Áreas com mais incidência</SectionHeader>

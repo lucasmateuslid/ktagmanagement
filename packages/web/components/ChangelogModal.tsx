@@ -1,15 +1,22 @@
 
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { X, Sparkles, Plus, Save, Megaphone, CheckCircle2, Wrench, AlertTriangle, RefreshCw, Edit2, Trash2 } from 'lucide-react';
+import { Sparkles, Plus, Save, Megaphone, Wrench, Edit2, Trash2 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { storage } from '../services/storage';
-import { ConfirmModal } from './ConfirmModal';
+import { Modal } from './ui/modal';
+import { Button } from './ui/button';
+import { IconButton } from './ui/icon-button';
+import { Input } from './ui/input';
+import { Textarea } from './ui/textarea';
+import { Select } from './ui/select';
+import { Field } from './ui/field';
+import { Badge } from './ui/badge';
+import { Skeleton } from './ui/skeleton';
+import { EmptyState } from './ui/empty-state';
+import { ConfirmDialog } from './ui/confirm-dialog';
 import { SystemUpdate } from '../types';
 import { GoogleGenAI } from "@google/genai";
 import { useNotification } from '../contexts/NotificationContext';
-
-const MotionDiv = motion.div as any;
 
 interface ChangelogModalProps {
   onClose: () => void;
@@ -92,9 +99,8 @@ export const ChangelogModal: React.FC<ChangelogModalProps> = ({ onClose }) => {
           setUpdates(prev => prev.filter(u => u.id !== itemToDelete));
           addNotification('info', 'Removido', 'Item excluído do mural.');
       } catch (e) {
-          addNotification('error', 'Erro', 'Falha ao excluir.');
+          throw new Error('Falha ao excluir. Tente novamente.');
       } finally {
-          setIsConfirmDeleteOpen(false);
           setItemToDelete(null);
       }
   };
@@ -143,128 +149,117 @@ export const ChangelogModal: React.FC<ChangelogModalProps> = ({ onClose }) => {
     }
   };
 
-  const getTypeIcon = (type: string) => {
-      switch(type) {
-          case 'feature': return <Sparkles size={16} className="text-emerald-500"/>;
-          case 'fix': return <Wrench size={16} className="text-amber-500"/>;
-          default: return <Megaphone size={16} className="text-blue-500"/>;
-      }
+  const TYPE_META = {
+    feature: { label: 'Novidade', tone: 'emerald' as const, icon: Sparkles },
+    fix: { label: 'Correção', tone: 'accent' as const, icon: Wrench },
+    announcement: { label: 'Aviso', tone: 'blue' as const, icon: Megaphone },
   };
+  const metaOf = (type: string) => TYPE_META[type as keyof typeof TYPE_META] || TYPE_META.announcement;
 
   return (
-    <div className="modal-shell" role="dialog" aria-modal="true" aria-labelledby="changelog-modal-title">
-      <MotionDiv
-        initial={{ opacity: 0, scale: 0.95 }}
-        animate={{ opacity: 1, scale: 1 }}
-        className="modal-card sm:max-w-2xl"
+    <>
+      <Modal
+        open
+        onOpenChange={(open) => { if (!open) onClose(); }}
+        title="Novidades do sistema"
+        description="O que há de novo na plataforma"
+        size="xl"
       >
-        {/* Header */}
-        <div className="modal-card-header p-5 sm:p-6 border-b border-zinc-100 dark:border-zinc-800 flex justify-between items-center bg-zinc-50/50 dark:bg-zinc-950/50">
-            <div className="flex items-center gap-3 min-w-0">
-                <div className="p-2 bg-primary-500 rounded-xl text-black shadow-lg shadow-primary-500/20 shrink-0">
-                    <Megaphone size={20} strokeWidth={2.5}/>
-                </div>
-                <div className="min-w-0">
-                    <h2 id="changelog-modal-title" className="text-lg sm:text-xl font-display font-black uppercase tracking-tight text-zinc-900 dark:text-white truncate">Novidades & Updates</h2>
-                    <p className="text-[10px] text-zinc-500 font-bold uppercase tracking-widest truncate">O que há de novo no sistema</p>
-                </div>
+        <div className="space-y-6">
+          {isAdmin && !isAdding && (
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Button variant="outline" className="flex-1" onClick={() => { setFormData({ type: 'feature', date: Date.now() }); setIsAdding(true); }}>
+                <Plus size={16} aria-hidden /> Adicionar manualmente
+              </Button>
+              <Button className="flex-1" loading={generating} onClick={generateWithAI}>
+                <Sparkles size={16} aria-hidden /> Gerar com IA
+              </Button>
             </div>
-            <button type="button" aria-label="Fechar" onClick={onClose} className="shrink-0 p-2 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-500 rounded-xl transition-all"><X size={20}/></button>
-        </div>
+          )}
 
-        {/* Content */}
-        <div className="modal-card-body custom-scrollbar p-5 sm:p-6 space-y-6">
-            
-            {/* Admin Controls */}
-            {isAdmin && !isAdding && (
-                <div className="flex gap-2 mb-4">
-                    <button onClick={() => { setFormData({ type: 'feature', date: Date.now() }); setIsAdding(true); }} className="flex-1 py-3 bg-zinc-900 dark:bg-white text-white dark:text-black rounded-xl font-black uppercase text-[10px] tracking-widest flex items-center justify-center gap-2 hover:opacity-90 transition-all">
-                        <Plus size={16}/> Adicionar Manualmente
-                    </button>
-                    <button onClick={generateWithAI} disabled={generating} className="flex-1 py-3 bg-primary-500 text-black rounded-xl font-black uppercase text-[10px] tracking-widest flex items-center justify-center gap-2 hover:bg-primary-400 transition-all shadow-lg shadow-primary-500/20 disabled:opacity-50">
-                        {generating ? <RefreshCw className="animate-spin" size={16}/> : <Sparkles size={16}/>} Gerar com IA
-                    </button>
-                </div>
-            )}
+          {isAdding && (
+            <section aria-label={formData.id ? 'Editar novidade' : 'Nova novidade'} className="space-y-4 rounded-2xl border border-line bg-surface-2 p-4">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-fg-1">{formData.id ? 'Editar novidade' : 'Nova novidade'}</h3>
+                <Button variant="ghost" size="sm" onClick={() => setIsAdding(false)}>Cancelar</Button>
+              </div>
+              <Field label="Título">
+                <Input value={formData.title || ''} onChange={(e) => setFormData({ ...formData, title: e.target.value })} placeholder="Ex.: Novo módulo de mapas" />
+              </Field>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Versão">
+                  <Input className="font-mono" value={formData.version || ''} onChange={(e) => setFormData({ ...formData, version: e.target.value })} placeholder="v1.0.0" />
+                </Field>
+                <Field label="Tipo" htmlFor="changelog-type">
+                  <div>
+                    <Select
+                      id="changelog-type"
+                      value={formData.type}
+                      onChange={(v) => setFormData({ ...formData, type: v as SystemUpdate['type'] })}
+                      options={[
+                        { value: 'feature', label: 'Novidade' },
+                        { value: 'fix', label: 'Correção' },
+                        { value: 'announcement', label: 'Anúncio' },
+                      ]}
+                    />
+                  </div>
+                </Field>
+              </div>
+              <Field label="Descrição">
+                <Textarea rows={4} value={formData.content || ''} onChange={(e) => setFormData({ ...formData, content: e.target.value })} placeholder="Descreva as mudanças" />
+              </Field>
+              <Button className="w-full" onClick={handleSave}><Save size={16} aria-hidden /> Salvar</Button>
+            </section>
+          )}
 
-            {/* Add/Edit Form */}
-            {isAdding && (
-                <div className="bg-zinc-50 dark:bg-zinc-950 p-5 rounded-2xl border border-zinc-200 dark:border-zinc-800 space-y-4 animate-in slide-in-from-top-2">
-                    <div className="flex justify-between">
-                        <h3 className="text-xs font-black uppercase tracking-widest">{formData.id ? 'Editar Novidade' : 'Nova Atualização'}</h3>
-                        <button onClick={() => setIsAdding(false)} className="text-zinc-400 hover:text-red-500"><X size={16}/></button>
-                    </div>
-                    <input type="text" placeholder="Título (Ex: Novo Módulo de Mapas)" value={formData.title || ''} onChange={e => setFormData({...formData, title: e.target.value})} className="w-full px-4 py-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm font-bold outline-none"/>
-                    <div className="flex gap-2">
-                        <input type="text" placeholder="Versão (v1.0.0)" value={formData.version || ''} onChange={e => setFormData({...formData, version: e.target.value})} className="flex-1 px-4 py-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm font-mono outline-none"/>
-                        <select value={formData.type} onChange={e => setFormData({...formData, type: e.target.value as any})} className="flex-1 px-4 py-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm font-bold outline-none">
-                            <option value="feature">✨ Novidade</option>
-                            <option value="fix">🔧 Correção</option>
-                            <option value="announcement">📢 Anúncio</option>
-                        </select>
-                    </div>
-                    <textarea placeholder="Descrição das mudanças..." rows={4} value={formData.content || ''} onChange={e => setFormData({...formData, content: e.target.value})} className="w-full px-4 py-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm font-medium outline-none"/>
-                    <button onClick={handleSave} className="w-full py-3 bg-emerald-500 text-white rounded-xl font-black uppercase text-[10px] tracking-widest flex items-center justify-center gap-2 hover:bg-emerald-600 transition-all"><Save size={16}/> Salvar</button>
-                </div>
-            )}
-
-            {/* Timeline */}
-            <div className="space-y-6 relative">
-                {updates.length === 0 && !loading && (
-                    <div className="text-center py-10 opacity-40">
-                        <Megaphone size={48} className="mx-auto mb-2 text-zinc-400"/>
-                        <p className="text-xs font-bold text-zinc-500 uppercase">Nenhuma novidade registrada</p>
-                    </div>
-                )}
-
-                {updates.map((item, idx) => (
-                    <div key={item.id} className="relative pl-8 border-l-2 border-zinc-100 dark:border-zinc-800 last:border-0 pb-6 group">
-                        <div className="absolute -left-[9px] top-0 w-4 h-4 rounded-full bg-white dark:bg-zinc-900 border-2 border-zinc-200 dark:border-zinc-700 flex items-center justify-center">
-                            <div className={`w-1.5 h-1.5 rounded-full ${item.type === 'feature' ? 'bg-emerald-500' : item.type === 'fix' ? 'bg-amber-500' : 'bg-blue-500'}`} />
-                        </div>
-                        
-                        <div className="flex flex-col gap-1">
-                            <div className="flex items-center justify-between">
-                                <div className="flex items-center gap-2 mb-1">
-                                    <span className={`px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-wider border flex items-center gap-1 ${
-                                        item.type === 'feature' ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20' : 
-                                        item.type === 'fix' ? 'bg-amber-500/10 text-amber-600 border-amber-500/20' : 
-                                        'bg-blue-500/10 text-blue-600 border-blue-500/20'
-                                    }`}>
-                                        {getTypeIcon(item.type)} {item.type === 'feature' ? 'NOVIDADE' : item.type === 'fix' ? 'CORREÇÃO' : 'AVISO'}
-                                    </span>
-                                    <span className="text-[10px] font-mono text-zinc-400">{new Date(item.date).toLocaleDateString()}</span>
-                                </div>
-                                {isAdmin && (
-                                    <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                                        <button onClick={() => handleEdit(item)} className="text-zinc-400 hover:text-blue-500"><Edit2 size={14}/></button>
-                                        <button onClick={() => handleDelete(item.id)} className="text-zinc-400 hover:text-red-500"><Trash2 size={14}/></button>
-                                    </div>
-                                )}
-                            </div>
-                            
-                            <h3 className="text-lg font-black text-zinc-900 dark:text-white tracking-tight flex items-center gap-2">
-                                {item.title} <span className="text-xs font-mono text-zinc-400 font-normal px-2 py-0.5 bg-zinc-100 dark:bg-zinc-800 rounded-lg">{item.version}</span>
-                            </h3>
-                            
-                            <div className="text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed whitespace-pre-line mt-2 bg-zinc-50 dark:bg-zinc-900/50 p-4 rounded-2xl border border-zinc-100 dark:border-zinc-800/50">
-                                {item.content}
-                            </div>
-                        </div>
-                    </div>
-                ))}
+          {loading ? (
+            <div className="space-y-3" role="status" aria-label="Carregando novidades">
+              <Skeleton h={20} w="40%" />
+              <Skeleton h={72} />
+              <Skeleton h={20} w="30%" />
+              <Skeleton h={72} />
             </div>
+          ) : updates.length === 0 ? (
+            <EmptyState icon={<Megaphone size={32} aria-hidden />} title="Nenhuma novidade registrada" description="As atualizações do sistema aparecem aqui." />
+          ) : (
+            <ol className="space-y-4">
+              {updates.map((item) => {
+                const meta = metaOf(item.type);
+                return (
+                  <li key={item.id} className="rounded-2xl border border-line bg-surface p-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge tone={meta.tone}>{meta.label}</Badge>
+                        <time className="font-mono text-caption text-fg-2">{new Date(item.date).toLocaleDateString('pt-BR')}</time>
+                      </div>
+                      {isAdmin && (
+                        <div className="flex">
+                          <IconButton aria-label={`Editar ${item.title}`} icon={<Edit2 size={16} aria-hidden />} onClick={() => handleEdit(item)} />
+                          <IconButton aria-label={`Excluir ${item.title}`} icon={<Trash2 size={16} aria-hidden />} onClick={() => handleDelete(item.id)} />
+                        </div>
+                      )}
+                    </div>
+                    <h3 className="mt-2 flex flex-wrap items-center gap-2 text-base font-semibold text-fg-1">
+                      {item.title}
+                      <span className="rounded-md bg-surface-2 px-2 py-0.5 font-mono text-caption font-normal text-fg-2">{item.version}</span>
+                    </h3>
+                    <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-fg-2">{item.content}</p>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
         </div>
-      </MotionDiv>
+      </Modal>
 
-      <ConfirmModal
-        isOpen={isConfirmDeleteOpen}
+      <ConfirmDialog
+        open={isConfirmDeleteOpen}
         onClose={() => setIsConfirmDeleteOpen(false)}
         onConfirm={confirmDelete}
-        title="Remover Novidade"
-        message="Tem certeza que deseja remover esta novidade? Esta ação não pode ser desfeita."
-        type="danger"
+        title="Remover novidade"
+        description="Tem certeza que deseja remover esta novidade? Esta ação não pode ser desfeita."
+        confirmLabel="Remover"
       />
-    </div>
+    </>
   );
 };

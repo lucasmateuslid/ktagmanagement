@@ -208,13 +208,12 @@ const IncidentDetail: React.FC<{ incidentId: string }> = ({ incidentId }) => {
   return (
     <PageContainer size="full" className="space-y-6">
       <RecordHeader
-        eyebrow={`Sinistro · ${incidentTypeLabel(incident.type)}`}
-        title={<span className="font-mono tracking-widest">{incident.vehiclePlate}</span>}
+        title={<span className="font-mono tracking-wide">{incident.vehiclePlate}</span>}
         subtitle={[incident.vehicleModel, incident.clientName].filter(Boolean).join(' · ')}
         icon={<ShieldAlert size={22} aria-hidden />}
         backLabel="Voltar ao Centro de Segurança"
         onBack={() => navigate('/security')}
-        badges={<><Badge tone={meta.tone}>{meta.label}</Badge>{incident.hasTag && <Badge tone="blue">Tag</Badge>}{incident.hasTracker && <Badge tone="blue">Rastreador</Badge>}<Badge tone="neutral">Origem: {incident.source}</Badge></>}
+        badges={<><Badge tone="red">{incidentTypeLabel(incident.type)}</Badge><Badge tone={meta.tone}>{meta.label}</Badge>{incident.hasTag && <Badge tone="blue">Tag</Badge>}{incident.hasTracker && <Badge tone="blue">Rastreador</Badge>}<Badge tone="neutral">Origem: {incident.source}</Badge></>}
         actions={canManage && incident.status === 'open' ? <Button variant="outline" onClick={() => document.getElementById('monitoring-links')?.scrollIntoView({ behavior: 'smooth' })}><Link2 size={16} aria-hidden /> Link de monitoramento</Button> : undefined}
       />
 
@@ -227,10 +226,10 @@ const IncidentDetail: React.FC<{ incidentId: string }> = ({ incidentId }) => {
       {actionError && <p role="alert" className="rounded-xl bg-red-500/10 p-3 text-sm font-semibold text-danger">{actionError}</p>}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard className="p-6"><span className="m-eyebrow">Valor sinistrado</span><p className="mt-3 font-display text-2xl font-black text-danger">{formatMoney(incident.stolenValue)}</p></KpiCard>
-        <KpiCard className="p-6"><span className="m-eyebrow">Valor recuperado</span><p className="mt-3 font-display text-2xl font-black text-success">{formatMoney(incident.recoveredValue)}</p></KpiCard>
-        <KpiCard className="p-6"><span className="m-eyebrow">{incident.status === 'recovered' ? 'Tempo até recuperar' : 'Tempo decorrido'}</span><p className="mt-3 font-display text-2xl font-black text-fg-1">{incident.status === 'recovered' ? formatDuration(duration) : `${daysSince(incident.timestamp)} ${daysSince(incident.timestamp) === 1 ? 'dia' : 'dias'}`}</p></KpiCard>
-        <KpiCard className="p-6"><span className="m-eyebrow">B.O.</span><p className={`mt-3 font-display text-2xl font-black ${incident.policeReport ? 'text-fg-1' : 'text-warning'}`}>{incident.policeReport || 'Pendente'}</p></KpiCard>
+        <KpiCard className="p-6"><span className="text-caption text-fg-2">Valor sinistrado</span><p className="mt-3 font-display text-2xl font-semibold text-danger">{formatMoney(incident.stolenValue)}</p></KpiCard>
+        <KpiCard className="p-6"><span className="text-caption text-fg-2">Valor recuperado</span><p className="mt-3 font-display text-2xl font-semibold text-success">{formatMoney(incident.recoveredValue)}</p></KpiCard>
+        <KpiCard className="p-6"><span className="text-caption text-fg-2">{incident.status === 'recovered' ? 'Tempo até recuperar' : 'Tempo decorrido'}</span><p className="mt-3 font-display text-2xl font-semibold text-fg-1">{incident.status === 'recovered' ? formatDuration(duration) : `${daysSince(incident.timestamp)} ${daysSince(incident.timestamp) === 1 ? 'dia' : 'dias'}`}</p></KpiCard>
+        <KpiCard className="p-6"><span className="text-caption text-fg-2">B.O.</span><p className={`mt-3 font-display text-2xl font-semibold ${incident.policeReport ? 'text-fg-1' : 'text-warning'}`}>{incident.policeReport || 'Pendente'}</p></KpiCard>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.8fr)_minmax(18rem,1fr)]">
@@ -242,7 +241,7 @@ const IncidentDetail: React.FC<{ incidentId: string }> = ({ incidentId }) => {
           >
             <IncidentMap incident={incident} route={route} interestPoints={interest} />
             {!analyzable && <p className="mt-3 rounded-xl bg-surface-2 p-3 text-caption text-fg-2">Análise de rota indisponível: o veículo não tem rastreador ou tag vinculados.</p>}
-            {analysisState === 'failed' && <p role="alert" className="mt-3 rounded-xl bg-primary-500/10 p-3 text-caption text-fg-1">{analysisMessage}</p>}
+            {analysisState === 'failed' && <p role="alert" className="mt-3 rounded-xl bg-accent-soft p-3 text-caption text-fg-1">{analysisMessage}</p>}
             {interest.length > 0 && (
               <ul className="mt-4 divide-y divide-line">
                 {interest.map(point => (
@@ -300,7 +299,7 @@ const IncidentDetail: React.FC<{ incidentId: string }> = ({ incidentId }) => {
           <InfoCard title="Link de monitoramento" icon={<Link2 size={16} aria-hidden />} description="Página pública, sem login, com a posição atual do veículo. Expira e pode ser revogada." className="scroll-mt-24">
             <div id="monitoring-links" className="space-y-4">
               {trackingUrl && issued && (
-                <div className="rounded-xl border border-primary-500/30 bg-primary-500/10 p-3">
+                <div className="rounded-xl border border-accent-ring bg-accent-soft p-3">
                   <p className="text-caption font-semibold text-fg-1">Novo link (válido até {formatDateTime(issued.expiresAt)}). Copie agora: ele não é exibido novamente.</p>
                   <div className="mt-2 flex flex-col gap-2 sm:flex-row"><Input readOnly aria-label="Link gerado" value={trackingUrl} className="font-mono text-caption" onFocus={event => event.currentTarget.select()} /><Button variant="outline" onClick={() => void copy(trackingUrl, 'Link')}><Copy size={14} aria-hidden /> Copiar</Button></div>
                 </div>

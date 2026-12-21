@@ -482,6 +482,9 @@ export interface TrackerModel {
   sourceUrl?: string;
 }
 
+/** Equipamento como a API devolve: sem senha, só `hasPassword`. */
+export type PublicTracker = Omit<ManagedTracker, 'password'> & { hasPassword: boolean };
+
 export interface ManagedTracker {
   id: string;
   imei: string;
@@ -499,7 +502,11 @@ export interface ManagedTracker {
   blockingProfileId?: string;
   simCardId?: string;
   invertedLockOutput?: boolean;
+  /** Nunca devolvido pela API: a senha fica em `tracker_secrets/{imei}` (só Admin SDK). */
   password?: string;
+  hasPassword?: boolean;
+  /** Marca comercial livre (opcional); o fabricante vem do modelo. */
+  brand?: string;
   minBatteryVoltage?: number;
   maxBatteryVoltage?: number;
   purchaseDate?: string;
@@ -509,9 +516,22 @@ export interface ManagedTracker {
   stockId?: string;
   batch?: string;
   notes?: string;
+  /** Equipamento ativo? Ausente = ativo (compatibilidade com cadastros antigos). */
+  active?: boolean;
+  /** Cache da última comunicação (ms), gravado de forma limitada pela rota de status. */
+  lastCommunicationAt?: number;
+  lastPosition?: { lat: number; lon: number; timestamp: number };
+  /** Última telemetria conhecida (cache gravado junto de lastCommunicationAt). */
+  lastTelemetry?: { ignition?: boolean | null; charging?: boolean | null; powerVoltage?: number | null };
+  /** Último estado de bloqueio comandado por esta plataforma. */
+  blockedState?: boolean;
+  blockedStateAt?: number;
   createdAt: number;
   updatedAt: number;
 }
 
 export * from './security';
 export * from './integrations';
+export * from './communication';
+export * from './chip';
+export * from './scheduling';

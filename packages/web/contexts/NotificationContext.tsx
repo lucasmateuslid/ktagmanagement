@@ -1,6 +1,6 @@
 
 import * as React from 'react';
-import { createContext, useContext, useState, useEffect, ReactNode, useCallback } from 'react';
+import { createContext, useContext, useState, useEffect, useRef, ReactNode, useCallback } from 'react';
 import { AppNotification } from '../types';
 import { storage } from '../services/storage';
 
@@ -15,6 +15,8 @@ interface NotificationContextType {
   markAllAsRead: () => void;
   clearAll: () => void;
   closeToast: () => void;
+  /** O Toaster do shell se registra aqui; sem ele, o toast legado (`activeToast`) é usado. */
+  setToastSink: (sink: ((n: AppNotification) => void) | null) => void;
 }
 
 const NotificationContext = createContext<NotificationContextType | undefined>(undefined);
@@ -23,6 +25,11 @@ export const NotificationProvider = ({ children }: { children?: ReactNode }) => 
   const [notifications, setNotifications] = useState<AppNotification[]>(() => storage.getNotifications());
   const [activeToast, setActiveToast] = useState<AppNotification | null>(null);
   const [criticalAlerts, setCriticalAlerts] = useState<string[]>([]);
+  const toastSink = useRef<((n: AppNotification) => void) | null>(null);
+
+  const setToastSink = useCallback((sink: ((n: AppNotification) => void) | null) => {
+    toastSink.current = sink;
+  }, []);
 
   useEffect(() => {
     storage.saveNotifications(notifications);
@@ -42,7 +49,9 @@ export const NotificationProvider = ({ children }: { children?: ReactNode }) => 
     
     setNotifications(prev => [newNote, ...prev.slice(0, 49)]);
 
-    if (showToast) {
+    if (showToast && toastSink.current) {
+      toastSink.current(newNote);
+    } else if (showToast) {
       setActiveToast(newNote);
       setTimeout(() => {
         setActiveToast(prev => (prev?.id === newNote.id ? null : prev));
@@ -77,7 +86,8 @@ export const NotificationProvider = ({ children }: { children?: ReactNode }) => 
       markAsRead, 
       markAllAsRead, 
       clearAll,
-      closeToast
+      closeToast,
+      setToastSink
     }}>
       {children}
     </NotificationContext.Provider>

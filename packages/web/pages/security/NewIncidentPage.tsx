@@ -69,7 +69,6 @@ export const NewIncidentPage: React.FC = () => {
 
   return (
     <FormPage
-      eyebrow="Centro de Segurança"
       title="Registrar roubo / furto"
       subtitle="Ativa o alerta e libera o link de monitoramento"
       icon={<ShieldAlert size={22} aria-hidden />}
@@ -83,7 +82,7 @@ export const NewIncidentPage: React.FC = () => {
           <Field label="Placa" required error={errors.plate || lookupError || undefined} className="sm:max-w-xs sm:flex-1">
             <Input
               value={values.plate} onChange={event => set('plate', normalizePlateInput(event.target.value))}
-              placeholder="ABC1D23" maxLength={7} autoComplete="off" className="font-mono uppercase tracking-widest"
+              placeholder="ABC1D23" maxLength={7} autoComplete="off" className="font-mono tracking-wide"
               leadingIcon={<Search size={16} aria-hidden />}
             />
           </Field>

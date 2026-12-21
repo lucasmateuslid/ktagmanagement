@@ -106,6 +106,18 @@ export const LiveMap = () => {
       return () => window.clearTimeout(timer);
   }, [searchParams, handleSelection]);
 
+  // /map?vehicleId=…: seleciona o veículo (pela tag ou pelo rastreador) assim que a lista carregar.
+  const focusedVehicleRef = useRef('');
+  useEffect(() => {
+      const vehicleId = searchParams.get('vehicleId');
+      if (!vehicleId || searchParams.get('tagId') || focusedVehicleRef.current === vehicleId) return;
+      const vehicle = vehicles.find(item => item.id === vehicleId);
+      const key = vehicle?.tagId || (vehicle?.trackerId ? `tracker:${vehicle.trackerId}` : '');
+      if (!key) return;
+      const timer = window.setTimeout(() => { focusedVehicleRef.current = vehicleId; handleSelection(key); }, 0);
+      return () => window.clearTimeout(timer);
+  }, [searchParams, vehicles, handleSelection]);
+
   useEffect(() => {
       if (activeVehicle?.id && selectedTagId && searchParams.get('tagId') === selectedTagId && searchParams.get('history') === '1' && autoHistoryOpenedRef.current !== selectedTagId) {
           autoHistoryOpenedRef.current = selectedTagId; fetchHistory();

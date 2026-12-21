@@ -32,6 +32,10 @@ const roleLabel = (role: string) => {
  * sessão global de PERMISSÕES — cada ambiente resolve o papel do usuário pelo
  * seu próprio vínculo.
  */
+/** Linha navegável; sem `href` (empresa atual) vira bloco estático, não um link morto. */
+const Row = ({ href, className, children }: { href?: string; className: string; children: React.ReactNode }) =>
+  href ? <a href={href} className={className}>{children}</a> : <div aria-current="true" className={className}>{children}</div>;
+
 export const TenantSwitcher: React.FC<TenantSwitcherProps> = ({
   memberships,
   pending = [],
@@ -42,86 +46,75 @@ export const TenantSwitcher: React.FC<TenantSwitcherProps> = ({
 }) => {
   const hasAny = memberships.length > 0 || isGlobalAdmin;
 
+  const rowBase = 'group flex min-h-14 items-center gap-3 rounded-xl border px-4 py-3 transition-colors duration-quick';
+
   return (
-    <div className="w-full max-w-md mx-auto">
+    <div className="mx-auto w-full max-w-md">
       <div className="mb-6 text-center">
-        <h1 className="font-display text-2xl font-black uppercase tracking-widest text-white">{title}</h1>
-        <p className="text-zinc-400 text-sm mt-1">{subtitle}</p>
+        <h1 className="font-display text-2xl font-semibold tracking-tight text-fg-1">{title}</h1>
+        <p className="mt-1 text-sm text-fg-2">{subtitle}</p>
       </div>
 
       {!hasAny && (
-        <div className="bg-zinc-900/40 border border-zinc-800 rounded-2xl p-6 text-center">
-          <p className="text-zinc-300 text-sm font-medium">
-            Sua conta não está vinculada a nenhuma empresa.
-          </p>
-          <p className="text-zinc-500 text-xs mt-2">
-            Contate o administrador da empresa para liberar seu acesso.
-          </p>
+        <div className="rounded-2xl border border-line bg-surface p-6 text-center">
+          <p className="text-sm font-medium text-fg-1">Sua conta não está vinculada a nenhuma empresa.</p>
+          <p className="mt-2 text-caption text-fg-2">Contate o administrador da empresa para liberar seu acesso.</p>
         </div>
       )}
 
-      <div className="space-y-2">
+      <ul className="space-y-2">
         {isGlobalAdmin && (
-          <a
-            href={buildTenantHref('admin')}
-            className="group flex items-center gap-3 bg-amber-500/10 hover:bg-amber-500/15 border border-amber-500/30 rounded-xl px-4 py-3.5 transition-colors"
-          >
-            <span className="inline-flex items-center justify-center w-10 h-10 rounded-lg bg-amber-500/20 border border-amber-500/40">
-              <ShieldCheck className="text-amber-400" size={20} />
-            </span>
-            <span className="flex-1 min-w-0">
-              <span className="block text-sm font-black uppercase tracking-widest text-amber-300">Painel da plataforma</span>
-              <span className="block text-[11px] text-amber-500/70 font-bold uppercase tracking-widest">Super admin</span>
-            </span>
-            <ArrowRight className="text-amber-400/60 group-hover:translate-x-0.5 transition-transform" size={16} />
-          </a>
+          <li>
+            <a href={buildTenantHref('admin')} className={`${rowBase} border-line bg-surface hover:bg-surface-2`}>
+              <span className="flex h-10 w-10 items-center justify-center rounded-md bg-accent-soft text-fg-1">
+                <ShieldCheck size={20} aria-hidden />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold text-fg-1">Painel da plataforma</span>
+                <span className="block text-caption text-fg-2">Super admin</span>
+              </span>
+              <ArrowRight size={16} aria-hidden className="text-fg-3" />
+            </a>
+          </li>
         )}
 
         {memberships.map((m) => {
           const isCurrent = m.tenantId === currentTenantId;
           return (
-            <a
-              key={m.tenantId}
-              href={isCurrent ? undefined : buildTenantHref(m.tenantId)}
-              aria-disabled={isCurrent}
-              className={[
-                'group flex items-center gap-3 rounded-xl px-4 py-3.5 border transition-colors',
-                isCurrent
-                  ? 'bg-zinc-800/40 border-zinc-700 cursor-default'
-                  : 'bg-zinc-900/40 hover:bg-zinc-800/60 border-zinc-800',
-              ].join(' ')}
-            >
-              <span className="inline-flex items-center justify-center w-10 h-10 rounded-lg bg-zinc-800 border border-zinc-700">
-                <Building2 className="text-zinc-300" size={20} />
-              </span>
-              <span className="flex-1 min-w-0">
-                <span className="block text-sm font-bold text-white truncate">{m.tenantId}</span>
-                <span className="block text-[11px] text-zinc-500 font-bold uppercase tracking-widest">{roleLabel(m.role)}</span>
-              </span>
-              {isCurrent ? (
-                <span className="text-[10px] font-black uppercase tracking-widest text-emerald-400">Atual</span>
-              ) : (
-                <ArrowRight className="text-zinc-600 group-hover:translate-x-0.5 transition-transform" size={16} />
-              )}
-            </a>
+            <li key={m.tenantId}>
+              <Row
+                href={isCurrent ? undefined : buildTenantHref(m.tenantId)}
+                className={`${rowBase} border-line ${isCurrent ? 'cursor-default bg-surface-2' : 'bg-surface hover:bg-surface-2'}`}
+              >
+                <span className="flex h-10 w-10 items-center justify-center rounded-md bg-surface-2 text-fg-2">
+                  <Building2 size={20} aria-hidden />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold text-fg-1">{m.tenantId}</span>
+                  <span className="block text-caption text-fg-2">{roleLabel(m.role)}</span>
+                </span>
+                {isCurrent ? (
+                  <span className="text-caption font-medium text-success">Atual</span>
+                ) : (
+                  <ArrowRight size={16} aria-hidden className="text-fg-3" />
+                )}
+              </Row>
+            </li>
           );
         })}
 
         {pending.map((m) => (
-          <div
-            key={`pending-${m.tenantId}`}
-            className="flex items-center gap-3 rounded-xl px-4 py-3.5 border border-zinc-800/60 bg-zinc-900/20 opacity-70"
-          >
-            <span className="inline-flex items-center justify-center w-10 h-10 rounded-lg bg-zinc-800/60 border border-zinc-700/60">
-              <Clock className="text-zinc-500" size={18} />
+          <li key={`pending-${m.tenantId}`} className={`${rowBase} border-line bg-surface`}>
+            <span className="flex h-10 w-10 items-center justify-center rounded-md bg-surface-2 text-fg-2">
+              <Clock size={18} aria-hidden />
             </span>
-            <span className="flex-1 min-w-0">
-              <span className="block text-sm font-bold text-zinc-400 truncate">{m.tenantId}</span>
-              <span className="block text-[11px] text-zinc-600 font-bold uppercase tracking-widest">Aguardando aprovação</span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold text-fg-2">{m.tenantId}</span>
+              <span className="block text-caption text-fg-2">Aguardando aprovação</span>
             </span>
-          </div>
+          </li>
         ))}
-      </div>
+      </ul>
     </div>
   );
 };

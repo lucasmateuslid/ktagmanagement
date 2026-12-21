@@ -1,6 +1,5 @@
 import * as React from 'react';
 import { NavLink } from 'react-router-dom';
-import { motion } from 'framer-motion';
 import { cn } from '../../lib/utils';
 
 interface BaseItem {
@@ -40,8 +39,8 @@ export function BottomNav({ items, className }: BottomNavProps) {
   return (
     <nav
       className={cn(
-        'md:hidden fixed inset-x-0 bottom-0 z-40',
-        'border-t border-white/5 bg-zinc-950/90 backdrop-blur-xl',
+        'md:hidden fixed inset-x-0 bottom-0 z-sticky',
+        'border-t border-line bg-surface',
         'pb-[env(safe-area-inset-bottom)]',
         className,
       )}
@@ -67,8 +66,8 @@ const LinkBottomItem = ({ item }: { item: LinkItem }) => (
       end={item.end}
       className={({ isActive }) =>
         cn(
-          'group relative flex flex-col items-center justify-center gap-0.5 py-2.5 transition-colors',
-          isActive ? 'text-amber-400' : 'text-zinc-500 hover:text-zinc-200',
+          'group relative flex min-h-14 flex-col items-center justify-center gap-0.5 py-2 transition-colors duration-quick',
+          isActive ? 'text-accent' : 'text-fg-2 hover:text-fg-1',
         )
       }
     >
@@ -83,8 +82,8 @@ const ActionBottomItem = ({ item }: { item: ActionItem }) => (
       type="button"
       onClick={item.onClick}
       className={cn(
-        'group relative w-full flex flex-col items-center justify-center gap-0.5 py-2.5 transition-colors',
-        item.active ? 'text-amber-400' : 'text-zinc-500 hover:text-zinc-200',
+        'group relative flex min-h-14 w-full flex-col items-center justify-center gap-0.5 py-2 transition-colors duration-quick',
+        item.active ? 'text-accent' : 'text-fg-2 hover:text-fg-1',
       )}
     >
       <Inner active={!!item.active} label={item.label} icon={item.icon} />
@@ -94,14 +93,7 @@ const ActionBottomItem = ({ item }: { item: ActionItem }) => (
 
 const Inner = ({ active, label, icon }: { active: boolean; label: string; icon: React.ReactNode }) => (
   <>
-    {active && (
-      <motion.span
-        layoutId="bottom-nav-active"
-        className="absolute top-0 inset-x-0 mx-auto h-0.5 w-8 rounded-b-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.6)]"
-        transition={{ type: 'spring', stiffness: 400, damping: 32 }}
-      />
-    )}
-    <span className={cn('transition-transform', active && 'scale-110')}>{icon}</span>
-    <span className="text-[9px] font-black uppercase tracking-widest">{label}</span>
+    <span aria-hidden>{icon}</span>
+    <span className={cn('text-2xs', active ? 'font-semibold' : 'font-medium')}>{label}</span>
   </>
 );
