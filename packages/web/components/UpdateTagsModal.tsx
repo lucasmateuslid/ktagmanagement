@@ -71,15 +71,15 @@ export const UpdateTagsModal: React.FC<UpdateTagsModalProps> = ({ isOpen, onClos
             {(error || report?.error) && <p className="text-xs font-bold text-red-500">{error || report?.error}</p>}
           </div>
           {report && !report.busy && <>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {[['Veículos', report.summary.totalVehicles], ['Posições', report.summary.positionsUpdated], ['Endereços reutilizados', report.summary.addressesReused], ['Erros', report.summary.errors]].map(([label, value]) => <div key={String(label)} className="rounded-xl border border-zinc-100 p-3 dark:border-zinc-800"><div className="text-lg font-black text-zinc-900 dark:text-white">{value}</div><div className="text-[9px] font-black uppercase tracking-widest text-zinc-500">{label}</div></div>)}
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+              {[['Veículos', report.summary.totalVehicles], ['Posições', report.summary.positionsUpdated], ['Endereços reutilizados', report.summary.addressesReused], ['Sem ponto novo', report.summary.noNewPoint ?? 0], ['Erros', report.summary.errors]].map(([label, value]) => <div key={String(label)} className="rounded-xl border border-zinc-100 p-3 dark:border-zinc-800"><div className="text-lg font-black text-zinc-900 dark:text-white">{value}</div><div className="text-[9px] font-black uppercase tracking-widest text-zinc-500">{label}</div></div>)}
             </div>
             <div className="min-h-[180px] flex-1 space-y-1 overflow-y-auto rounded-2xl border border-zinc-100 p-2 dark:border-zinc-800">
               {report.vehicles.map(item => {
                 const success = item.status === 'updated'; const failed = item.status === 'error';
                 return <div key={item.vehicleId} className="flex items-start gap-3 rounded-xl bg-zinc-50 p-3 dark:bg-zinc-950/60">
                   {success ? <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-emerald-500" /> : failed ? <AlertCircle size={18} className="mt-0.5 shrink-0 text-red-500" /> : <MinusCircle size={18} className="mt-0.5 shrink-0 text-zinc-400" />}
-                  <div className="min-w-0"><div className="truncate text-xs font-black text-zinc-800 dark:text-zinc-200">{item.plate} {item.model && `· ${item.model}`}</div><div className="truncate text-[10px] text-zinc-500">{item.error || item.address || (item.tagIdentifier ? `Equipamento ${item.tagIdentifier}` : 'Veículo sem equipamento vinculado')}</div><div className="text-[10px] text-zinc-500">{item.timestamp ? `Última posição há ${item.ageMinutes ?? Math.max(0, Math.floor((Date.now() - item.timestamp) / 60000))} min · ${item.provider === 'traccar' ? 'Traccar' : 'Feibao'}` : 'Nenhuma posição recebida'}</div></div>
+                  <div className="min-w-0"><div className="truncate text-xs font-black text-zinc-800 dark:text-zinc-200">{item.plate} {item.model && `· ${item.model}`}</div><div className="truncate text-[10px] text-zinc-500">{item.error || item.note || item.address || (item.tagIdentifier ? `Equipamento ${item.tagIdentifier}` : 'Veículo sem equipamento vinculado')}</div><div className="text-[10px] text-zinc-500">{item.timestamp ? `Última posição há ${item.ageMinutes ?? Math.max(0, Math.floor((Date.now() - item.timestamp) / 60000))} min · ${item.provider === 'traccar' ? 'Traccar' : 'Feibao'}` : 'Nenhuma posição recebida'}</div></div>
                   <span className={`ml-auto shrink-0 text-[9px] font-black uppercase tracking-widest ${success ? 'text-emerald-500' : failed ? 'text-red-500' : 'text-zinc-400'}`}>{statusLabel[item.status]}</span>
                 </div>;
               })}

@@ -11,6 +11,7 @@ import { xadTagRepository } from './repositories/xadtagRepository.js';
 import { refreshAllActiveTenants } from './services/fleetRefreshService.js';
 import { reconcileKtagTraccar } from './services/ktagTraccarService.js';
 import { purgeTagHistory, tagHistoryMode } from './repositories/tagHistoryPostgres.js';
+import { ktagPollIntervalMs } from './config/workerSchedule.js';
 
 dotenvConfig({ path: resolve(dirname(fileURLToPath(import.meta.url)), '../../../.env') });
 dotenvConfig({ path: resolve(dirname(fileURLToPath(import.meta.url)), '../../../.env.local'), override: false });
@@ -18,7 +19,7 @@ dotenvConfig({ path: resolve(dirname(fileURLToPath(import.meta.url)), '../../../
 const positive = (name: string, fallback: number) => { const value = Number(process.env[name] ?? fallback); return Number.isFinite(value) && value > 0 ? value : fallback; };
 const RETENTION_DAYS = positive('KTAG_HISTORY_RETENTION_DAYS', 30);
 const RETENTION_MS = RETENTION_DAYS * 86_400_000;
-const POLL_MS = positive('KTAG_POLL_INTERVAL_MS', 60 * 60_000);
+const POLL_MS = ktagPollIntervalMs();
 async function deleteSnapshotInChunks(docs: FirebaseFirestore.QueryDocumentSnapshot[]) {
   for (let offset = 0; offset < docs.length; offset += 450) {
     const batch = adminDb.batch();

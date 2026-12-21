@@ -14,11 +14,22 @@ export type KtagKeySyncSummary = {
   unchanged: number;
   notFound: number;
   invalid: number;
+  /** A consulta nem foi feita: o login foi recusado há menos de `KTAG_KEYS_BACKOFF_MS`. */
+  skipped?: 'backoff';
+  /** Código do corpo da resposta quando o fornecedor recusou o login (500 = usuário/senha errados). */
+  rejectedCode?: number;
 };
 
-export async function syncKtagKeysForTenant(tenantId: string, items: KtagRefreshItem[]): Promise<KtagKeySyncSummary> {
+/** Depois de uma recusa de login, não insiste por 24 h: repetir só adiciona tentativas erradas na conta do fornecedor. */
+export const KTAG_KEYS_BACKOFF_MS = 24 * 60 * 60_000;
+/** As credenciais são únicas da plataforma (KTAG_API_USER/PASS), então o recuo vale para todos os tenants. */
+let rejectedUntil = 0;
+export const resetKtagKeySyncBackoff = () => { rejectedUntil = 0; };
+
+export async function syncKtagKeysForTenant(tenantId: string, items: KtagRefreshItem[], now = Date.now()): Promise<KtagKeySyncSummary> {
   const username = process.env.KTAG_API_USER; const password = process.env.KTAG_API_PASS;
   if (!username || !password || !items.length) return { updated: 0, unchanged: 0, notFound: 0, invalid: 0 };
+  if (now < rejectedUntil) return { updated: 0, unchanged: 0, notFound: 0, invalid: 0, skipped: 'backoff' };
 
   const response = await fetch(process.env.KTAG_KEYS_API_URL || 'https://api.gps308.com/tag/system/tag/device/keysByLogin', {
     method: 'POST',
@@ -27,7 +38,15 @@ export async function syncKtagKeysForTenant(tenantId: string, items: KtagRefresh
     signal: AbortSignal.timeout(20_000),
   });
   const payload: any = await response.json().catch(() => null);
-  if (!response.ok || Number(payload?.code) !== 200) throw new Error(`Sincronização K-TAG respondeu código ${payload?.code || response.status}.`);
+  if (!response.ok || Number(payload?.code) !== 200) {
+    // O fornecedor responde HTTP 200 com `code: 500` no corpo quando usuário/senha estão errados.
+    if (Number(payload?.code) === 500) {
+      rejectedUntil = now + KTAG_KEYS_BACKOFF_MS;
+      console.warn(JSON.stringify({ event: 'fleet.ktag.keys_sync_rejected', tenantId, code: 500, reason: 'login recusado pelo fornecedor', retryAfterHours: KTAG_KEYS_BACKOFF_MS / 3_600_000 }));
+      return { updated: 0, unchanged: 0, notFound: 0, invalid: 0, rejectedCode: 500 };
+    }
+    throw new Error(`Sincronização K-TAG respondeu código ${payload?.code || response.status}.`);
+  }
 
   const remoteBySerial = new Map<string, any>();
   for (const remote of Array.isArray(payload?.data?.list) ? payload.data.list : []) {

@@ -19,6 +19,8 @@ export class TraccarRealtimeService {
   private reconnectTimer?: NodeJS.Timeout;
   private fallbackTimer?: NodeJS.Timeout;
   private mappingTimer?: NodeJS.Timeout;
+  private mappingRetryTimer?: NodeJS.Timeout;
+  private mappingAttempt = 0;
   private attempt = 0;
   private stopped = true;
   private mapping = new Map<number, { tenantId: string; equipmentId: string; uniqueId: string; equipmentType: TraccarTagModel | 'K_TAG' }>();
@@ -34,8 +36,26 @@ export class TraccarRealtimeService {
   lastSnapshotAt: string | null = null;
   reconnects = 0;
 
-  async start() { if (!this.stopped) return; this.stopped = false; await this.refreshMapping(); this.mappingTimer = setInterval(() => void this.refreshMapping().catch(error => console.warn(JSON.stringify({ event: 'traccar.mapping.refresh_failed', error: (error as Error).message }))), MAPPING_REFRESH_INTERVAL_MS); await this.connect(); }
-  stop() { this.stopped = true; clearTimeout(this.reconnectTimer); clearInterval(this.fallbackTimer); clearInterval(this.mappingTimer); this.socket?.close(); this.socket = null; this.status = 'disconnected'; }
+  async start() {
+    if (!this.stopped) return;
+    this.stopped = false;
+    this.mappingTimer = setInterval(() => void this.refreshMapping().catch(error => console.warn(JSON.stringify({ event: 'traccar.mapping.refresh_failed', error: (error as Error).message }))), MAPPING_REFRESH_INTERVAL_MS);
+    await this.initialize();
+  }
+  stop() { this.stopped = true; clearTimeout(this.reconnectTimer); clearTimeout(this.mappingRetryTimer); this.mappingRetryTimer = undefined; this.mappingAttempt = 0; clearInterval(this.fallbackTimer); clearInterval(this.mappingTimer); this.socket?.close(); this.socket = null; this.status = 'disconnected'; }
+  /** Sem o mapeamento (ex.: índice do Firestore ausente) não há o que persistir: não conecta, e tenta de novo com recuo (15 s até 10 min). */
+  private async initialize() {
+    try { await this.refreshMapping(); }
+    catch (error) {
+      if (this.stopped || this.mappingRetryTimer) return;
+      const delay = Math.min(10 * 60_000, 15_000 * 2 ** this.mappingAttempt++);
+      console.warn(JSON.stringify({ event: 'traccar.mapping.start_failed', error: (error as Error).message, retryInMs: delay }));
+      this.mappingRetryTimer = setTimeout(() => { this.mappingRetryTimer = undefined; void this.initialize(); }, delay);
+      return;
+    }
+    this.mappingAttempt = 0;
+    if (!this.stopped) await this.connect();
+  }
   async refreshMapping() {
     const xad = await xadTagRepository.buildDeviceMapping();
     const [ktag, taggedVehicles, trackedVehicles] = await Promise.all([

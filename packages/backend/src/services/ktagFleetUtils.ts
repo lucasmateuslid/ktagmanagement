@@ -32,3 +32,28 @@ export function pairKtagResults<T extends KtagKeyedItem>(items: T[], results: Ar
   }
   return [...latest.values()].map(({ item, raw }) => ({ item, raw }));
 }
+
+/** Mensagem registrada quando a consulta ao fornecedor foi feita mas ele não devolveu ponto para a chave. */
+export const KTAG_NO_NEW_POINT_MESSAGE = 'K-TAG não retornou posição para este equipamento.';
+/** Acima disso, "sem ponto novo" deixa de ser rotina e passa a ser suspeita (chave quebrada ou tag parada). */
+export const NO_NEW_POINT_SUSPECT_AFTER_MS = 7 * 86_400_000;
+export type RefreshEntryStatus = 'updated' | 'unchanged' | 'no_tag' | 'no_position' | 'error';
+
+/**
+ * Status de uma linha do relatório da rodada. "Sem ponto novo" com posição recente é o caso comum de uma tag
+ * que simplesmente não reportou desde a última rodada; só aparece como erro quando passa de 7 dias ou nunca houve posição.
+ */
+export function classifyRefreshEntry(input: {
+  hasTarget: boolean; error?: string; locationTimestamp: number | null; updated: boolean; now?: number;
+}): { status: RefreshEntryStatus; note?: string } {
+  if (!input.hasTarget) return { status: 'no_tag' };
+  if (input.error) {
+    const recent = input.locationTimestamp != null && input.locationTimestamp > 0
+      && (input.now ?? Date.now()) - input.locationTimestamp <= NO_NEW_POINT_SUSPECT_AFTER_MS;
+    return input.error === KTAG_NO_NEW_POINT_MESSAGE && recent
+      ? { status: 'unchanged', note: 'Sem ponto novo nesta rodada' }
+      : { status: 'error' };
+  }
+  if (input.locationTimestamp == null) return { status: 'no_position' };
+  return { status: input.updated ? 'updated' : 'unchanged' };
+}

@@ -3,7 +3,7 @@ import { Timestamp } from 'firebase-admin/firestore';
 import { isTraccarTagModel, type TraccarPosition } from '@ktag/shared';
 import { adminDb } from './firebaseAdmin.js';
 import { fetchKtagWithRetry, ktagHistoryPointId, normalizeKtagSnapshot } from './ktagHistoryCapture.js';
-import { duplicateKtagKeys, pairKtagResults, shouldSyncKtagKeys } from './ktagFleetUtils.js';
+import { classifyRefreshEntry, duplicateKtagKeys, pairKtagResults, shouldSyncKtagKeys } from './ktagFleetUtils.js';
 import { makeKtagRefreshItem, syncKtagKeysForTenant } from './ktagKeySyncService.js';
 import { addressResolverAvailable, displayAddressAt, resolveServerAddress, reusableAddressAt, samePosition } from './serverAddressResolver.js';
 import { traccarClient } from './traccarClient.js';
@@ -129,6 +129,8 @@ export type FleetRefreshEntry = {
   ageMinutes: number | null;
   attemptedAt: number;
   error?: string;
+  /** Observação que não é erro (ex.: "Sem ponto novo nesta rodada"). */
+  note?: string;
 };
 
 export type FleetRefreshReport = {
@@ -148,6 +150,8 @@ export type FleetRefreshReport = {
     addressesFailed: number;
     withoutPosition: number;
     errors: number;
+    /** Tags consultadas sem ponto novo e com posição de até 7 dias: não contam como erro. */
+    noNewPoint?: number;
   };
   vehicles: FleetRefreshEntry[];
   locations: any[];
@@ -156,7 +160,7 @@ export type FleetRefreshReport = {
   previousRunId?: string;
 };
 
-const emptySummary = () => ({ totalVehicles: 0, linkedVehicles: 0, positionsUpdated: 0, addressesResolved: 0, addressesReused: 0, addressesFailed: 0, withoutPosition: 0, errors: 0 });
+const emptySummary = () => ({ totalVehicles: 0, linkedVehicles: 0, positionsUpdated: 0, addressesResolved: 0, addressesReused: 0, addressesFailed: 0, withoutPosition: 0, errors: 0, noNewPoint: 0 });
 const REPORT_PART_SIZE = 100;
 
 /** A placa fica cifrada no Firestore (o cadastro grava assim); o relatório mostra sempre a placa legível. */
@@ -319,7 +323,8 @@ export async function refreshTenantFleet(tenantId: string, trigger: 'worker' | '
     if (keysToSync.length) {
       try {
         const keySync = await syncKtagKeysForTenant(tenantId, keysToSync);
-        console.info(JSON.stringify({ event: 'fleet.ktag.keys_synced', tenantId, ...keySync }));
+        // Recusa e recuo já foram registrados (uma vez) pelo serviço; não registra "sincronizou 0".
+        if (!keySync.skipped && !keySync.rejectedCode) console.info(JSON.stringify({ event: 'fleet.ktag.keys_synced', tenantId, ...keySync }));
       } catch (error) {
         console.warn(JSON.stringify({ event: 'fleet.ktag.keys_sync_failed', tenantId, error: (error as Error).message }));
       }
@@ -494,15 +499,22 @@ export async function refreshTenantFleet(tenantId: string, trigger: 'worker' | '
       const tagIdentifier = linkedTag
         ? String(linkedTag.get('identifierOriginal') || linkedTag.get('accessoryId') || linkedTag.get('name') || linkedTag.id)
         : null;
-      const status: FleetRefreshEntry['status'] = !tagId && !trackerId ? 'no_tag' : error ? 'error' : !location ? 'no_position'
-        : (location === trackerLocation ? updatedTrackers.has(trackerId) : updatedTags.has(tagId)) ? 'updated' : 'unchanged';
-      if (status === 'no_position') summary.withoutPosition++; if (status === 'error') summary.errors++;
       const timestamp = location ? positionTime(location) : null;
+      const { status, note } = classifyRefreshEntry({
+        hasTarget: Boolean(tagId || trackerId), error, locationTimestamp: location ? timestamp : null, now: startedAt,
+        updated: Boolean(location) && (location === trackerLocation ? updatedTrackers.has(trackerId) : updatedTags.has(tagId)),
+      });
+      if (status === 'no_position') summary.withoutPosition++; if (status === 'error') summary.errors++; if (note) summary.noNewPoint = (summary.noNewPoint || 0) + 1;
       return { vehicleId: vehicle.id, plate: fleetEntryPlate(tenantId, vehicle.get('plate')), model: String(vehicle.get('model') || ''), tagId: location?.tagId || tagId || (trackerId ? `tracker:${trackerId}` : null),
         tagIdentifier: tagIdentifier || (trackerId || null), provider: location?.provider || null, status, address: displayAddressAt(location),
-        timestamp, ageMinutes: positionAgeMinutes(timestamp), attemptedAt: startedAt, ...(error ? { error } : {}) };
+        timestamp, ageMinutes: positionAgeMinutes(timestamp), attemptedAt: startedAt, ...(status === 'error' && error ? { error } : {}), ...(note ? { note } : {}) };
     });
-    summary.errors += [...errorsByTag.keys()].filter(tagId => !vehicleByTag.has(tagId)).length;
+    for (const [tagId, error] of errorsByTag) {
+      if (vehicleByTag.has(tagId)) continue;
+      const stored = tagById.get(tagId)?.get('lastPosition'); const storedAt = positionTime(stored);
+      const { status } = classifyRefreshEntry({ hasTarget: true, error, locationTimestamp: storedAt || null, updated: false, now: startedAt });
+      if (status === 'error') summary.errors++; else summary.noNewPoint = (summary.noNewPoint || 0) + 1;
+    }
     const report: FleetRefreshReport = { id, tenantId, trigger, startedAt, completedAt: Date.now(), busy: false, summary, vehicles,
       locations: [...locationByTag.entries()].filter(([tagId, point]) => !duplicateAssignments.has(tagId)
         && (!vehicleByTag.has(tagId) || afterVehicleLink(Number(point.timestamp || 0), vehicleByTag.get(tagId)!.get('trackingLinkedAt')))).map(([, point]) => ({ ...point, address: displayAddressAt(point) }))

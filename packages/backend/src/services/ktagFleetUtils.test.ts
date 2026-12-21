@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { duplicateKtagKeys, normalizeKtagSerial, pairKtagResults, shouldSyncKtagKeys } from './ktagFleetUtils.js';
+import { classifyRefreshEntry, duplicateKtagKeys, KTAG_NO_NEW_POINT_MESSAGE, normalizeKtagSerial, pairKtagResults, shouldSyncKtagKeys } from './ktagFleetUtils.js';
 
 const point = (key: string, timestamp: number, lat = -8) => ({ key, timestamp, lat, lon: -35 });
 
@@ -31,4 +31,36 @@ test('sincroniza chaves ausentes ou vencidas sem repetir a consulta em cada cole
   assert.equal(shouldSyncKtagKeys({ hashedAdvKey: '', privateKey: '' }, now), true);
   assert.equal(shouldSyncKtagKeys({ hashedAdvKey: 'hash', privateKey: 'secret', syncedAt: now - 60_000 }, now), false);
   assert.equal(shouldSyncKtagKeys({ hashedAdvKey: 'hash', privateKey: 'secret', syncedAt: now - 24 * 60 * 60_000 }, now), true);
+});
+
+const NOW = 1_800_000_000_000;
+const DAY = 86_400_000;
+const base = { hasTarget: true, updated: false, now: NOW };
+
+test('sem ponto novo e posição de até 7 dias não é erro: vira "unchanged" com nota', () => {
+  const result = classifyRefreshEntry({ ...base, error: KTAG_NO_NEW_POINT_MESSAGE, locationTimestamp: NOW - 6 * DAY });
+  assert.equal(result.status, 'unchanged');
+  assert.equal(result.note, 'Sem ponto novo nesta rodada');
+});
+
+test('sem ponto novo com posição de mais de 7 dias continua sendo erro (suspeita de chave ou tag parada)', () => {
+  const result = classifyRefreshEntry({ ...base, error: KTAG_NO_NEW_POINT_MESSAGE, locationTimestamp: NOW - 8 * DAY });
+  assert.equal(result.status, 'error');
+  assert.equal(result.note, undefined);
+});
+
+test('sem ponto novo e sem nenhuma posição gravada continua sendo erro', () => {
+  assert.equal(classifyRefreshEntry({ ...base, error: KTAG_NO_NEW_POINT_MESSAGE, locationTimestamp: null }).status, 'error');
+});
+
+test('outros erros nunca são rebaixados, mesmo com posição recente', () => {
+  const result = classifyRefreshEntry({ ...base, error: 'Chave de rastreamento vinculada a mais de uma K-TAG. Revise o serial e o cadastro.', locationTimestamp: NOW - 1000 });
+  assert.equal(result.status, 'error');
+});
+
+test('mantém a classificação anterior quando não há erro', () => {
+  assert.equal(classifyRefreshEntry({ hasTarget: false, updated: false, locationTimestamp: null, now: NOW }).status, 'no_tag');
+  assert.equal(classifyRefreshEntry({ ...base, locationTimestamp: null }).status, 'no_position');
+  assert.equal(classifyRefreshEntry({ ...base, updated: true, locationTimestamp: NOW }).status, 'updated');
+  assert.equal(classifyRefreshEntry({ ...base, locationTimestamp: NOW - DAY }).status, 'unchanged');
 });

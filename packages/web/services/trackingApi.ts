@@ -18,6 +18,7 @@ export interface FleetRefreshEntry {
   ageMinutes?: number | null;
   attemptedAt?: number;
   error?: string;
+  note?: string;
 }
 export interface FleetRefreshReport {
   id: string;
@@ -27,7 +28,7 @@ export interface FleetRefreshReport {
   completedAt: number;
   busy: boolean;
   error?: string;
-  summary: { totalVehicles: number; linkedVehicles: number; positionsUpdated: number; addressesResolved: number; addressesReused: number; addressesFailed: number; withoutPosition: number; errors: number };
+  summary: { totalVehicles: number; linkedVehicles: number; positionsUpdated: number; addressesResolved: number; addressesReused: number; addressesFailed: number; withoutPosition: number; errors: number; noNewPoint?: number };
   vehicles: FleetRefreshEntry[];
   locations: any[];
 }
