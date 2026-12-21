@@ -14,10 +14,11 @@ import { Spinner } from './components/ui/spinner';
 import { NotificationToastBridge } from './components/layout/NotificationToastBridge';
 import { useScheduleNotifications } from './hooks/useScheduleNotifications';
 import { AdminApp } from './pages/admin/AdminApp';
-import Landing from './pages/Landing/Landing';
 import { isApexHost } from './utils/tenant';
 
 // Carregamento Preguiçoso (Lazy Loading) - Otimiza o bundle inicial
+// A landing só carrega para quem a visita (o domínio raiz serve a versão enxuta pré-renderizada).
+const Landing = lazy(() => import('./pages/Landing/Landing'));
 const Dashboard = lazy(() => import('./pages/Dashboard').then(m => ({ default: m.Dashboard })));
 const Login = lazy(() => import('./pages/Login').then(m => ({ default: m.Login })));
 const Tags = lazy(() => import('./pages/Tags').then(m => ({ default: m.Tags })));
@@ -227,7 +228,9 @@ function App() {
   if (isApexHost() || window.location.pathname.replace(/\/$/, '') === '/landing') {
     return (
       <MotionConfig reducedMotion="user">
-        <Landing />
+        <Suspense fallback={null}>
+          <Landing />
+        </Suspense>
       </MotionConfig>
     );
   }
