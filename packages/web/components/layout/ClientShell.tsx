@@ -47,11 +47,13 @@ interface ClientMenuProps {
   onLogout: () => void;
   isGlobalAdmin: boolean;
   otherTenants: string[];
+  /** Atalho externo "Rastreamento": opcional, só aparece quando a empresa usa o módulo Envios. */
+  showTrackingLink?: boolean;
 }
 
 /** Gaveta do cliente no mobile (rota rápida, tema, troca de ambiente e sair). */
 export function ClientMenuDrawer({
-  open, onOpenChange, isLockedMode, theme, onToggleTheme, onLogout, isGlobalAdmin, otherTenants,
+  open, onOpenChange, isLockedMode, theme, onToggleTheme, onLogout, isGlobalAdmin, otherTenants, showTrackingLink = false,
 }: ClientMenuProps) {
   const close = () => onOpenChange(false);
   const locked = (Icon: typeof Map, label: string) => (
@@ -74,9 +76,11 @@ export function ClientMenuDrawer({
           {theme === 'dark' ? <Sun size={18} aria-hidden /> : <Moon size={18} aria-hidden />}
           {theme === 'dark' ? 'Tema claro' : 'Tema escuro'}
         </button>
-        <a href="https://www.siterastreio.com.br/" target="_blank" rel="noreferrer" className={rowClass}>
-          <Package size={18} aria-hidden /> Rastreamento
-        </a>
+        {showTrackingLink && (
+          <a href="https://www.siterastreio.com.br/" target="_blank" rel="noreferrer" className={rowClass}>
+            <Package size={18} aria-hidden /> Rastreamento
+          </a>
+        )}
         {(isGlobalAdmin || otherTenants.length > 0) && (
           <div className="pt-3">
             <p className="px-3 pb-1 text-caption text-fg-2">Trocar ambiente</p>

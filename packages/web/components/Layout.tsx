@@ -181,7 +181,9 @@ export const Layout = ({ children }: { children?: React.ReactNode }) => {
     document.getElementById('conteudo')?.focus();
   };
 
-  const sidebarProps = { sections: menuSections, pathname: location.pathname, isLockedMode, user, onLogout: handleLogout };
+  // O atalho externo de rastreamento é opcional: só existe para quem habilitou o módulo Envios.
+  const showTrackingLink = enabledModules.includes('shipments');
+  const sidebarProps = { sections: menuSections, pathname: location.pathname, isLockedMode, user, onLogout: handleLogout, showTrackingLink };
 
   return (
     <div className="relative flex h-screen flex-col overflow-hidden bg-app font-sans text-fg-1 print:h-auto print:overflow-visible">
@@ -259,6 +261,7 @@ export const Layout = ({ children }: { children?: React.ReactNode }) => {
             onLogout={handleLogout}
             isGlobalAdmin={isGlobalAdmin}
             otherTenants={canSwitch ? otherTenants : []}
+            showTrackingLink={showTrackingLink}
           />
         </>
       )}

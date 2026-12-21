@@ -28,11 +28,13 @@ interface SidebarContentProps {
   onToggleCollapsed?: () => void;
   /** Dentro da gaveta: reserva espaço para o botão de fechar. */
   inDrawer?: boolean;
+  /** Atalho externo "Rastreamento": opcional, só aparece quando a empresa usa o módulo Envios. */
+  showTrackingLink?: boolean;
 }
 
 /** Conteúdo do menu lateral (compartilhado entre a sidebar fixa e a gaveta mobile). */
 export function SidebarContent({
-  sections, pathname, collapsed = false, isLockedMode, user, onNavigate, onLogout, onToggleCollapsed, inDrawer,
+  sections, pathname, collapsed = false, isLockedMode, user, onNavigate, onLogout, onToggleCollapsed, inDrawer, showTrackingLink = false,
 }: SidebarContentProps) {
   const role = roleLabel(user?.role);
   const footerItem =
@@ -93,17 +95,19 @@ export function SidebarContent({
           disabledReason={LOCK_REASON}
           onNavigate={onNavigate}
         />
-        <a
-          href="https://www.siterastreio.com.br/"
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={collapsed ? 'Rastreamento (abre em nova aba)' : undefined}
-          title={collapsed ? 'Rastreamento' : undefined}
-          className={cn(footerItem, 'text-fg-2 hover:bg-surface-2 hover:text-fg-1', collapsed && 'justify-center px-0')}
-        >
-          <ExternalLink size={18} aria-hidden className="shrink-0" />
-          {!collapsed && <span>Rastreamento</span>}
-        </a>
+        {showTrackingLink && (
+          <a
+            href="https://www.siterastreio.com.br/"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={collapsed ? 'Rastreamento (abre em nova aba)' : undefined}
+            title={collapsed ? 'Rastreamento' : undefined}
+            className={cn(footerItem, 'text-fg-2 hover:bg-surface-2 hover:text-fg-1', collapsed && 'justify-center px-0')}
+          >
+            <ExternalLink size={18} aria-hidden className="shrink-0" />
+            {!collapsed && <span>Rastreamento</span>}
+          </a>
+        )}
         <div className={cn('flex gap-1', collapsed && 'flex-col')}>
           <button
             type="button"

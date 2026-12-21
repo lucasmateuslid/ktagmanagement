@@ -637,7 +637,7 @@ export const TrackingModal: React.FC<TrackingModalProps> = ({
                 <MotionDiv 
                     initial={{ opacity: 0, scale: 0.95 }} 
                     animate={{ opacity: 1, scale: 1 }} 
-                    className="bg-white dark:bg-zinc-900 w-full max-w-5xl rounded-[32px] border border-zinc-200 dark:border-zinc-800 shadow-2xl relative flex flex-col md:flex-row h-[90vh] md:h-[85vh] overflow-hidden"
+                    className="bg-white dark:bg-zinc-900 w-full max-w-screen-2xl rounded-[32px] border border-zinc-200 dark:border-zinc-800 shadow-2xl relative flex flex-col md:flex-row h-[94dvh] md:h-[92dvh] overflow-hidden"
                 >
                     {/* LEFT COLUMN: CONTROLS */}
                     <div className="w-full md:w-[60%] flex flex-col h-full bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white relative border-r border-zinc-200 dark:border-zinc-800">
@@ -1014,6 +1014,11 @@ export const TrackingModal: React.FC<TrackingModalProps> = ({
                             <h3 className="text-xs font-black uppercase tracking-widest text-zinc-400">Linha do Tempo</h3>
                         </div>
                         <div className="flex-1 overflow-y-auto p-6 space-y-6">
+                            {schedule.history.length === 0 && (
+                                <p className="rounded-2xl border border-dashed border-zinc-300 px-4 py-8 text-center text-sm text-zinc-500 dark:border-zinc-700">
+                                    Nenhum registro ainda. Tudo o que for feito nesta solicitação (assumir, confirmar, reagendar, cancelar) aparece aqui.
+                                </p>
+                            )}
                             {schedule.history.slice().reverse().map((h, i) => (
                                 <div key={i} className="relative pl-6 border-l border-zinc-200 dark:border-zinc-800 last:border-0 pb-2">
                                     <div className="absolute -left-[5px] top-0 w-2.5 h-2.5 rounded-full bg-zinc-300 dark:bg-zinc-700 border-2 border-white dark:border-zinc-900" />
