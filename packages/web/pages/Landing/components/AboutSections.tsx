@@ -11,7 +11,7 @@ export const ABOUT_VIDEO_POSTER = "";
 const STATS = [
   { value: "+12 mil", label: "veículos monitorados pelos nossos clientes", pending: false },
   { value: "+500 mil", label: "reais em veículos recuperados", pending: false },
-  { value: "+00", label: "empresas atendidas", pending: true },
+  { value: "+5", label: "empresas atendidas", pending: false },
 ] as const;
 
 export function ProofBar() {
