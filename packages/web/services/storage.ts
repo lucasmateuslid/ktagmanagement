@@ -85,7 +85,7 @@ const COLLECTIONS = {
 export type PublicSettings = Pick<AppSettings,
   'customAppName' | 'customLogoUrlLight' | 'customLogoUrlDark'
   | 'customLogoBase64Light' | 'customLogoBase64Dark'
-  | 'themeColors'
+  | 'themeColors' | 'supportContact'
 >;
 
 export const SETTINGS_SAVED_EVENT = 'ktag:settings-saved';
@@ -99,6 +99,8 @@ function pickPublicSettings(s: AppSettings): PublicSettings {
     customLogoBase64Light: s.customLogoBase64Light,
     customLogoBase64Dark: s.customLogoBase64Dark,
     themeColors: s.themeColors,
+    // Contato de suporte é público de propósito: o cliente final precisa ler (as settings completas são só de admin).
+    supportContact: s.supportContact,
   };
 }
 

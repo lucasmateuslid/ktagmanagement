@@ -14,6 +14,7 @@ import { DesktopSidebar, SidebarContent } from './layout/Sidebar';
 import { Topbar } from './layout/Topbar';
 import { Drawer } from './layout/Drawer';
 import { ClientBottomNav, ClientHeader, ClientMenuDrawer } from './layout/ClientShell';
+import { InstallAppBanner } from './layout/InstallAppBanner';
 import { AnnouncementBanner, CriticalAlertsBar, UrgentReviewBar } from './layout/ShellBanners';
 import { TagReviewDialog } from './layout/TagReviewDialog';
 import { buildMenuSections, isAllowedWhenLocked } from './layout/menu';
@@ -225,7 +226,10 @@ export const Layout = ({ children }: { children?: React.ReactNode }) => {
               onOpenChangelog={() => setIsChangelogOpen(true)}
             />
           ) : showClientHeader && (
-            <ClientHeader firstName={user?.name?.split(' ')[0]} onOpenMenu={() => setIsClientMenuOpen(true)} />
+            <>
+              <ClientHeader firstName={user?.name?.split(' ')[0]} onOpenMenu={() => setIsClientMenuOpen(true)} />
+              <InstallAppBanner />
+            </>
           )}
 
           <main
@@ -251,7 +255,7 @@ export const Layout = ({ children }: { children?: React.ReactNode }) => {
 
       {clientMobile && (
         <>
-          <ClientBottomNav isLockedMode={isLockedMode} />
+          <ClientBottomNav isLockedMode={isLockedMode} onOpenMenu={() => setIsClientMenuOpen(true)} />
           <ClientMenuDrawer
             open={isClientMenuOpen}
             onOpenChange={setIsClientMenuOpen}
@@ -262,6 +266,8 @@ export const Layout = ({ children }: { children?: React.ReactNode }) => {
             isGlobalAdmin={isGlobalAdmin}
             otherTenants={canSwitch ? otherTenants : []}
             showTrackingLink={showTrackingLink}
+            userName={user?.name}
+            userEmail={user?.email}
           />
         </>
       )}

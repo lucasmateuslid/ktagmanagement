@@ -86,6 +86,29 @@ export function buildCommandOptions(tracker: ManagedTracker, tenantBlockingEnabl
   });
 }
 
+export const PROTOCOL_UNSUPPORTED = 'Comando não suportado pelo protocolo deste equipamento.';
+
+/**
+ * Marca como indisponível o que o protocolo do equipamento (segundo o Traccar) não oferece,
+ * para a tela não deixar escolher e só falhar depois da confirmação.
+ * `supportedTypes` nulo (Traccar fora do ar) mantém as opções como estão; o envio revalida.
+ */
+export function applyProtocolSupport(
+  options: TrackerCommandOption[],
+  supportedTypes: string[] | null,
+  blockingTypes: { block?: string; unblock?: string } = {},
+): TrackerCommandOption[] {
+  if (!supportedTypes) return options;
+  const supported = new Set(supportedTypes);
+  return options.map(option => {
+    if (option.disabledReason) return option;
+    const def = COMMAND_CATALOG[option.key];
+    const type = def?.needsBlocking ? blockingTypes[def.needsBlocking] : def?.traccarType;
+    if (!type || supported.has(type)) return option;
+    return { ...option, disabledReason: PROTOCOL_UNSUPPORTED };
+  });
+}
+
 const EVENT_TEXT: Record<string, string> = {
   'tracker.created': 'Equipamento cadastrado',
   'tracker.updated': 'Cadastro do equipamento editado',

@@ -29,6 +29,8 @@ const ClientFormPage = lazy(() => import('./pages/clients/ClientFormPage').then(
 const ClientDetails = lazy(() => import('./pages/ClientDetails').then(m => ({ default: m.ClientDetails })));
 const VehicleFormPage = lazy(() => import('./pages/vehicles/VehicleFormPage').then(m => ({ default: m.VehicleFormPage })));
 const VehicleDetails = lazy(() => import('./pages/VehicleDetails').then(m => ({ default: m.VehicleDetails })));
+const Notifications = lazy(() => import('./pages/Notifications').then(m => ({ default: m.Notifications })));
+const ClientContact = lazy(() => import('./pages/ClientContact').then(m => ({ default: m.ClientContact })));
 const LiveMap = lazy(() => import('./pages/LiveMap').then(m => ({ default: m.LiveMap })));
 const Settings = lazy(() => import('./pages/Settings').then(m => ({ default: m.Settings })));
 const IntegrationsPage = lazy(() => import('./pages/settings/integrations/IntegrationsPage').then(m => ({ default: m.IntegrationsPage })));
@@ -150,6 +152,8 @@ const TenantRoutes = () => (
     <Route element={<ProtectedLayout />}>
       <Route path="/" element={<RoleProtectedRoute permission="ROUTE_DASHBOARD"><Dashboard /></RoleProtectedRoute>} />
       <Route path="/map" element={<RoleProtectedRoute permission="ROUTE_MAP"><LiveMap /></RoleProtectedRoute>} />
+      <Route path="/contato" element={<ClientContact />} />
+      <Route path="/notificacoes" element={<Notifications />} />
       <Route path="/vehicles" element={<RoleProtectedRoute permission="ROUTE_VEHICLES"><Vehicles /></RoleProtectedRoute>} />
       <Route path="/vehicles/new" element={<RoleProtectedRoute permission="ROUTE_VEHICLES"><VehicleFormPage /></RoleProtectedRoute>} />
       <Route path="/vehicles/:id/edit" element={<RoleProtectedRoute permission="ROUTE_VEHICLES"><VehicleFormPage /></RoleProtectedRoute>} />

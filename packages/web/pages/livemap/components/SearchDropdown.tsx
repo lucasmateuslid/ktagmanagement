@@ -1,7 +1,8 @@
 
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Tag as TagIcon, Car, Search, ChevronRight, Bike, Truck } from 'lucide-react';
+import { Tag as TagIcon, Car, Search, ChevronRight, Truck } from 'lucide-react';
+import { MotorcycleIcon } from '../../../components/icons/MotorcycleIcon';
 import { Vehicle, VehicleCategory } from '../../../types';
 import { vehicleDisplayTagId, vehicleEquipmentKind } from '../utils/vehicleTracking';
 
@@ -24,7 +25,7 @@ export const SearchDropdown: React.FC<SearchDropdownProps> = ({ isVisible, items
         if (!cat) return <Car size={20} />;
         
         switch (cat.fipeType) {
-            case 'motos': return <Bike size={20} />;
+            case 'motos': return <MotorcycleIcon size={20} />;
             case 'caminhoes': return <Truck size={20} />;
             default: return <Car size={20} />;
         }

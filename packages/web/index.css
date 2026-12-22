@@ -16,6 +16,12 @@
  * --border em formato "R G B", --ds-gray-*, --ds-background-100.
  * (As cores do .admin-light vivem dentro do próprio bloco, ver abaixo.)
  * ============================================================= */
+/* PWA: com viewport-fit=cover, em paisagem o conteúdo iria para baixo do notch. */
+#root {
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
 @layer base {
   :root {
     /* Palette crua — primary "Monitora 360 Amber" (use via primary-NNN ou accent) */

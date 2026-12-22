@@ -1,11 +1,13 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { MapContainer, TileLayer, Marker, Polyline, useMap, Popup, ZoomControl } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Polyline, useMap, Popup, ZoomControl, CircleMarker, Circle } from 'react-leaflet';
 import MarkerClusterGroup from 'react-leaflet-cluster';
 import L from 'leaflet';
 import { LocationHistory, Vehicle, VehicleCategory, Tag } from '../types';
-import { Car as FaCar, Bike as FaMotorcycle, Truck as FaTruck, HelpCircle as FaQuestion, Package as FaBox, BatteryCharging, Check, Layers } from 'lucide-react';
+import { MotorcycleIcon as FaMotorcycle } from './icons/MotorcycleIcon';
+import { BoatIcon, CarIcon as FaCar, PickupIcon, TruckIcon as FaTruck } from './icons/VehicleShapeIcons';
+import { Package as FaBox, BatteryCharging, Check, Layers, LocateFixed } from 'lucide-react';
 import { hasValidCoordinates } from '../pages/livemap/utils/livemapFilters';
 import { vehicleEquipmentKind } from '../pages/livemap/utils/vehicleTracking';
 
@@ -19,12 +21,15 @@ const VehicleIconComponent = ({ type, catName, size = 16, className = '', isUnli
   const t = (type || '').toLowerCase();
   const n = (catName || '').toLowerCase();
   
+  if (/jet\s?-?ski|moto aqu[aá]tica/.test(`${t} ${n}`)) return <BoatIcon size={size} className={className} />;
+  if (/barco|lancha|veleiro|iate|n[aá]utic/.test(`${t} ${n}`)) return <BoatIcon size={size} className={className} />;
   if (t === 'motos' || n.includes('moto')) return <FaMotorcycle size={size} className={className} />;
+  if (/pick-?up|picape|caminhonete/.test(`${t} ${n}`)) return <PickupIcon size={size} className={className} />;
   if (t === 'caminhoes' || n.includes('caminhão') || n.includes('truck')) return <FaTruck size={size} className={className} />;
   if (t === 'carros' || n.includes('carro') || n.includes('passeio')) return <FaCar size={size} className={className} />;
   
-  // Default/Unknown
-  return <FaQuestion size={size} className={className} />;
+  // Tipo desconhecido: um carro é melhor que um "?" para quem só quer achar o veículo.
+  return <FaCar size={size} className={className} />;
 };
 
 const createVehicleIcon = (
@@ -35,7 +40,8 @@ const createVehicleIcon = (
     isUnlinked = false,
     showPlates = false,
     plateText = '',
-    equipmentKind: 'tag' | 'tracker' | 'both' | 'none' = 'none'
+    equipmentKind: 'tag' | 'tracker' | 'both' | 'none' = 'none',
+    showSourceBadge = true
 ) => {
   const size = isSelected ? 20 : 16;
   
@@ -49,7 +55,7 @@ const createVehicleIcon = (
   // Se for unlinked, muda a cor do pin
   const bg = isUnlinked ? (isSelected ? '#eab308' : '#ca8a04') : (isSelected ? color : '#ffffff');
   const textColor = isUnlinked ? '#ffffff' : (isSelected ? '#000000' : '#18181b');
-  const sourceBadge = equipmentKind === 'both' ? 'T+R' : equipmentKind === 'tracker' ? 'R' : equipmentKind === 'tag' ? 'T' : '';
+  const sourceBadge = !showSourceBadge ? '' : equipmentKind === 'both' ? 'T+R' : equipmentKind === 'tracker' ? 'R' : equipmentKind === 'tag' ? 'T' : '';
   const sourceColor = equipmentKind === 'both' ? '#7c3aed' : equipmentKind === 'tracker' ? '#0284c7' : '#d97706';
 
   // Badge HTML (condicional)
@@ -130,6 +136,45 @@ const createClusterCustomIcon = function (cluster: any) {
   });
 };
 
+/** Retângulo (em coordenadas da janela) que a ficha do cliente ocupa sobre o mapa. */
+export interface ViewportRect { top: number; left: number; right: number; bottom: number }
+
+/** Quanto do mapa a ficha cobre: embaixo (celular) ou na lateral esquerda (tela larga). */
+const coveredInsets = (map: L.Map, rect?: ViewportRect | null) => {
+  if (!rect) return { left: 0, bottom: 0 };
+  const box = map.getContainer().getBoundingClientRect();
+  const wide = rect.right - rect.left > box.width * 0.8;
+  if (wide) return { left: 0, bottom: Math.max(0, Math.min(box.height * 0.85, box.bottom - rect.top)) };
+  return { left: Math.max(0, Math.min(box.width * 0.6, rect.right - box.left + 8)), bottom: 0 };
+};
+
+/**
+ * Mapa do cliente: o veículo selecionado fica no centro da parte livre do mapa (a que a ficha não cobre).
+ * Com a ficha recolhida ele fica no meio; com a ficha levantada, mais acima. Recentraliza quando a ficha muda de altura.
+ */
+const ClientFocus = ({ lat, lon, focusKey, zoom, obstruction, paused }: { lat: number; lon: number; focusKey: string; zoom: number; obstruction?: ViewportRect | null; paused: boolean }) => {
+  const map = useMap();
+  const lastKey = useRef('');
+  const lastInsets = useRef('');
+  const latest = useRef({ lat, lon });
+  useEffect(() => { latest.current = { lat, lon }; });
+  const top = obstruction?.top, left = obstruction?.left, right = obstruction?.right, bottom = obstruction?.bottom;
+
+  useEffect(() => {
+    if (paused) return;
+    const insets = coveredInsets(map, obstruction);
+    const insetsKey = `${Math.round(insets.left)}:${Math.round(insets.bottom)}`;
+    const newVehicle = focusKey !== lastKey.current;
+    if (!focusKey || (!newVehicle && insetsKey === lastInsets.current)) return;
+    lastKey.current = focusKey;
+    lastInsets.current = insetsKey;
+    map.setView([latest.current.lat, latest.current.lon], newVehicle ? zoom : map.getZoom(), { animate: false });
+    map.panBy([-insets.left / 2, insets.bottom / 2], { animate: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, focusKey, zoom, paused, top, left, right, bottom]);
+  return null;
+};
+
 const FocusMapOnce = ({ lat, lon, focusKey, zoom, offsetForPanel = false }: { lat: number; lon: number; focusKey: string; zoom?: number; offsetForPanel?: boolean }) => {
   const map = useMap();
   const lastFocusKey = useRef('');
@@ -176,6 +221,35 @@ const FitFleetBounds = ({ locations, enabled, fitVersion }: { locations: Locatio
   return null;
 };
 
+/** Área da âncora do cliente: círculo no mapa; o enquadramento deixa o círculo acima da ficha que cobre a parte de baixo. */
+export interface AnchorZone { lat: number; lon: number; radiusM: number; saved: boolean }
+
+const AnchorZoneLayer = ({ zone, obstruction }: { zone: AnchorZone; obstruction?: ViewportRect | null }) => {
+  const map = useMap();
+  const { lat, lon, radiusM } = zone;
+  const top = obstruction?.top, left = obstruction?.left, right = obstruction?.right, bottom = obstruction?.bottom;
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const bounds = L.latLng(lat, lon).toBounds(radiusM * 2);
+      const covered = coveredInsets(map, obstruction);
+      map.fitBounds(bounds, {
+        animate: false, maxZoom: 18,
+        paddingTopLeft: [covered.left + 28, 28],
+        paddingBottomRight: [28, covered.bottom + 28],
+      });
+    }, 120);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, lat, lon, radiusM, top, left, right, bottom]);
+  return (
+    <Circle
+      center={[lat, lon]}
+      radius={radiusM}
+      pathOptions={{ color: '#f59e0b', weight: 3, dashArray: zone.saved ? undefined : '8 8', fillColor: '#f59e0b', fillOpacity: zone.saved ? 0.22 : 0.14 }}
+    />
+  );
+};
+
 const FitHistoryBounds = ({ locations }: { locations: LocationHistory[] }) => {
   const map = useMap();
   const hasFitted = useRef(false);
@@ -215,6 +289,36 @@ const ResponsiveMapSize = () => {
   return null;
 };
 
+/** Botão "minha localização": centraliza o mapa onde o cliente está (pede permissão do aparelho só ao tocar). */
+const LocateMeButton = ({ className }: { className: string }) => {
+  const map = useMap();
+  const [position, setPosition] = useState<[number, number] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const wrapper = useRef<HTMLDivElement | null>(null);
+  useEffect(() => { if (wrapper.current) L.DomEvent.disableClickPropagation(wrapper.current); }, []);
+  const locate = () => {
+    if (busy || !('geolocation' in navigator)) { setFailed(true); return; }
+    setBusy(true);
+    setFailed(false);
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => { const next: [number, number] = [coords.latitude, coords.longitude]; setPosition(next); map.flyTo(next, Math.max(map.getZoom(), 16)); setBusy(false); },
+      () => { setFailed(true); setBusy(false); },
+      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 30_000 },
+    );
+  };
+  return (
+    <>
+      <div ref={wrapper} className={className}>
+        <button type="button" onClick={locate} disabled={busy} aria-label="Minha localização" title={failed ? 'Não foi possível obter sua localização. Verifique a permissão do aparelho.' : 'Minha localização'} className={`flex h-10 w-10 items-center justify-center rounded-xl border border-line bg-surface shadow-lg transition-transform active:scale-[0.98] disabled:opacity-60 ${failed ? 'text-danger' : 'text-accent'}`}>
+          <LocateFixed size={18} className={busy ? 'animate-pulse' : ''} />
+        </button>
+      </div>
+      {position && <CircleMarker center={position} radius={8} pathOptions={{ color: '#ffffff', weight: 3, fillColor: '#2563eb', fillOpacity: 1 }} />}
+    </>
+  );
+};
+
 interface MapProps {
   locations: LocationHistory[];
   isFleetMode?: boolean; 
@@ -225,6 +329,14 @@ interface MapProps {
   selectionFocusKey?: number;
   fleetFitVersion?: number;
   showPlates?: boolean; // Nova prop
+  /** Selo T / R / T+R no pin: detalhe técnico da operação, o cliente final não vê. */
+  showSourceBadge?: boolean;
+  /** Mapa do cliente final: controles livres da lista no topo, sem zoom por botão e com "minha localização". */
+  clientMode?: boolean;
+  /** Círculo da âncora que o cliente está montando ou já salvou. */
+  anchorZone?: AnchorZone | null;
+  /** Onde a ficha do cliente está na tela: o veículo selecionado fica centrado na parte livre. */
+  obstruction?: ViewportRect | null;
   onMarkerClick?: (tagId: string) => void;
   mapProvider?: 'osm' | 'google';
   focusLocation?: LocationHistory | null;
@@ -261,6 +373,10 @@ export const MapComponent: React.FC<MapProps> = ({
   selectionFocusKey = 0,
   fleetFitVersion = 0,
   showPlates = false, // Default false
+  showSourceBadge = true,
+  clientMode = false,
+  anchorZone = null,
+  obstruction = null,
   onMarkerClick,
   mapProvider = 'osm', focusLocation = null, replayLocation = null, replayTrail = [],
 }) => {
@@ -308,7 +424,9 @@ export const MapComponent: React.FC<MapProps> = ({
   const renderMarkers = (locs: LocationHistory[]) => {
     return locs.map((loc) => {
         const isSelected = highlightedTagId === loc.tagId;
-        const vehicle = vehicles.find(v => v.tagId === loc.tagId || (v.trackerId && `tracker:${v.trackerId}` === loc.tagId));
+        // Pontos de histórico trazem o vehicleId: sem ele a moto virava "?" quando o tagId do ponto não casava com o veículo.
+        const vehicle = (loc.vehicleId ? vehicles.find(v => v.id === loc.vehicleId) : undefined)
+          || vehicles.find(v => v.tagId === loc.tagId || (v.trackerId && `tracker:${v.trackerId}` === loc.tagId));
         const tag = tags.find(t => t.id === loc.tagId);
         const equipmentKind = vehicle ? vehicleEquipmentKind(vehicle) : 'tag';
         
@@ -342,7 +460,8 @@ export const MapComponent: React.FC<MapProps> = ({
                   isUnlinked, 
                   showPlates, // Passa estado
                   vehicle?.plate,
-                  equipmentKind
+                  equipmentKind,
+                  showSourceBadge
               )}
               eventHandlers={{ click: () => onMarkerClick?.(loc.tagId) }}
           >
@@ -357,8 +476,10 @@ export const MapComponent: React.FC<MapProps> = ({
                           </span>
                       </div>
                       <div className="mb-2 flex items-center gap-2 text-[9px] font-bold uppercase text-zinc-600">
+                        {showSourceBadge && <>
                         <span className="rounded bg-zinc-100 px-2 py-1">{equipmentKind === 'both' ? 'Tag + rastreador' : equipmentKind === 'tracker' ? 'Rastreador' : 'Tag'}</span>
                         <span>Posição: {loc.tagId.startsWith('tracker:') ? 'rastreador' : 'tag'}</span>
+                        </>}
                       </div>
 
                       <div className="flex items-center gap-2 mb-2 bg-zinc-100 p-1.5 rounded-lg border border-zinc-200">
@@ -409,13 +530,17 @@ export const MapComponent: React.FC<MapProps> = ({
           className="h-full w-full"
         >
           <TileLayer key={layer} url={tileUrl} maxZoom={22} maxNativeZoom={layer === 'streets' ? 19 : 22} attribution={layer === 'streets' ? '&copy; OpenStreetMap contributors' : '&copy; Google'} className={layer === 'streets' ? 'map-light-tiles' : undefined} eventHandlers={{ tileerror: handleTileError }} />
-          <ZoomControl position="bottomleft" />
+          {!clientMode && <ZoomControl position="bottomleft" />}
+          {clientMode && isFleetMode && <LocateMeButton className="absolute right-3 top-16 z-[700]" />}
           <ResponsiveMapSize />
+          {anchorZone && <AnchorZoneLayer zone={anchorZone} obstruction={obstruction} />}
           
           {/* Centraliza na frota do tenant na primeira carga (por-tenant, sem hardcode) */}
           {isFleetMode && <FitFleetBounds locations={safeLocations} enabled={!highlightedTagId} fitVersion={fleetFitVersion} />}
           {!isFleetMode && <FitHistoryBounds locations={routeLocations} />}
-          {highlightedLoc && <FocusMapOnce lat={highlightedLoc.lat} lon={highlightedLoc.lon} focusKey={`vehicle:${highlightedTagId}:${selectionFocusKey}`} zoom={17} offsetForPanel />}
+          {highlightedLoc && (clientMode
+            ? <ClientFocus lat={highlightedLoc.lat} lon={highlightedLoc.lon} focusKey={`vehicle:${highlightedTagId}:${selectionFocusKey}`} zoom={17} obstruction={obstruction} paused={Boolean(anchorZone)} />
+            : <FocusMapOnce lat={highlightedLoc.lat} lon={highlightedLoc.lon} focusKey={`vehicle:${highlightedTagId}:${selectionFocusKey}`} zoom={17} offsetForPanel />)}
           {safeFocusLocation && <FocusMapOnce lat={safeFocusLocation.lat} lon={safeFocusLocation.lon} focusKey={`history:${safeFocusLocation.id}`} zoom={18} />}
 
           {isFleetMode ? (
@@ -482,7 +607,7 @@ export const MapComponent: React.FC<MapProps> = ({
               </>
           )}
         </MapContainer>
-        <div className={`absolute z-[700] ${isFleetMode ? 'right-3 top-[176px] sm:top-4' : 'right-3 top-3 md:right-4 md:top-4'}`}>
+        <div className={`absolute z-[700] ${isFleetMode && !clientMode ? 'right-3 top-[176px] sm:top-4' : 'right-3 top-3 md:right-4 md:top-4'}`}>
           <button type="button" onClick={() => setIsLayerMenuOpen(open => !open)} aria-expanded={isLayerMenuOpen} aria-label="Escolher estilo do mapa" className="flex h-10 w-10 items-center justify-center rounded-xl border border-zinc-200 bg-white text-sky-600 shadow-lg transition-transform active:scale-[0.98] dark:border-zinc-700 dark:bg-zinc-900 dark:text-sky-400">
             <Layers size={18} />
           </button>

@@ -37,7 +37,7 @@ export const pushService = {
     }
 
     try {
-      const registration = await navigator.serviceWorker.register('./sw.js');
+      const registration = await navigator.serviceWorker.register('/sw.js');
 
       const permission = await Notification.requestPermission();
       if (permission !== 'granted') {

@@ -118,6 +118,12 @@ export default {
           from: { opacity: '0' },
           to: { opacity: '1' },
         },
+        // Ícone da aba que acaba de ficar ativa: sobe, passa um pouco do ponto e assenta.
+        'nav-pop': {
+          '0%': { transform: 'translateY(2px) scale(0.85)' },
+          '55%': { transform: 'translateY(-4px) scale(1.18)' },
+          '100%': { transform: 'translateY(-2px) scale(1.08)' },
+        },
         'toast-in': {
           from: { opacity: '0', transform: 'translateY(8px)' },
           to: { opacity: '1', transform: 'translateY(0)' },
@@ -127,6 +133,7 @@ export default {
         shimmer: 'shimmer 1.6s infinite',
         'fade-in': 'fade-in var(--duration-quick) var(--ease-smooth-out) both',
         'toast-in': 'toast-in var(--duration-fast) var(--ease-smooth-out) both',
+        'nav-pop': 'nav-pop 420ms var(--ease-smooth-out) both',
       },
       // Escala de z-index semântica (UI-005). Substitui os ~30 valores arbitrários.
       // Regra: overlays/modais ficam ACIMA do chrome (header/drawer); toasts globais no topo.

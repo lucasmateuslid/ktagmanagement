@@ -1,7 +1,8 @@
 
 import React, { useState, useEffect } from 'react';
 import { Vehicle, Tag, VehicleCategory, Client } from '../../../types';
-import { Edit2, Trash2, Truck, Bike, Car, Calendar, CheckSquare, Square, RefreshCw, CheckCircle2, Clock, BatteryCharging, Wifi, History } from 'lucide-react';
+import { Edit2, Trash2, Truck, Car, Calendar, CheckSquare, Square, RefreshCw, CheckCircle2, Clock, BatteryCharging, Wifi, History } from 'lucide-react';
+import { MotorcycleIcon } from '../../../components/icons/MotorcycleIcon';
 import { useNavigate } from 'react-router-dom';
 import { trackingApi } from '../../../services/trackingApi';
 import { useNotification } from '../../../contexts/NotificationContext';
@@ -83,7 +84,7 @@ export const VehicleRow = React.memo(({ vehicle, tags, categories, clients, onEd
   
   const getIcon = (size = 16) => {
     if (cat?.fipeType === 'caminhoes') return <Truck size={size} />;
-    if (cat?.fipeType === 'motos') return <Bike size={size} />;
+    if (cat?.fipeType === 'motos') return <MotorcycleIcon size={size} />;
     return <Car size={size} />;
   };
 

@@ -1,6 +1,7 @@
 import { isTraccarTagModel, type LiveMapTrackedAsset } from '@ktag/shared';
 import type { LocationHistory, Tag } from '../../../types';
 import { safeLocationAddress } from './livemapLocations';
+import { telemetryFromTraccar } from './clientPanel';
 
 /** Só associa telemetria Traccar a uma XADTAG/H-TAG identificada no tenant atual. */
 export function traccarAssetLocation(asset: LiveMapTrackedAsset, tags: Tag[], tenantId: string): LocationHistory | null {
@@ -22,7 +23,8 @@ export function traccarAssetLocation(asset: LiveMapTrackedAsset, tags: Tag[], te
     return { id: `tracker:${asset.equipmentId}`, tagId: `tracker:${asset.equipmentId}`, vehicleId: asset.linkedEntityId,
       provider: 'traccar', lat: asset.latitude, lon: asset.longitude, timestamp, isodatetime: new Date(timestamp).toISOString(),
       conf: asset.valid ? 100 : 0, status: asset.status === 'online' ? 1 : 0, speed: asset.speed, course: asset.course,
-      altitude: asset.altitude, address: safeLocationAddress(asset.address, asset.addressResolutionProvider, asset.addressVerifiedAt) };
+      altitude: asset.altitude, address: safeLocationAddress(asset.address, asset.addressResolutionProvider, asset.addressVerifiedAt),
+      ...telemetryFromTraccar(asset.serverTime, asset.attributes) };
   }
   if (!isTraccarTagModel(asset.equipmentType)) return null;
   const candidates = tags.filter(tag => tag.type === asset.equipmentType && (

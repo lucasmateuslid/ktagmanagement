@@ -495,6 +495,13 @@ export interface LocationHistory {
   speed?: number;
   course?: number;
   altitude?: number;
+  /** Última vez que o equipamento falou com o servidor (pode ser depois da posição). Só equipamentos Traccar. */
+  communicatedAt?: number;
+  ignition?: boolean;
+  /** Hodômetro total do equipamento, em km. */
+  odometerKm?: number;
+  /** Tensão da bateria do veículo, em volts. */
+  voltageV?: number;
 }
 
 export interface Vehicle {
@@ -506,6 +513,8 @@ export interface Vehicle {
   color?: string;
   tagId?: string;
   trackerId?: string;
+  /** Foto do veículo para a ficha do cliente. Ainda não há cadastro de fotos: a ficha já usa o campo quando existir. */
+  photoUrl?: string;
   clientBlockingAllowed?: boolean;
   simCardId?: string;
   companyId?: string;
@@ -708,6 +717,9 @@ export interface AppSettings {
   
   // App Announcement
   announcement?: AppAnnouncement;
+
+  /** Contato da empresa mostrado ao cliente na aba Contato. */
+  supportContact?: { phone?: string; emergencyPhone?: string; whatsapp?: string; email?: string; site?: string; hours?: string };
 }
 
 export interface AppAnnouncement {

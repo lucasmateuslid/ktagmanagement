@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ManagedTracker, TraccarDevice, TraccarPosition } from '@ktag/shared';
-import { buildCommandOptions, deriveTrackerStatus, describeAuditEvent, paginateLog, parseServerConfig } from './trackerTelemetry.js';
+import { applyProtocolSupport, buildCommandOptions, deriveTrackerStatus, describeAuditEvent, paginateLog, parseServerConfig } from './trackerTelemetry.js';
 
 const now = Date.UTC(2026, 10, 24, 12, 0, 0);
 const base = { id: '860000000000001', imei: '860000000000001', modelId: 'm', modelName: 'FMB920', manufacturer: 'Teltonika', status: 'disponível', createdAt: 1, updatedAt: 1 } as ManagedTracker;
@@ -52,6 +52,23 @@ test('catálogo de comandos desabilita o que não pode ser enviado', () => {
   assert.match(buildCommandOptions(registered, false).find(o => o.key === 'unblock')!.disabledReason!, /não liberado/);
   assert.ok(buildCommandOptions(base, true).every(o => o.disabledReason));
   assert.ok(buildCommandOptions({ ...registered, active: false }, true).every(o => /inativo/.test(o.disabledReason!)));
+});
+
+test('comandos que o protocolo não oferece ficam indisponíveis já na listagem', () => {
+  const registered = { ...base, integrationStatus: 'registered', traccarDeviceId: 7, blockingEnabled: true } as ManagedTracker;
+  const options = buildCommandOptions(registered, true);
+  // GT06 (J16): o Traccar só oferece engineStop, engineResume e custom.
+  const gt06 = applyProtocolSupport(options, ['engineStop', 'custom', 'engineResume'], { block: 'engineStop', unblock: 'engineResume' });
+  assert.match(gt06.find(o => o.key === 'position_single')!.disabledReason!, /não suportado/);
+  assert.match(gt06.find(o => o.key === 'reboot')!.disabledReason!, /não suportado/);
+  assert.equal(gt06.find(o => o.key === 'block')?.disabledReason, undefined);
+  assert.equal(gt06.find(o => o.key === 'unblock')?.disabledReason, undefined);
+  // Perfil pede um tipo que o protocolo não tem: bloqueio sai da lista.
+  assert.match(applyProtocolSupport(options, ['custom'], { block: 'engineStop', unblock: 'engineResume' }).find(o => o.key === 'block')!.disabledReason!, /não suportado/);
+  // Motivo anterior não é sobrescrito; Traccar indisponível não muda nada.
+  const inactive = buildCommandOptions({ ...registered, active: false }, true);
+  assert.ok(applyProtocolSupport(inactive, ['custom']).every(o => /inativo/.test(o.disabledReason!)));
+  assert.deepEqual(applyProtocolSupport(options, null), options);
 });
 
 test('paginateLog ordena do mais novo e devolve cursor', () => {

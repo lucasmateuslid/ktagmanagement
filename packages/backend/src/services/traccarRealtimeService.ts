@@ -6,6 +6,7 @@ import { broadcastPosition } from './positionBroadcast.js';
 import { traccarClient } from './traccarClient.js';
 import { toTrackedPosition, xadTagService } from './xadtagService.js';
 import { adminDb } from './firebaseAdmin.js';
+import { positionTelemetry } from './positionTelemetry.js';
 import { afterVehicleLink, canPromotePosition, canPromoteVehiclePosition, shouldPersistPosition, validPosition, withoutUndefined } from './currentPosition.js';
 
 const positive = (name: string, fallback: number) => {
@@ -187,7 +188,7 @@ export class TraccarRealtimeService {
           await xadTagRepository.persistPosition(item, tracked);
           const vehicleRef = this.vehicleByEquipment.get(`${mapping.tenantId}:${item.id}`);
           if (vehicleRef) {
-            const point = withoutUndefined({ id: String(raw.id), vehicleId: vehicleRef.id, tagId: item.id, provider: 'traccar', timestamp: time, lat: raw.latitude, lon: raw.longitude, address: tracked.address || null, addressResolutionProvider: raw.address ? 'traccar' : null, speed: raw.speed, course: raw.course, altitude: raw.altitude });
+            const point = withoutUndefined({ id: String(raw.id), vehicleId: vehicleRef.id, tagId: item.id, provider: 'traccar', timestamp: time, lat: raw.latitude, lon: raw.longitude, address: tracked.address || null, addressResolutionProvider: raw.address ? 'traccar' : null, speed: raw.speed, course: raw.course, altitude: raw.altitude, ...positionTelemetry(raw) });
             await adminDb.runTransaction(async transaction => { const current = await transaction.get(vehicleRef); if (afterVehicleLink(time, current.get('trackingLinkedAt')) && canPromoteVehiclePosition(current.get('tagId'), current.get('trackerId'), point, current.get('lastPosition'))) transaction.update(vehicleRef, { lastPosition: point, lastPositionUpdatedAt: now }); });
           }
           this.lastPersistAt.set(raw.deviceId, now);

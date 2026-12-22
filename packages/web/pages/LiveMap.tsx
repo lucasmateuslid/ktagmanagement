@@ -2,7 +2,7 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { MapComponent } from '../components/MapComponent';
+import { MapComponent, type AnchorZone, type ViewportRect } from '../components/MapComponent';
 
 // Hooks - Relative Paths
 import { useFleetData } from './livemap/hooks/useFleetData';
@@ -12,10 +12,13 @@ import { useAddressResolver } from './livemap/hooks/useAddressResolver';
 
 // Utils - Relative Paths
 import { fleetCounts, fleetStatus, indexFleetLocations, searchVehicles, visibleFleetLocations, type FleetStatus } from './livemap/utils/fleetView';
+import { searchClientVehicles } from './livemap/utils/clientVehicleStatus';
 import { processExportData, generatePDF, generateExcel } from './livemap/utils/exportUtils';
 
 // Components - Relative Paths
 import { FleetPanel } from './livemap/components/FleetPanel';
+import { ClientFleetList } from './livemap/components/ClientFleetList';
+import { ClientVehicleSheet } from './livemap/components/ClientVehicleSheet';
 import { DetailsSheet } from './livemap/components/DetailsSheet';
 import { HistoryOverlay } from './livemap/components/HistoryOverlay';
 import { UpdateTagsModal } from '../components/UpdateTagsModal';
@@ -25,10 +28,13 @@ const INITIAL_NOW = Date.now();
 
 export const LiveMap = () => {
   const { user } = useAuth();
+  const isClient = user?.role === 'client';
   const [searchParams] = useSearchParams();
   
   // UI State
   const [selectedTagId, setSelectedTagId] = useState<string>('');
+  const [anchorZone, setAnchorZone] = useState<AnchorZone | null>(null);
+  const [sheetRect, setSheetRect] = useState<ViewportRect | null>(null);
   const [tagSearchTerm, setTagSearchTerm] = useState('');
   const [filter, setFilter] = useState<FleetStatus>('all');
   const [selectedVehicleIds, setSelectedVehicleIds] = useState<string[]>([]);
@@ -132,9 +138,9 @@ export const LiveMap = () => {
     return selectedVehicleIds.filter(id => validIds.has(id));
   }, [selectedVehicleIds, trackedVehicles]);
   const counts = useMemo(() => fleetCounts(trackedVehicles, fleetLocations, now, communicationSeen, locationIndex), [trackedVehicles, fleetLocations, now, communicationSeen, locationIndex]);
-  const filteredList = useMemo(() => searchVehicles(trackedVehicles, tagSearchTerm, clients, tags)
+  const filteredList = useMemo(() => (isClient ? searchClientVehicles(trackedVehicles, tagSearchTerm) : searchVehicles(trackedVehicles, tagSearchTerm, clients, tags))
     .filter(vehicle => filter === 'all' || fleetStatus(vehicle, fleetLocations, now, communicationSeen, locationIndex) === filter),
-  [trackedVehicles, tagSearchTerm, clients, tags, filter, fleetLocations, now, communicationSeen, locationIndex]);
+  [isClient, trackedVehicles, tagSearchTerm, clients, tags, filter, fleetLocations, now, communicationSeen, locationIndex]);
   const locationsToRender = useMemo(() => {
     const visible = visibleFleetLocations(trackedVehicles, filteredList, validSelectedVehicleIds, fleetLocations, selectedTagId, locationIndex);
     return mapLimit === 'all' || validSelectedVehicleIds.length || selectedTagId ? visible : visible.slice(0, mapLimit);
@@ -185,7 +191,19 @@ export const LiveMap = () => {
   return (
     <div className="relative h-full w-full flex flex-col overflow-hidden bg-zinc-100 dark:bg-zinc-950 font-sans">
       
-      {!showHistoryList && !selectedTagId && <FleetPanel
+      {!showHistoryList && !selectedTagId && isClient && <ClientFleetList
+        vehicles={trackedVehicles}
+        results={filteredList}
+        categories={categories}
+        locations={fleetLocations}
+        locationIndex={locationIndex}
+        now={now}
+        search={tagSearchTerm}
+        onSearch={setTagSearchTerm}
+        onOpenVehicle={handleSelection}
+      />}
+
+      {!showHistoryList && !selectedTagId && !isClient && <FleetPanel
         vehicles={trackedVehicles}
         results={filteredList}
         locations={fleetLocations}
@@ -222,6 +240,10 @@ export const LiveMap = () => {
             fleetFitVersion={mapViewVersion}
             onMarkerClick={handleSelection} 
             showPlates={showPlates} 
+            showSourceBadge={!isClient}
+            clientMode={isClient}
+            anchorZone={anchorZone}
+            obstruction={isClient ? sheetRect : null}
             mapProvider={mapProvider}
             focusLocation={focusedHistoryPoint}
             replayLocation={showHistoryList ? replayPoint : null}
@@ -229,7 +251,19 @@ export const LiveMap = () => {
         />
       </div>
 
-      <DetailsSheet 
+      {isClient ? (!showHistoryList && selectedTagId && <ClientVehicleSheet
+        vehicle={activeVehicle}
+        category={activeCategory}
+        lastLoc={lastLoc}
+        resolvedAddress={lastLoc ? (lastLoc.address || (activeVehicle?.lastPosition && activeVehicle.lastPosition.lat === lastLoc.lat && activeVehicle.lastPosition.lon === lastLoc.lon ? activeVehicle.lastPosition.address : undefined) || resolvedAddresses[`${lastLoc.lat.toFixed(6)},${lastLoc.lon.toFixed(6)}`]) : undefined}
+        isExpanded={isSheetExpanded}
+        toggleExpanded={() => setIsSheetExpanded(!isSheetExpanded)}
+        onBack={() => { setSelectedTagId(''); setTagSearchTerm(''); }}
+        onFetchHistory={() => { void fetchHistory(); }}
+        onRefresh={() => refreshTag(selectedTagId)}
+        onAnchorZone={setAnchorZone}
+        onLayout={setSheetRect}
+      />) : <DetailsSheet 
         selectedTagId={showHistoryList ? '' : selectedTagId}
         search={tagSearchTerm}
         onSearch={setTagSearchTerm}
@@ -245,7 +279,7 @@ export const LiveMap = () => {
         onFetchHistory={() => { void fetchHistory(); }}
         onRefreshTag={refreshTag}
         onClose={() => setSelectedTagId('')}
-      />
+      />}
 
       <HistoryOverlay 
         isVisible={showHistoryList}

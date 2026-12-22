@@ -9,7 +9,7 @@ import { hasLegacyPassword, presentTracker } from '../domain/trackerView.js';
 import { assertTrackerDevice, getBlockingProfile, releaseTrackerIdentifier, reserveTrackerIdentifier, syncManagedTracker } from '../services/managedTrackerService.js';
 import { traccarClient } from '../services/traccarClient.js';
 import { isSafeToBlock } from '../domain/blocking.js';
-import { COMMAND_CATALOG, buildCommandOptions, clearTrackerStatusCache, describeAuditEvent, getTrackerStatus, paginateLog, parseServerConfig } from '../services/trackerTelemetry.js';
+import { COMMAND_CATALOG, applyProtocolSupport, buildCommandOptions, clearTrackerStatusCache, describeAuditEvent, getTrackerStatus, paginateLog, parseServerConfig } from '../services/trackerTelemetry.js';
 
 const DEFAULT_MODELS: TrackerModel[] = [
   ...[
@@ -109,7 +109,16 @@ trackersRouter.get('/:id/commands', async (req, res) => {
     const docs = recentSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as any)).sort((a, b) => toMs(b.at) - toMs(a.at)).slice(0, 10);
     const names = await userNames(tid, docs.map(item => item.userId));
     const recent: TrackerCommandRecord[] = docs.map(item => ({ id: item.id, key: item.key, label: item.label, userId: item.userId, userName: names.get(item.userId) || undefined, at: toMs(item.at), status: item.status, message: item.message }));
-    res.json({ ok: true, data: { available: buildCommandOptions(tracker, tenant.get('settings.blockingEnabled') === true), recent } });
+    let available = buildCommandOptions(tracker, tenant.get('settings.blockingEnabled') === true);
+    if (tracker.active !== false && Number.isInteger(tracker.traccarDeviceId)) {
+      // Traccar fora do ar: mantém as opções; o envio revalida o protocolo.
+      const [types, profile] = await Promise.all([
+        traccarClient.getCommandTypes(tracker.traccarDeviceId!).catch(() => null),
+        tracker.blockingEnabled === true ? getBlockingProfile(tracker.modelId).catch(() => null) : Promise.resolve(null),
+      ]);
+      available = applyProtocolSupport(available, types, { block: profile?.block.type, unblock: profile?.unblock.type });
+    }
+    res.json({ ok: true, data: { available, recent } });
   } catch (error: any) { res.status(error.status || 500).json({ ok: false, error: error.message || 'Falha ao consultar comandos.' }); }
 });
 

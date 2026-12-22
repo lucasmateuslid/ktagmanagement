@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, matchPath, useLocation } from 'react-router-dom';
 import { cn } from '../../lib/utils';
 
 interface BaseItem {
@@ -36,6 +36,10 @@ export function BottomNav({ items, className }: BottomNavProps) {
   const cols: Record<number, string> = {
     1: 'grid-cols-1', 2: 'grid-cols-2', 3: 'grid-cols-3', 4: 'grid-cols-4', 5: 'grid-cols-5',
   };
+  const { pathname } = useLocation();
+  const activeIndex = items.findIndex((item) =>
+    'to' in item && item.to !== undefined ? Boolean(matchPath({ path: item.to, end: item.end ?? false }, pathname)) : Boolean(item.active),
+  );
   return (
     <nav
       className={cn(
@@ -46,15 +50,25 @@ export function BottomNav({ items, className }: BottomNavProps) {
       )}
       aria-label="Navegação principal"
     >
-      <ul className={cn('grid', cols[items.length] || 'grid-cols-5')}>
-        {items.map((item, i) =>
-          'to' in item && item.to !== undefined ? (
-            <LinkBottomItem key={`${item.to}-${i}`} item={item} />
-          ) : (
-            <ActionBottomItem key={`act-${item.label}-${i}`} item={item as ActionItem} />
-          ),
-        )}
-      </ul>
+      <div className="relative">
+        {/* Marcador que desliza até a aba ativa (some quando nenhuma aba está ativa). */}
+        <span
+          aria-hidden
+          className="pointer-events-none absolute left-0 top-0 flex justify-center transition-[transform,opacity] duration-fast ease-smooth-out motion-reduce:transition-none"
+          style={{ width: `${100 / items.length}%`, transform: `translateX(${Math.max(activeIndex, 0) * 100}%)`, opacity: activeIndex < 0 ? 0 : 1 }}
+        >
+          <span className="mt-1 h-8 w-16 rounded-full bg-accent-soft" />
+        </span>
+        <ul className={cn('relative grid', cols[items.length] || 'grid-cols-5')}>
+          {items.map((item, i) =>
+            'to' in item && item.to !== undefined ? (
+              <LinkBottomItem key={`${item.to}-${i}`} item={item} />
+            ) : (
+              <ActionBottomItem key={`act-${item.label}-${i}`} item={item as ActionItem} />
+            ),
+          )}
+        </ul>
+      </div>
     </nav>
   );
 }
@@ -93,7 +107,15 @@ const ActionBottomItem = ({ item }: { item: ActionItem }) => (
 
 const Inner = ({ active, label, icon }: { active: boolean; label: string; icon: React.ReactNode }) => (
   <>
-    <span aria-hidden>{icon}</span>
-    <span className={cn('text-2xs', active ? 'font-semibold' : 'font-medium')}>{label}</span>
+    <span
+      aria-hidden
+      className={cn(
+        'transition-transform duration-quick ease-smooth-out group-active:scale-90 motion-reduce:transition-none',
+        active && 'animate-nav-pop',
+      )}
+    >
+      {icon}
+    </span>
+    <span className={cn('text-2xs transition-[font-weight,opacity] duration-quick', active ? 'font-semibold' : 'font-medium opacity-90')}>{label}</span>
   </>
 );

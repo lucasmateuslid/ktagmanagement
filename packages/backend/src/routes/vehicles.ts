@@ -11,6 +11,7 @@ import { xadTagService } from '../services/xadtagService.js';
 import { xadTagRepository } from '../repositories/xadtagRepository.js';
 import { createVehicleListService, type VehicleDoc } from '../services/vehicleListService.js';
 import { HistoryRequestError, trackingHistoryService } from '../services/trackingHistoryService.js';
+import { positionTelemetry } from '../services/positionTelemetry.js';
 import {
   buildVehicleSearchNgrams, decryptTenantValue, encryptTenantValue,
   normalizeVehicleSearch, vehicleSearchCandidateToken,
@@ -370,7 +371,7 @@ async function authorizedVehicle(req: any) {
   if (!doc.exists || (req.authUser?.role === 'client' && doc.get('clientId') !== req.authUser.clientId)) throw Object.assign(new Error('Veículo não encontrado.'), { status: 404 });
   return { tid, doc };
 }
-const toLocation = (vehicleId: string, tagId: string, provider: 'traccar' | 'ktag', position: any) => ({ id: String(position.id ?? `${position.timestamp}-${position.lat}-${position.lon}`), vehicleId, tagId, provider, timestamp: Number(position.timestamp ?? Date.parse(position.fixTime || position.deviceTime || position.serverTime || '')), lat: Number(position.lat ?? position.latitude), lon: Number(position.lon ?? position.longitude), address: position.address ?? null, speed: position.speed, course: position.course, altitude: position.altitude, battery: position.battery ?? position.attributes?.batteryLevel });
+const toLocation = (vehicleId: string, tagId: string, provider: 'traccar' | 'ktag', position: any) => ({ id: String(position.id ?? `${position.timestamp}-${position.lat}-${position.lon}`), vehicleId, tagId, provider, timestamp: Number(position.timestamp ?? Date.parse(position.fixTime || position.deviceTime || position.serverTime || '')), lat: Number(position.lat ?? position.latitude), lon: Number(position.lon ?? position.longitude), address: position.address ?? null, speed: position.speed, course: position.course, altitude: position.altitude, battery: position.battery ?? position.attributes?.batteryLevel, ...positionTelemetry(position) });
 const currentPositionRequests = new Map<string, Promise<any>>();
 const coalescedPosition = (key: string, load: () => Promise<any>) => {
   const pending = currentPositionRequests.get(key); if (pending) return pending;

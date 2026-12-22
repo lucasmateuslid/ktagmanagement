@@ -1,17 +1,18 @@
 import * as React from 'react';
-import { Link } from 'react-router-dom';
+import { Link, NavLink } from 'react-router-dom';
 import {
-  Building2, CarFront, ChevronRight, LogOut, Map, MapPin, Menu, Moon, Package, Settings, ShieldCheck, Sun,
+  Bell, Building2, CarFront, ChevronRight, LogOut, Map, MapPin, Menu, Moon, Package, Phone, Settings, ShieldCheck, Sun, UserRound,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { IconButton } from '../ui/icon-button';
 import { BottomNav, type BottomNavItem } from '../ui/bottom-nav';
 import { Drawer } from './Drawer';
-import { NotificationsPanel } from './NotificationsPanel';
+import { useNotification } from '../../contexts/NotificationContext';
 import { buildTenantHref } from '../../utils/tenant';
 
 /** Cabeçalho do cliente no mobile (saudação + sino + menu). */
 export function ClientHeader({ firstName, onOpenMenu }: { firstName?: string; onOpenMenu: () => void }) {
+  const { unreadCount } = useNotification();
   return (
     <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-line bg-surface px-4">
       <div className="min-w-0">
@@ -21,17 +22,29 @@ export function ClientHeader({ firstName, onOpenMenu }: { firstName?: string; on
         </p>
       </div>
       <div className="flex items-center gap-1">
-        <NotificationsPanel />
+        <NavLink
+          to="/notificacoes"
+          aria-label={unreadCount > 0 ? `Notificações, ${unreadCount} não lidas` : 'Notificações'}
+          className={({ isActive }) => cn('relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors duration-quick active:bg-surface-2', isActive ? 'bg-accent-soft text-accent' : 'text-fg-1')}
+        >
+          <Bell size={20} aria-hidden />
+          {unreadCount > 0 && <span aria-hidden className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-2xs font-bold leading-none text-fg-on-accent ring-2 ring-surface">{unreadCount > 9 ? '9+' : unreadCount}</span>}
+        </NavLink>
         <IconButton aria-label="Abrir menu" icon={<Menu size={20} aria-hidden />} onClick={onOpenMenu} />
       </div>
     </header>
   );
 }
 
-/** Navegação inferior do cliente: Frota e Mapa (Mapa some no modo travado). */
-export function ClientBottomNav({ isLockedMode }: { isLockedMode: boolean }) {
-  const items: BottomNavItem[] = [{ to: '/vehicles', label: 'Frota', icon: <CarFront size={20} /> }];
-  if (!isLockedMode) items.push({ to: '/map', label: 'Mapa', icon: <MapPin size={20} /> });
+/**
+ * Navegação inferior do cliente: Veículos, Mapa, Contato e Conta (Mapa some no modo travado).
+ * "Alertas" fica de fora até haver algo útil para mostrar ali.
+ */
+export function ClientBottomNav({ isLockedMode, onOpenMenu }: { isLockedMode: boolean; onOpenMenu: () => void }) {
+  const items: BottomNavItem[] = [{ to: '/vehicles', label: 'Frota', icon: <CarFront size={22} /> }];
+  if (!isLockedMode) items.push({ to: '/map', label: 'Mapa', icon: <MapPin size={22} /> });
+  items.push({ to: '/contato', label: 'Contato', icon: <Phone size={22} /> });
+  items.push({ onClick: onOpenMenu, label: 'Conta', icon: <UserRound size={22} /> });
   return <BottomNav items={items} />;
 }
 
@@ -47,13 +60,16 @@ interface ClientMenuProps {
   onLogout: () => void;
   isGlobalAdmin: boolean;
   otherTenants: string[];
+  /** Quem está logado: aparece no topo do menu. */
+  userName?: string;
+  userEmail?: string;
   /** Atalho externo "Rastreamento": opcional, só aparece quando a empresa usa o módulo Envios. */
   showTrackingLink?: boolean;
 }
 
 /** Gaveta do cliente no mobile (rota rápida, tema, troca de ambiente e sair). */
 export function ClientMenuDrawer({
-  open, onOpenChange, isLockedMode, theme, onToggleTheme, onLogout, isGlobalAdmin, otherTenants, showTrackingLink = false,
+  open, onOpenChange, isLockedMode, theme, onToggleTheme, onLogout, isGlobalAdmin, otherTenants, showTrackingLink = false, userName, userEmail,
 }: ClientMenuProps) {
   const close = () => onOpenChange(false);
   const locked = (Icon: typeof Map, label: string) => (
@@ -63,12 +79,19 @@ export function ClientMenuDrawer({
   );
   return (
     <Drawer open={open} onOpenChange={onOpenChange} title="Menu" side="right" className="p-4">
-      <h2 className="px-3 pb-3 pt-1 text-lg font-semibold text-fg-1">Menu</h2>
+      <div className="flex items-center gap-3 px-3 pb-4 pt-1">
+        <span aria-hidden className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-accent-soft text-base font-bold text-accent">{(userName || '?').trim().charAt(0).toUpperCase()}</span>
+        <div className="min-w-0">
+          <h2 className="truncate text-base font-semibold text-fg-1">{userName || 'Menu'}</h2>
+          {userEmail && <p className="truncate text-caption text-fg-2">{userEmail}</p>}
+        </div>
+      </div>
       <nav aria-label="Menu do cliente" className="flex-1 space-y-1 overflow-y-auto">
-        <Link to="/vehicles" onClick={close} className={rowClass}><CarFront size={18} aria-hidden /> Minha frota</Link>
+        <Link to="/vehicles" onClick={close} className={rowClass}><CarFront size={18} aria-hidden /> Meus veículos</Link>
         {isLockedMode ? locked(Map, 'Mapa ao vivo') : (
           <Link to="/map" onClick={close} className={rowClass}><Map size={18} aria-hidden /> Mapa ao vivo</Link>
         )}
+        <Link to="/contato" onClick={close} className={rowClass}><Phone size={18} aria-hidden /> Contato</Link>
         {isLockedMode ? locked(Settings, 'Configurações') : (
           <Link to="/settings" onClick={close} className={rowClass}><Settings size={18} aria-hidden /> Configurações</Link>
         )}

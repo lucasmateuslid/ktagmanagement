@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
   ShieldCheck, Users, ChevronLeft, ChevronRight,
-  UserCircle, Sliders, Bell, Lock, PlugZap, CalendarClock
+  UserCircle, Sliders, Bell, Lock, PlugZap, CalendarClock, Phone
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
@@ -12,11 +12,12 @@ import { SystemApisModule } from '../components/settings/SystemApisModule';
 import { ProfileModule } from '../components/settings/ProfileModule';
 import { PermissionsModule } from '../components/settings/PermissionsModule';
 import { AnnouncementModule } from '../components/settings/AnnouncementModule';
+import { SupportContactModule } from '../components/settings/SupportContactModule';
 import { Users as UsersModule } from './Users';
 import { motion } from 'framer-motion';
 import { hasPermission, PERMISSIONS } from '../utils/permissions';
 
-type ModuleId = 'profile' | 'system' | 'roles' | 'users' | 'announcement' | 'integrations' | 'scheduling';
+type ModuleId = 'profile' | 'system' | 'roles' | 'users' | 'announcement' | 'contact' | 'integrations' | 'scheduling';
 
 // Catálogo de cards — pinta os submódulos da home de Preferências. Cada item
 // declara a permissão necessária e a microcopy explicando o que ali se faz.
@@ -75,6 +76,15 @@ const CARDS: CardSpec[] = [
     icon: Bell,
     perm: PERMISSIONS.SETTINGS_MODULE_ANNOUNCEMENT,
     accent: 'orange',
+    size: 'md',
+  },
+  {
+    id: 'contact',
+    title: 'Contato para clientes',
+    description: 'Telefone, WhatsApp, e-mail e site que o cliente vê na aba Contato do aplicativo.',
+    icon: Phone,
+    perm: PERMISSIONS.SETTINGS_MODULE_ANNOUNCEMENT,
+    accent: 'emerald',
     size: 'md',
   },
   {
@@ -160,6 +170,7 @@ export const Settings = () => {
               {activeModule === 'system' && <SystemApisModule />}
               {activeModule === 'roles' && <PermissionsModule />}
               {activeModule === 'announcement' && <AnnouncementModule />}
+              {activeModule === 'contact' && <SupportContactModule />}
               {activeModule === 'scheduling' && <SchedulingConfigModule onDirtyChange={setModuleDirty} />}
               {activeModule === 'users' && (
                 <div className="h-full overflow-y-auto">
