@@ -31,6 +31,8 @@ function IntegrationBody({ tracker, vehicles, tenantBlockingEnabled, configureAc
   const [confirmBlock, setConfirmBlock] = React.useState(false);
   const integration = INTEGRATION[tracker.integrationStatus || 'pending'] ?? INTEGRATION.pending;
   const vehicleOptions = React.useMemo(() => vehicles.filter(item => !item.trackerId || item.trackerId === tracker.id).map(item => ({ value: item.id, label: item.plate, description: item.model })), [vehicles, tracker.id]);
+  // O bloqueio vale para todo equipamento de modelo homologado; aqui só se tira ou devolve este equipamento.
+  const blockingOn = tracker.blockingDisabled !== true;
   const canEnableBlocking = tenantBlockingEnabled && tracker.integrationStatus === 'registered';
 
   const run = async (key: string, path: string, method: Method, body?: object) => {
@@ -68,19 +70,20 @@ function IntegrationBody({ tracker, vehicles, tenantBlockingEnabled, configureAc
       <section aria-labelledby="int-block" className="space-y-3 border-t border-line pt-5">
         <div className="flex items-center justify-between gap-3">
           <div><h3 id="int-block" className="text-sm font-semibold text-fg-1">Bloqueio</h3><p className="mt-0.5 text-caption text-fg-2">Permite enviar comandos de bloqueio e desbloqueio.</p></div>
-          <Badge tone={tracker.blockingEnabled ? 'emerald' : 'neutral'} size="xs" icon={tracker.blockingEnabled ? <Lock size={12} aria-hidden /> : <Unlock size={12} aria-hidden />}>{tracker.blockingEnabled ? 'Habilitado' : 'Desativado'}</Badge>
+          <Badge tone={blockingOn ? 'emerald' : 'neutral'} size="xs" icon={blockingOn ? <Lock size={12} aria-hidden /> : <Unlock size={12} aria-hidden />}>{blockingOn ? 'Pelo modelo' : 'Desativado neste equipamento'}</Badge>
         </div>
-        <Button type="button" variant={tracker.blockingEnabled ? 'outline' : 'primary'} disabled={!!busy || (!tracker.blockingEnabled && !canEnableBlocking)} onClick={() => setConfirmBlock(true)}>
-          {tracker.blockingEnabled ? 'Desativar bloqueio' : 'Habilitar bloqueio'}
+        <Button type="button" variant={blockingOn ? 'outline' : 'primary'} disabled={!!busy || (!blockingOn && !canEnableBlocking)} onClick={() => setConfirmBlock(true)}>
+          {blockingOn ? 'Desativar neste equipamento' : 'Reativar bloqueio'}
         </Button>
-        {!tracker.blockingEnabled && !tenantBlockingEnabled && <p className="text-caption text-fg-2">A administração da plataforma ainda não liberou o bloqueio para esta empresa.</p>}
-        {!tracker.blockingEnabled && tenantBlockingEnabled && tracker.integrationStatus !== 'registered' && <p className="text-caption text-fg-2">Sincronize o equipamento com o Traccar antes de habilitar o bloqueio.</p>}
+        {blockingOn && <p className="text-caption text-fg-2">Vale para todos os equipamentos de um modelo homologado, quando a empresa está com o bloqueio liberado. Aqui você tira só este.</p>}
+        {!tenantBlockingEnabled && <p className="text-caption text-fg-2">A administração da plataforma ainda não liberou o bloqueio para esta empresa.</p>}
+        {tenantBlockingEnabled && tracker.integrationStatus !== 'registered' && <p className="text-caption text-fg-2">Sincronize o equipamento com o Traccar para o bloqueio funcionar.</p>}
       </section>
 
-      <ConfirmDialog open={confirmBlock} onClose={() => setConfirmBlock(false)} tone={tracker.blockingEnabled ? 'warning' : 'info'}
-        title={tracker.blockingEnabled ? 'Desativar bloqueio' : 'Habilitar bloqueio'} confirmLabel={tracker.blockingEnabled ? 'Desativar' : 'Habilitar'}
-        description={tracker.blockingEnabled ? 'O equipamento deixa de aceitar comandos de bloqueio e desbloqueio.' : 'O equipamento passa a aceitar comandos de bloqueio. Use com o modelo homologado e o veículo parado.'}
-        onConfirm={() => run('blocking', `${base}/blocking`, 'PATCH', { enabled: !tracker.blockingEnabled })} />
+      <ConfirmDialog open={confirmBlock} onClose={() => setConfirmBlock(false)} tone={blockingOn ? 'warning' : 'info'}
+        title={blockingOn ? 'Desativar bloqueio neste equipamento' : 'Reativar bloqueio'} confirmLabel={blockingOn ? 'Desativar' : 'Reativar'}
+        description={blockingOn ? 'Este equipamento deixa de aceitar comandos de bloqueio e desbloqueio. Os outros do mesmo modelo não mudam.' : 'Este equipamento volta a aceitar comandos de bloqueio, pelo perfil homologado do modelo. Use com o veículo parado.'}
+        onConfirm={() => run('blocking', `${base}/blocking`, 'PATCH', { enabled: !blockingOn })} />
     </div>
   );
 }

@@ -45,18 +45,25 @@ test('parseServerConfig exige host e porta válidos por protocolo', () => {
 
 test('catálogo de comandos desabilita o que não pode ser enviado', () => {
   const registered = { ...base, integrationStatus: 'registered', traccarDeviceId: 7 } as ManagedTracker;
-  const options = buildCommandOptions(registered, true);
+  const options = buildCommandOptions(registered, true, true);
   assert.equal(options.find(o => o.key === 'position_single')?.disabledReason, undefined);
-  assert.match(options.find(o => o.key === 'block')!.disabledReason!, /não habilitado/);
-  assert.equal(buildCommandOptions({ ...registered, blockingEnabled: true }, true).find(o => o.key === 'block')?.disabledReason, undefined);
-  assert.match(buildCommandOptions(registered, false).find(o => o.key === 'unblock')!.disabledReason!, /não liberado/);
-  assert.ok(buildCommandOptions(base, true).every(o => o.disabledReason));
-  assert.ok(buildCommandOptions({ ...registered, active: false }, true).every(o => /inativo/.test(o.disabledReason!)));
+  // Modelo homologado: o bloqueio vale para todo equipamento do modelo, sem habilitar um a um.
+  assert.equal(options.find(o => o.key === 'block')?.disabledReason, undefined);
+  assert.equal(buildCommandOptions({ ...registered, blockingEnabled: true }, true, true).find(o => o.key === 'block')?.disabledReason, undefined);
+  // Modelo sem homologação: bloqueio indisponível, o resto segue.
+  const notHomologated = buildCommandOptions(registered, true, false);
+  assert.match(notHomologated.find(o => o.key === 'block')!.disabledReason!, /não homologado/);
+  assert.equal(notHomologated.find(o => o.key === 'position_single')?.disabledReason, undefined);
+  // Exceção por equipamento.
+  assert.match(buildCommandOptions({ ...registered, blockingDisabled: true }, true, true).find(o => o.key === 'unblock')!.disabledReason!, /desativado neste equipamento/);
+  assert.match(buildCommandOptions(registered, false, true).find(o => o.key === 'unblock')!.disabledReason!, /não liberado/);
+  assert.ok(buildCommandOptions(base, true, true).every(o => o.disabledReason));
+  assert.ok(buildCommandOptions({ ...registered, active: false }, true, true).every(o => /inativo/.test(o.disabledReason!)));
 });
 
 test('comandos que o protocolo não oferece ficam indisponíveis já na listagem', () => {
   const registered = { ...base, integrationStatus: 'registered', traccarDeviceId: 7, blockingEnabled: true } as ManagedTracker;
-  const options = buildCommandOptions(registered, true);
+  const options = buildCommandOptions(registered, true, true);
   // GT06 (J16): o Traccar só oferece engineStop, engineResume e custom.
   const gt06 = applyProtocolSupport(options, ['engineStop', 'custom', 'engineResume'], { block: 'engineStop', unblock: 'engineResume' });
   assert.match(gt06.find(o => o.key === 'position_single')!.disabledReason!, /não suportado/);
@@ -66,7 +73,7 @@ test('comandos que o protocolo não oferece ficam indisponíveis já na listagem
   // Perfil pede um tipo que o protocolo não tem: bloqueio sai da lista.
   assert.match(applyProtocolSupport(options, ['custom'], { block: 'engineStop', unblock: 'engineResume' }).find(o => o.key === 'block')!.disabledReason!, /não suportado/);
   // Motivo anterior não é sobrescrito; Traccar indisponível não muda nada.
-  const inactive = buildCommandOptions({ ...registered, active: false }, true);
+  const inactive = buildCommandOptions({ ...registered, active: false }, true, true);
   assert.ok(applyProtocolSupport(inactive, ['custom']).every(o => /inativo/.test(o.disabledReason!)));
   assert.deepEqual(applyProtocolSupport(options, null), options);
 });

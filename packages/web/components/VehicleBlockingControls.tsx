@@ -52,12 +52,18 @@ interface Props { vehicleId: string; /** `client`: visual do aplicativo do clien
 export function VehicleBlockingControls({ vehicleId, variant = 'admin' }: Props) {
   const [status, setStatus] = useState<Status | null>(null);
   const [unavailable, setUnavailable] = useState<'disabled' | 'error' | null>(null);
+  const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const refresh = async () => {
     const response = await authenticatedFetch(`/api/blocking/vehicles/${encodeURIComponent(vehicleId)}`);
-    if (!response.ok) { setStatus(null); setUnavailable(response.status === 403 || response.status === 404 ? 'disabled' : 'error'); return; }
-    setUnavailable(null);
+    if (!response.ok) {
+      const payload = await response.json().catch(() => ({}));
+      setStatus(null); setReason(typeof payload?.error === 'string' ? payload.error : '');
+      setUnavailable([403, 404, 409].includes(response.status) ? 'disabled' : 'error');
+      return;
+    }
+    setUnavailable(null); setReason('');
     setStatus((await response.json()).data);
   };
   useEffect(() => { setStatus(null); setMessage(''); void refresh().catch(() => { setStatus(null); setUnavailable('error'); }); }, [vehicleId]);
@@ -74,8 +80,16 @@ export function VehicleBlockingControls({ vehicleId, variant = 'admin' }: Props)
     finally { setBusy(false); }
   };
   if (!status) {
+    // A equipe vê o item sempre que o veículo tem rastreador, com o motivo de estar indisponível (modelo não homologado, empresa sem bloqueio...).
+    if (variant === 'admin') {
+      if (!unavailable) return null;
+      return <section aria-label="Bloqueio do veículo" className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4 text-xs">
+        <div className="mb-2 font-black uppercase">Bloqueio remoto · Indisponível</div>
+        <p className="text-zinc-500">{unavailable === 'error' ? 'Não foi possível consultar o bloqueio agora. Tente de novo em instantes.' : (reason || 'O bloqueio não está habilitado para este veículo.')}</p>
+      </section>;
+    }
     // Sem bloqueio no veículo (servidor nega ou não conhece): o cliente nem vê o item. Só uma falha de consulta aparece, porque o veículo pode ter bloqueio.
-    if (variant !== 'client' || unavailable !== 'error') return null;
+    if (unavailable !== 'error') return null;
     return <BlockingUnavailableCard reason="Não conseguimos consultar o bloqueio agora. Atualize a página ou tente de novo em instantes." />;
   }
 

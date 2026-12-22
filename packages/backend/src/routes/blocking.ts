@@ -41,12 +41,12 @@ async function context(req: any) {
   const trackerId = String(vehicle.get('trackerId') || '');
   if (!trackerId) throw problem(409, 'Veículo sem rastreador vinculado.');
   const trackerSnap = await adminDb.doc(`tenants/${tid}/trackers/${trackerId}`).get();
-  if (!trackerSnap.exists || trackerSnap.get('vehicleId') !== vehicle.id || trackerSnap.get('blockingEnabled') !== true) throw problem(409, 'Rastreador sem bloqueio habilitado.');
+  if (!trackerSnap.exists || trackerSnap.get('vehicleId') !== vehicle.id) throw problem(409, 'Rastreador não está vinculado a este veículo.');
+  if (trackerSnap.get('blockingDisabled') === true) throw problem(409, 'Bloqueio desativado neste equipamento.');
   const tracker = { id: trackerSnap.id, ...trackerSnap.data() } as ManagedTracker;
   const profile = await getBlockingProfile(tracker.modelId);
-  if (!profile || tracker.blockingProfileId !== tracker.modelId) throw problem(409, 'Modelo sem homologação válida.');
+  if (!profile) throw problem(409, 'Modelo sem homologação válida.');
   const device = await assertTrackerDevice(tid, tracker);
-  if (device.attributes?.ktagBlockingEnabled !== true) throw problem(409, 'Habilitação pendente de sincronização com o Traccar.');
   return { tid, vehicle, tracker, profile, device };
 }
 
@@ -106,7 +106,7 @@ blockingRouter.post('/vehicles/:vehicleId/commands', commandLimiter, async (req,
         tx.get(operationRef!), tx.get(tenantRef), tx.get(vehicleRef), tx.get(trackerRef), clientRef ? tx.get(clientRef) : Promise.resolve(null),
       ]);
       if (latestTenant.get('settings.blockingEnabled') !== true || latestVehicle.get('trackerId') !== tracker.id
-        || latestTracker.get('vehicleId') !== vehicle.id || latestTracker.get('blockingEnabled') !== true
+        || latestTracker.get('vehicleId') !== vehicle.id || latestTracker.get('blockingDisabled') === true
         || (clientRef && (latestVehicle.get('clientId') !== req.authUser!.clientId || latestVehicle.get('clientBlockingAllowed') !== true || latestClient?.get('hasAccess') !== true))) {
         throw problem(403, 'Autorização de bloqueio alterada. Atualize a tela.');
       }

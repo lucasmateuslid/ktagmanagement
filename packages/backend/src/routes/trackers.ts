@@ -109,13 +109,11 @@ trackersRouter.get('/:id/commands', async (req, res) => {
     const docs = recentSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as any)).sort((a, b) => toMs(b.at) - toMs(a.at)).slice(0, 10);
     const names = await userNames(tid, docs.map(item => item.userId));
     const recent: TrackerCommandRecord[] = docs.map(item => ({ id: item.id, key: item.key, label: item.label, userId: item.userId, userName: names.get(item.userId) || undefined, at: toMs(item.at), status: item.status, message: item.message }));
-    let available = buildCommandOptions(tracker, tenant.get('settings.blockingEnabled') === true);
+    const profile = await getBlockingProfile(tracker.modelId).catch(() => null);
+    let available = buildCommandOptions(tracker, tenant.get('settings.blockingEnabled') === true, Boolean(profile));
     if (tracker.active !== false && Number.isInteger(tracker.traccarDeviceId)) {
       // Traccar fora do ar: mantém as opções; o envio revalida o protocolo.
-      const [types, profile] = await Promise.all([
-        traccarClient.getCommandTypes(tracker.traccarDeviceId!).catch(() => null),
-        tracker.blockingEnabled === true ? getBlockingProfile(tracker.modelId).catch(() => null) : Promise.resolve(null),
-      ]);
+      const types = await traccarClient.getCommandTypes(tracker.traccarDeviceId!).catch(() => null);
       available = applyProtocolSupport(available, types, { block: profile?.block.type, unblock: profile?.unblock.type });
     }
     res.json({ ok: true, data: { available, recent } });
@@ -136,13 +134,14 @@ trackersRouter.post('/:id/command', requirePermission('ACTION_TRACKER_BLOCK', ['
     if (req.body?.confirmed !== true) return res.status(400).json({ ok: false, error: 'Confirmação necessária.' });
     tracker = await trackerOr404(tid, String(req.params.id));
     const tenant = await adminDb.doc(`tenants/${tid}`).get();
-    const option = buildCommandOptions(tracker, tenant.get('settings.blockingEnabled') === true).find(item => item.key === key);
+    const homologation = def.needsBlocking ? await getBlockingProfile(tracker.modelId) : null;
+    const option = buildCommandOptions(tracker, tenant.get('settings.blockingEnabled') === true, Boolean(homologation)).find(item => item.key === key);
     if (option?.disabledReason) return res.status(409).json({ ok: false, error: option.disabledReason });
     const device = await assertTrackerDevice(tid, tracker);
     let type = def.traccarType || ''; let attributes: Record<string, string | number | boolean> = {};
     if (def.needsBlocking) {
-      const profile = await getBlockingProfile(tracker.modelId);
-      if (!profile || tracker.blockingProfileId !== tracker.modelId) return res.status(409).json({ ok: false, error: 'Modelo sem homologação válida para bloqueio.' });
+      const profile = homologation;
+      if (!profile) return res.status(409).json({ ok: false, error: 'Modelo sem homologação válida para bloqueio.' });
       const command = def.needsBlocking === 'block' ? profile.block : profile.unblock;
       type = command.type; attributes = command.attributes || {};
       if (device.status !== 'online') return res.status(409).json({ ok: false, error: 'Rastreador offline. Tente novamente quando estiver online.' });
@@ -390,7 +389,7 @@ trackersRouter.patch('/:id/blocking', requirePermission('ACTION_TRACKER_BLOCK', 
     if (!snap.exists) return res.status(404).json({ ok: false, error: 'Rastreador não encontrado.' });
     const tracker = { id: snap.id, ...snap.data() } as ManagedTracker;
     if (!enabled) {
-      await ref.update({ blockingEnabled: false, blockingProfileId: null, updatedAt: Date.now() });
+      await ref.update({ blockingEnabled: false, blockingDisabled: true, blockingProfileId: null, updatedAt: Date.now() });
       try {
         const device = await assertTrackerDevice(tid, tracker);
         await traccarClient.updateDevice(device.id, { ...device, attributes: { ...(device.attributes || {}), ktagBlockingEnabled: false } });
@@ -409,7 +408,7 @@ trackersRouter.patch('/:id/blocking', requirePermission('ACTION_TRACKER_BLOCK', 
       if (![profile!.block.type, profile!.unblock.type].every(type => types.includes(type))) return res.status(409).json({ ok: false, error: 'Protocolo do dispositivo não oferece os comandos homologados.' });
     }
     await traccarClient.updateDevice(device.id, { ...device, attributes: { ...(device.attributes || {}), ktagBlockingEnabled: enabled } });
-    await ref.update({ blockingEnabled: enabled, blockingProfileId: enabled ? tracker.modelId : null, updatedAt: Date.now() });
+    await ref.update({ blockingEnabled: enabled, blockingDisabled: !enabled, blockingProfileId: enabled ? tracker.modelId : null, updatedAt: Date.now() });
     await adminDb.collection(`tenants/${tid}/audit_logs`).add({ userId: req.authUser!.uid, tenantId: tid, event: 'tracker.blocking.changed', entityId: tracker.id, enabled, timestamp: FieldValue.serverTimestamp() });
     const updated = await ref.get(); res.json({ ok: true, data: presentTracker({ id: updated.id, ...updated.data() } as ManagedTracker) });
   } catch (error: any) { res.status(error.status || 502).json({ ok: false, error: error.message || 'Falha ao alterar bloqueio.' }); }

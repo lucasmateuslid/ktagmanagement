@@ -74,14 +74,16 @@ export const COMMAND_CATALOG: Record<string, { label: string; description: strin
   reboot: { label: 'Reiniciar equipamento', description: 'Reinicia o módulo do rastreador.', traccarType: 'rebootDevice' },
 };
 
-export function buildCommandOptions(tracker: ManagedTracker, tenantBlockingEnabled: boolean): TrackerCommandOption[] {
+/** O bloqueio vale para todo equipamento de um modelo homologado; só uma exceção por equipamento (`blockingDisabled`) o tira. */
+export function buildCommandOptions(tracker: ManagedTracker, tenantBlockingEnabled: boolean, modelHomologated: boolean): TrackerCommandOption[] {
   const registered = tracker.integrationStatus === 'registered' && Number.isInteger(tracker.traccarDeviceId);
   return Object.entries(COMMAND_CATALOG).map(([key, def]) => {
     let disabledReason: string | undefined;
     if (tracker.active === false) disabledReason = 'Equipamento inativo.';
     else if (!registered) disabledReason = 'Equipamento não sincronizado com o Traccar.';
     else if (def.needsBlocking && !tenantBlockingEnabled) disabledReason = 'Bloqueio não liberado para esta empresa.';
-    else if (def.needsBlocking && tracker.blockingEnabled !== true) disabledReason = 'Bloqueio não habilitado neste equipamento.';
+    else if (def.needsBlocking && !modelHomologated) disabledReason = 'Modelo ainda não homologado para bloqueio.';
+    else if (def.needsBlocking && tracker.blockingDisabled === true) disabledReason = 'Bloqueio desativado neste equipamento.';
     return { key, label: def.label, description: def.description, ...(disabledReason ? { disabledReason } : {}) };
   });
 }

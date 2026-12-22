@@ -499,6 +499,8 @@ export interface ManagedTracker {
   integrationStatus?: 'pending' | 'registered' | 'error';
   integrationError?: string;
   blockingEnabled?: boolean;
+  /** Exceção por equipamento: o bloqueio vale para todo modelo homologado, a menos que este campo seja true. */
+  blockingDisabled?: boolean;
   blockingProfileId?: string;
   simCardId?: string;
   invertedLockOutput?: boolean;

@@ -54,6 +54,7 @@ export interface TenantSettings {
   /** Override de módulos liberados por empresa (ids de MODULE_CATALOG). Quando definido, sobrescreve os módulos do plano; quando ausente, a empresa herda os módulos do plano. */
   features?: string[];
   blockingEnabled?: boolean;
+  blockingDisabled?: boolean;
   integrations?: TenantIntegrationFlags;
   /** Limite máximo de tags que este tenant pode cadastrar. 0/undefined = ilimitado. */
   limiteTags?: number;
