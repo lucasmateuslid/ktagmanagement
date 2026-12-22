@@ -7,6 +7,7 @@ import { adminDb } from '../services/firebaseAdmin.js';
 import { assertTrackerDevice, getBlockingProfile } from '../services/managedTrackerService.js';
 import { traccarClient, TraccarHttpError } from '../services/traccarClient.js';
 import { isSafeToBlock } from '../domain/blocking.js';
+import { SCHEDULE_TTL_MS, cancelSchedule, getQueuedSchedule, queueSchedule } from '../services/blockingSchedule.js';
 
 export const blockingRouter = Router();
 blockingRouter.use(requireAuth);
@@ -69,8 +70,32 @@ blockingRouter.patch('/clients/:clientId/vehicles/:vehicleId', async (req, res) 
 blockingRouter.get('/vehicles/:vehicleId', async (req, res) => {
   try {
     const { device, tid, vehicle } = await context(req);
-    const operation = await adminDb.doc(`tenants/${tid}/blocking_operations/${vehicle.id}`).get();
-    res.set('Cache-Control', 'no-store').json({ ok: true, data: { enabled: true, online: device.status === 'online', lastCommand: operation.exists ? operation.data() : null } });
+    const [operation, scheduled] = await Promise.all([adminDb.doc(`tenants/${tid}/blocking_operations/${vehicle.id}`).get(), getQueuedSchedule(tid, vehicle.id)]);
+    res.set('Cache-Control', 'no-store').json({ ok: true, data: { enabled: true, online: device.status === 'online', lastCommand: operation.exists ? operation.data() : null, scheduled } });
+  } catch (error) { fail(res, error); }
+});
+
+const scheduleLimiter = rateLimit({ windowMs: 60_000, limit: 5, standardHeaders: 'draft-7', legacyHeaders: false,
+  keyGenerator: req => `${req.tenantId}:${req.authUser?.uid}:${req.params.vehicleId}:schedule` });
+// Agenda o envio para quando o equipamento voltar. Nada vai ao aparelho agora.
+blockingRouter.post('/vehicles/:vehicleId/schedule', scheduleLimiter, async (req, res) => {
+  try {
+    const action = req.body?.action;
+    if (action !== 'block' && action !== 'unblock') throw problem(400, 'Ação inválida.');
+    if (req.body?.confirmed !== true) throw problem(400, 'Confirmação necessária.');
+    const { tid, vehicle, tracker, device } = await context(req);
+    if (device.status === 'online') throw problem(409, 'O equipamento está online. Envie o comando agora.');
+    const scheduled = await queueSchedule({ tenantId: tid, vehicleId: vehicle.id, trackerId: tracker.id, action, userId: req.authUser!.uid, role: req.authUser!.role });
+    await adminDb.collection(`tenants/${tid}/audit_logs`).add({ userId: req.authUser!.uid, event: `tracker.${action}.scheduled`, entityId: vehicle.id, trackerId: tracker.id, expiresAt: scheduled.expiresAt, timestamp: FieldValue.serverTimestamp() });
+    res.set('Cache-Control', 'no-store').json({ ok: true, data: { scheduled, ttlHours: SCHEDULE_TTL_MS / 3_600_000, message: 'Agendado. O comando sai quando o equipamento voltar.' } });
+  } catch (error) { fail(res, error); }
+});
+blockingRouter.delete('/vehicles/:vehicleId/schedule', scheduleLimiter, async (req, res) => {
+  try {
+    const { tid, vehicle } = await context(req);
+    const cancelled = await cancelSchedule(tid, vehicle.id, req.authUser!.uid);
+    if (cancelled) await adminDb.collection(`tenants/${tid}/audit_logs`).add({ userId: req.authUser!.uid, event: 'tracker.schedule.cancelled', entityId: vehicle.id, reason: 'user', timestamp: FieldValue.serverTimestamp() });
+    res.set('Cache-Control', 'no-store').json({ ok: true, data: { cancelled } });
   } catch (error) { fail(res, error); }
 });
 

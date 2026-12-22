@@ -12,6 +12,7 @@ import { refreshAllActiveTenants } from './services/fleetRefreshService.js';
 import { reconcileKtagTraccar } from './services/ktagTraccarService.js';
 import { purgeTagHistory, tagHistoryMode } from './repositories/tagHistoryPostgres.js';
 import { ktagPollIntervalMs } from './config/workerSchedule.js';
+import { processBlockingSchedules } from './services/blockingSchedule.js';
 
 dotenvConfig({ path: resolve(dirname(fileURLToPath(import.meta.url)), '../../../.env') });
 dotenvConfig({ path: resolve(dirname(fileURLToPath(import.meta.url)), '../../../.env.local'), override: false });
@@ -152,9 +153,10 @@ const run = (name: string, task: () => Promise<unknown>) => {
   running.set(name, promise);
 };
 const cycle = () => { run('fleet', refreshAllActiveTenants); run('deletions', retryPendingDeletions); run('ktag_registration', retryPendingKtagRegistrations); };
-cycle(); run('cleanup', cleanup); run('billing', enforceBilling);
+cycle(); run('cleanup', cleanup); run('billing', enforceBilling); run('blocking_schedules', processBlockingSchedules);
 const timers = [setInterval(cycle, POLL_MS), setInterval(() => run('cleanup', cleanup), 24 * 3_600_000),
-  setInterval(() => run('billing', enforceBilling), 15 * 60_000)];
+  setInterval(() => run('billing', enforceBilling), 15 * 60_000),
+  setInterval(() => run('blocking_schedules', processBlockingSchedules), 60_000)];
 const shutdown = (signal: string) => {
   if (stopping) return;
   stopping = true; timers.forEach(clearInterval);

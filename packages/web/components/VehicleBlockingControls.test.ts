@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeBlockingState } from './VehicleBlockingControls';
+import { describeScheduled, describeBlockingState } from './VehicleBlockingControls';
 
 describe('describeBlockingState', () => {
   it('sem comando registrado, não afirma nada sobre o estado', () => {
@@ -21,5 +21,26 @@ describe('describeBlockingState', () => {
     const unknown = describeBlockingState({ action: 'block', status: 'unknown' });
     expect(unknown.tone).toBe('warn');
     expect(unknown.requested).toBeUndefined();
+  });
+});
+
+describe('describeScheduled', () => {
+  it('sem agendamento não mostra nada', () => {
+    expect(describeScheduled(null)).toBeNull();
+    expect(describeScheduled(undefined)).toBeNull();
+  });
+
+  it('bloqueio na fila avisa que só sai com o equipamento de volta e o veículo parado', () => {
+    const queued = describeScheduled({ action: 'block', expiresAt: Date.UTC(2026, 11, 23, 15, 0) })!;
+    expect(queued.title).toBe('Bloqueio na fila');
+    expect(queued.detail).toMatch(/Ainda não foi enviado/);
+    expect(queued.detail).toMatch(/veículo estar parado/);
+    expect(queued.detail).toMatch(/Vale até/);
+  });
+
+  it('desbloqueio na fila só espera o equipamento voltar', () => {
+    const queued = describeScheduled({ action: 'unblock' })!;
+    expect(queued.title).toBe('Desbloqueio na fila');
+    expect(queued.detail).not.toMatch(/parado/);
   });
 });

@@ -3,7 +3,17 @@ import { Lock, Unlock } from 'lucide-react';
 import { authenticatedFetch } from '../services/authenticatedFetch';
 
 type LastCommand = { action?: string; status?: string; requestedAt?: number; sentAt?: number; failedAt?: number } | null | undefined;
-type Status = { online: boolean; lastCommand?: LastCommand };
+export type ScheduledCommand = { action: 'block' | 'unblock'; requestedAt?: number; expiresAt?: number } | null | undefined;
+type Status = { online: boolean; lastCommand?: LastCommand; scheduled?: ScheduledCommand };
+
+/** Texto da fila de um comando agendado (aparelho offline). O servidor só envia quando ele voltar e, para bloquear, estiver parado. */
+export function describeScheduled(scheduled: ScheduledCommand): { title: string; detail: string } | null {
+  if (!scheduled?.action) return null;
+  const noun = scheduled.action === 'block' ? 'Bloqueio' : 'Desbloqueio';
+  const until = scheduled.expiresAt ? ` Vale até ${clock(scheduled.expiresAt)}.` : '';
+  const wait = scheduled.action === 'block' ? 'o equipamento voltar e o veículo estar parado' : 'o equipamento voltar';
+  return { title: `${noun} na fila`, detail: `Ainda não foi enviado. Sai quando ${wait}.${until}` };
+}
 
 export type BlockingTone = 'idle' | 'ok' | 'warn' | 'bad';
 export interface BlockingState { tone: BlockingTone; title: string; detail: string; requested?: 'block' | 'unblock' }
@@ -67,16 +77,31 @@ export function VehicleBlockingControls({ vehicleId, variant = 'admin' }: Props)
     setStatus((await response.json()).data);
   };
   useEffect(() => { setStatus(null); setMessage(''); void refresh().catch(() => { setStatus(null); setUnavailable('error'); }); }, [vehicleId]);
+  // Offline: o pedido é agendado e sai quando o equipamento voltar; online: vai agora.
   const send = async (action: 'block' | 'unblock') => {
-    if (!window.confirm(action === 'block' ? 'Confirmar bloqueio remoto deste veículo parado?' : 'Confirmar desbloqueio remoto deste veículo?')) return;
+    const schedule = status ? !status.online : false;
+    const question = schedule
+      ? (action === 'block' ? 'O equipamento está offline. Agendar o bloqueio? Ele só sai quando o equipamento voltar e o veículo estiver parado (até 24 horas).' : 'O equipamento está offline. Agendar o desbloqueio? Ele sai quando o equipamento voltar (até 24 horas).')
+      : (action === 'block' ? 'Confirmar bloqueio remoto deste veículo parado?' : 'Confirmar desbloqueio remoto deste veículo?');
+    if (!window.confirm(question)) return;
     setBusy(true); setMessage('');
     try {
-      const response = await authenticatedFetch(`/api/blocking/vehicles/${encodeURIComponent(vehicleId)}/commands`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, confirmed: true }) });
+      const response = await authenticatedFetch(`/api/blocking/vehicles/${encodeURIComponent(vehicleId)}/${schedule ? 'schedule' : 'commands'}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, confirmed: true }) });
       const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(payload.error || 'Comando não enviado.');
-      setMessage('Comando enviado. O estado físico depende da confirmação do equipamento.');
+      if (!response.ok) throw new Error(payload.error || (schedule ? 'Não foi possível agendar.' : 'Comando não enviado.'));
+      setMessage(schedule ? 'Agendado. O comando sai quando o equipamento voltar.' : 'Comando enviado. O estado físico depende da confirmação do equipamento.');
       await refresh();
     } catch (error: any) { setMessage(error.message || 'Falha no comando.'); }
+    finally { setBusy(false); }
+  };
+  const cancelScheduled = async () => {
+    setBusy(true); setMessage('');
+    try {
+      const response = await authenticatedFetch(`/api/blocking/vehicles/${encodeURIComponent(vehicleId)}/schedule`, { method: 'DELETE' });
+      if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || 'Não foi possível cancelar.');
+      setMessage('Agendamento cancelado.');
+      await refresh();
+    } catch (error: any) { setMessage(error.message || 'Falha ao cancelar.'); }
     finally { setBusy(false); }
   };
   if (!status) {
@@ -95,7 +120,9 @@ export function VehicleBlockingControls({ vehicleId, variant = 'admin' }: Props)
 
   if (variant === 'client') {
     const state = describeBlockingState(status.lastCommand);
-    const blockedByOffline = !status.online;
+    const queued = describeScheduled(status.scheduled);
+    const offline = !status.online;
+    const lock = busy || Boolean(queued);
     return (
       <section aria-label="Bloqueio do veículo" className="space-y-3 rounded-2xl border border-line bg-surface-2 p-4">
         <div className="flex items-center justify-between gap-2">
@@ -107,19 +134,32 @@ export function VehicleBlockingControls({ vehicleId, variant = 'admin' }: Props)
           <p className="mt-0.5 text-xs leading-snug opacity-90">{state.detail}</p>
         </div>
         <div className="grid grid-cols-2 gap-2">
-          <button type="button" disabled={busy || blockedByOffline} onClick={() => void send('unblock')} aria-pressed={state.requested === 'unblock'} className={`flex h-12 items-center justify-center gap-2 rounded-xl border text-sm font-bold transition-colors duration-quick disabled:opacity-40 ${state.requested === 'unblock' ? 'border-success bg-success-soft text-success' : 'border-line bg-surface text-fg-1 active:bg-line'}`}><Unlock size={16} aria-hidden />Desbloquear</button>
-          <button type="button" disabled={busy || blockedByOffline} onClick={() => void send('block')} aria-pressed={state.requested === 'block'} className={`flex h-12 items-center justify-center gap-2 rounded-xl border text-sm font-bold transition-colors duration-quick disabled:opacity-40 ${state.requested === 'block' ? 'border-danger bg-danger-soft text-danger' : 'border-line bg-surface text-fg-1 active:bg-line'}`}><Lock size={16} aria-hidden />Bloquear</button>
+          <button type="button" disabled={lock} onClick={() => void send('unblock')} aria-pressed={state.requested === 'unblock'} className={`flex h-12 items-center justify-center gap-2 rounded-xl border text-sm font-bold transition-colors duration-quick disabled:opacity-40 ${state.requested === 'unblock' ? 'border-success bg-success-soft text-success' : 'border-line bg-surface text-fg-1 active:bg-line'}`}><Unlock size={16} aria-hidden />{offline ? 'Agendar desbloqueio' : 'Desbloquear'}</button>
+          <button type="button" disabled={lock} onClick={() => void send('block')} aria-pressed={state.requested === 'block'} className={`flex h-12 items-center justify-center gap-2 rounded-xl border text-sm font-bold transition-colors duration-quick disabled:opacity-40 ${state.requested === 'block' ? 'border-danger bg-danger-soft text-danger' : 'border-line bg-surface text-fg-1 active:bg-line'}`}><Lock size={16} aria-hidden />{offline ? 'Agendar bloqueio' : 'Bloquear'}</button>
         </div>
-        <p className="text-xs text-fg-3">{blockedByOffline ? 'Só dá para pedir o bloqueio com o rastreador online.' : 'O bloqueio só é aceito com o veículo parado.'}</p>
+        {queued && (
+          <div role="status" className="flex items-start justify-between gap-3 rounded-xl bg-warning-soft px-3 py-2.5 text-warning">
+            <div><p className="text-sm font-bold">{queued.title}</p><p className="mt-0.5 text-xs leading-snug opacity-90">{queued.detail}</p></div>
+            <button type="button" disabled={busy} onClick={() => void cancelScheduled()} className="shrink-0 rounded-lg border border-current px-3 py-1.5 text-xs font-bold disabled:opacity-40">Cancelar</button>
+          </div>
+        )}
+        <p className="text-xs text-fg-3">{offline ? 'Rastreador offline: o pedido fica agendado e sai quando ele voltar.' : 'O bloqueio só é aceito com o veículo parado.'}</p>
         {message && <p role="status" className="text-xs font-semibold text-fg-1">{message}</p>}
       </section>
     );
   }
 
+  const queued = describeScheduled(status.scheduled);
+  const offline = !status.online;
   return <section className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4 text-xs">
     <div className="mb-2 font-black uppercase">Bloqueio remoto · {status.online ? 'Online' : 'Offline'}</div>
     <p className="mb-3 text-zinc-500">{status.lastCommand?.action ? `Último comando: ${status.lastCommand.action === 'block' ? 'bloquear' : 'desbloquear'} · ${status.lastCommand.status || 'desconhecido'}` : 'Nenhum comando registrado.'}</p>
-    <div className="flex flex-wrap gap-2"><button type="button" disabled={busy || !status.online} onClick={() => void send('block')} className="rounded-xl bg-red-600 px-4 py-2 font-bold text-white disabled:opacity-40">Bloquear</button><button type="button" disabled={busy || !status.online} onClick={() => void send('unblock')} className="rounded-xl bg-emerald-600 px-4 py-2 font-bold text-white disabled:opacity-40">Desbloquear</button></div>
+    {queued && <div role="status" className="mb-3 flex items-start justify-between gap-3 rounded-xl bg-amber-500/15 p-3">
+      <div><p className="font-bold">{queued.title}</p><p className="mt-0.5 text-zinc-500">{queued.detail}</p></div>
+      <button type="button" disabled={busy} onClick={() => void cancelScheduled()} className="shrink-0 rounded-lg border border-current px-3 py-1.5 font-bold disabled:opacity-40">Cancelar</button>
+    </div>}
+    <div className="flex flex-wrap gap-2"><button type="button" disabled={busy || Boolean(queued)} onClick={() => void send('block')} className="rounded-xl bg-red-600 px-4 py-2 font-bold text-white disabled:opacity-40">{offline ? 'Agendar bloqueio' : 'Bloquear'}</button><button type="button" disabled={busy || Boolean(queued)} onClick={() => void send('unblock')} className="rounded-xl bg-emerald-600 px-4 py-2 font-bold text-white disabled:opacity-40">{offline ? 'Agendar desbloqueio' : 'Desbloquear'}</button></div>
+    {offline && !queued && <p className="mt-3 text-zinc-500">Offline: o pedido fica agendado e sai quando o equipamento voltar (até 24 horas). Bloqueio só sai com o veículo parado.</p>}
     {message && <p role="status" className="mt-3">{message}</p>}
   </section>;
 }
