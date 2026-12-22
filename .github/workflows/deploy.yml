@@ -28,7 +28,7 @@ on:
         type: choice
         required: true
         default: all
-        options: [all, cloud-run, vps, functions, firestore]
+        options: [all, vps, functions, firestore]
       environment:
         description: Ambiente alvo
         type: choice
@@ -42,9 +42,6 @@ permissions:
   packages: write   # publica a imagem usada pela VPS no GHCR
 
 env:
-  REGION: us-central1
-  SERVICE: ktag-app
-  REPO: ktag
   TARGET: ${{ inputs.target }}
   ENVIRONMENT: ${{ inputs.environment }}
 
@@ -112,15 +109,10 @@ jobs:
           VPS_SSH_KNOWN_HOSTS: ${{ secrets.VPS_SSH_KNOWN_HOSTS }}
           KTAG_API_USER: ${{ secrets.KTAG_API_USER }}
           KTAG_API_PASS: ${{ secrets.KTAG_API_PASS }}
-          CLOUD_RUN_REALTIME: ${{ vars.KTAG_TRACCAR_REALTIME_ENABLED }}
         run: |
           missing=()
           if [ "$TARGET" = vps ] && [ "$ENVIRONMENT" != production ]; then
             echo "::error::O deploy da VPS existe somente no ambiente production."
-            exit 1
-          fi
-          if [ "$TARGET" = all ] && [ "$ENVIRONMENT" = production ] && [ "$CLOUD_RUN_REALTIME" != false ]; then
-            echo "::error::Defina a variável KTAG_TRACCAR_REALTIME_ENABLED=false para impedir dois workers realtime ativos."
             exit 1
           fi
           if [ "$ENVIRONMENT" = production ]; then
@@ -129,7 +121,7 @@ jobs:
               [ -z "$PRD_WIF" ] && missing+=("KTAGFINDER_PROD_WIF_PROVIDER")
               [ -z "$PRD_SA" ] && missing+=("KTAGFINDER_PROD_SERVICE_ACCOUNT")
             fi
-            if [ "$TARGET" = all ] || [ "$TARGET" = cloud-run ] || [ "$TARGET" = vps ]; then
+            if [ "$TARGET" = all ] || [ "$TARGET" = vps ]; then
               [ -z "$PRD_FIREBASE_API_KEY" ] && missing+=("KTAGFINDER_PROD_FIREBASE_API_KEY")
               [ -z "$PRD_FIREBASE_AUTH_DOMAIN" ] && missing+=("KTAGFINDER_PROD_FIREBASE_AUTH_DOMAIN")
               [ -z "$PRD_FIREBASE_PROJECT_ID" ] && missing+=("KTAGFINDER_PROD_FIREBASE_PROJECT_ID")
@@ -151,14 +143,6 @@ jobs:
             [ -z "$SBX_PROJECT_ID" ] && missing+=("SAASTAGMANAGER_PROJECT_ID")
             [ -z "$SBX_WIF" ] && missing+=("SAASTAGMANAGER_WIF_PROVIDER")
             [ -z "$SBX_SA" ] && missing+=("SAASTAGMANAGER_SERVICE_ACCOUNT")
-            if [ "$TARGET" = all ] || [ "$TARGET" = cloud-run ]; then
-              [ -z "$SBX_FIREBASE_API_KEY" ] && missing+=("SAASTAGMANAGER_FIREBASE_API_KEY")
-              [ -z "$SBX_FIREBASE_AUTH_DOMAIN" ] && missing+=("SAASTAGMANAGER_FIREBASE_AUTH_DOMAIN")
-              [ -z "$SBX_FIREBASE_PROJECT_ID" ] && missing+=("SAASTAGMANAGER_FIREBASE_PROJECT_ID")
-              [ -z "$SBX_FIREBASE_STORAGE_BUCKET" ] && missing+=("SAASTAGMANAGER_FIREBASE_STORAGE_BUCKET")
-              [ -z "$SBX_FIREBASE_MESSAGING_SENDER_ID" ] && missing+=("SAASTAGMANAGER_FIREBASE_MESSAGING_SENDER_ID")
-              [ -z "$SBX_FIREBASE_APP_ID" ] && missing+=("SAASTAGMANAGER_FIREBASE_APP_ID")
-            fi
           fi
           if [ "${#missing[@]}" -gt 0 ]; then
             echo "::error::Secrets vazios para $ENVIRONMENT: ${missing[*]}"
@@ -296,129 +280,6 @@ jobs:
         run: |
           ssh -4 -o BatchMode=yes -o ConnectTimeout=30 -o ConnectionAttempts=3 -p "${VPS_PORT:-22}" "$VPS_USER@$VPS_HOST" \
             "cd '$VPS_APP_PATH' && chmod 750 deploy/vps/deploy-image.sh deploy/vps/rollback.sh && ./deploy/vps/deploy-image.sh '$IMAGE' '${{ github.sha }}'"
-
-  # ── Cloud Run: build → push → deploy ──────────────────────────────────────
-  deploy-cloud-run:
-    name: Cloud Run
-    needs: [resolve-env, deploy-firestore]
-    if: ${{ !cancelled() && needs.resolve-env.result == 'success' && (inputs.target != 'all' || needs.deploy-firestore.result == 'success') && (inputs.target == 'cloud-run' || (inputs.target == 'all' && vars.KTAG_DEPLOY_CLOUD_RUN == 'true')) }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-
-      - name: Selecionar projeto GCP
-        id: gcp
-        env:
-          ENVIRONMENT: ${{ inputs.environment }}
-          SBX_PROJECT_ID: ${{ secrets.SAASTAGMANAGER_PROJECT_ID }}
-          SBX_WIF: ${{ secrets.SAASTAGMANAGER_WIF_PROVIDER }}
-          SBX_SA: ${{ secrets.SAASTAGMANAGER_SERVICE_ACCOUNT }}
-          PRD_PROJECT_ID: ${{ secrets.KTAGFINDER_PROD_PROJECT_ID }}
-          PRD_WIF: ${{ secrets.KTAGFINDER_PROD_WIF_PROVIDER }}
-          PRD_SA: ${{ secrets.KTAGFINDER_PROD_SERVICE_ACCOUNT }}
-        run: |
-          if [ "$ENVIRONMENT" = production ]; then
-            PROJECT_ID="$PRD_PROJECT_ID"; WIF="$PRD_WIF"; SA="$PRD_SA"
-          else
-            PROJECT_ID="$SBX_PROJECT_ID"; WIF="$SBX_WIF"; SA="$SBX_SA"
-          fi
-          echo "::add-mask::$WIF"
-          echo "::add-mask::$SA"
-          echo "project_id=$PROJECT_ID" >> "$GITHUB_OUTPUT"
-          echo "wif_provider=$WIF"     >> "$GITHUB_OUTPUT"
-          echo "service_account=$SA"   >> "$GITHUB_OUTPUT"
-          echo "PROJECT_ID=$PROJECT_ID" >> "$GITHUB_ENV"
-
-      - id: auth
-        uses: google-github-actions/auth@v3
-        with:
-          workload_identity_provider: ${{ steps.gcp.outputs.wif_provider }}
-          service_account: ${{ steps.gcp.outputs.service_account }}
-
-      - uses: google-github-actions/setup-gcloud@v3
-
-      - name: Configurar Docker auth p/ Artifact Registry
-        run: gcloud auth configure-docker ${REGION}-docker.pkg.dev --quiet
-
-      - name: Selecionar Firebase web
-        id: vite
-        env:
-          ENVIRONMENT: ${{ inputs.environment }}
-          SBX_API_KEY: ${{ secrets.SAASTAGMANAGER_FIREBASE_API_KEY }}
-          SBX_AUTH_DOMAIN: ${{ secrets.SAASTAGMANAGER_FIREBASE_AUTH_DOMAIN }}
-          SBX_PROJECT_ID: ${{ secrets.SAASTAGMANAGER_FIREBASE_PROJECT_ID }}
-          SBX_BUCKET: ${{ secrets.SAASTAGMANAGER_FIREBASE_STORAGE_BUCKET }}
-          SBX_SENDER: ${{ secrets.SAASTAGMANAGER_FIREBASE_MESSAGING_SENDER_ID }}
-          SBX_APP_ID: ${{ secrets.SAASTAGMANAGER_FIREBASE_APP_ID }}
-          PRD_API_KEY: ${{ secrets.KTAGFINDER_PROD_FIREBASE_API_KEY }}
-          PRD_AUTH_DOMAIN: ${{ secrets.KTAGFINDER_PROD_FIREBASE_AUTH_DOMAIN }}
-          PRD_PROJECT_ID: ${{ secrets.KTAGFINDER_PROD_FIREBASE_PROJECT_ID }}
-          PRD_BUCKET: ${{ secrets.KTAGFINDER_PROD_FIREBASE_STORAGE_BUCKET }}
-          PRD_SENDER: ${{ secrets.KTAGFINDER_PROD_FIREBASE_MESSAGING_SENDER_ID }}
-          PRD_APP_ID: ${{ secrets.KTAGFINDER_PROD_FIREBASE_APP_ID }}
-        run: |
-          if [ "$ENVIRONMENT" = production ]; then
-            API_KEY="$PRD_API_KEY"; AUTH_DOMAIN="$PRD_AUTH_DOMAIN"
-            FIREBASE_PROJECT_ID="$PRD_PROJECT_ID"; BUCKET="$PRD_BUCKET"
-            SENDER="$PRD_SENDER"; APP_ID="$PRD_APP_ID"
-          else
-            API_KEY="$SBX_API_KEY"; AUTH_DOMAIN="$SBX_AUTH_DOMAIN"
-            FIREBASE_PROJECT_ID="$SBX_PROJECT_ID"; BUCKET="$SBX_BUCKET"
-            SENDER="$SBX_SENDER"; APP_ID="$SBX_APP_ID"
-          fi
-          echo "::add-mask::$API_KEY"
-          echo "api_key=$API_KEY" >> "$GITHUB_OUTPUT"
-          echo "auth_domain=$AUTH_DOMAIN" >> "$GITHUB_OUTPUT"
-          echo "project_id=$FIREBASE_PROJECT_ID" >> "$GITHUB_OUTPUT"
-          echo "bucket=$BUCKET" >> "$GITHUB_OUTPUT"
-          echo "sender=$SENDER" >> "$GITHUB_OUTPUT"
-          echo "app_id=$APP_ID" >> "$GITHUB_OUTPUT"
-
-      - name: Build & push image
-        env:
-          VITE_API_KEY: ${{ steps.vite.outputs.api_key }}
-          VITE_AUTH_DOMAIN: ${{ steps.vite.outputs.auth_domain }}
-          VITE_PROJECT_ID: ${{ steps.vite.outputs.project_id }}
-          VITE_BUCKET: ${{ steps.vite.outputs.bucket }}
-          VITE_SENDER: ${{ steps.vite.outputs.sender }}
-          VITE_APP_ID: ${{ steps.vite.outputs.app_id }}
-          TRACKING_API_URL: ${{ inputs.environment == 'production' && 'https://api-vps.ktagfinder.app' || '' }}
-        run: |
-          IMAGE_SHA=${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/${SERVICE}:${{ github.sha }}
-          IMAGE_LATEST=${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/${SERVICE}:latest
-          docker build \
-            --build-arg VITE_FIREBASE_API_KEY="$VITE_API_KEY" \
-            --build-arg VITE_FIREBASE_AUTH_DOMAIN="$VITE_AUTH_DOMAIN" \
-            --build-arg VITE_FIREBASE_PROJECT_ID="$VITE_PROJECT_ID" \
-            --build-arg VITE_FIREBASE_STORAGE_BUCKET="$VITE_BUCKET" \
-            --build-arg VITE_FIREBASE_MESSAGING_SENDER_ID="$VITE_SENDER" \
-            --build-arg VITE_FIREBASE_APP_ID="$VITE_APP_ID" \
-            --build-arg VITE_TRACKING_API_URL="$TRACKING_API_URL" \
-            -t "$IMAGE_SHA" -t "$IMAGE_LATEST" .
-          docker push "$IMAGE_SHA"
-          docker push "$IMAGE_LATEST"
-          echo "IMAGE=$IMAGE_SHA" >> "$GITHUB_ENV"
-
-      - name: Deploy Cloud Run
-        env:
-          TRACCAR_REALTIME_ENABLED: ${{ vars.KTAG_TRACCAR_REALTIME_ENABLED || 'true' }}
-        run: |
-          gcloud run deploy "$SERVICE" \
-            --image="$IMAGE" \
-            --region="$REGION" \
-            --project="$PROJECT_ID" \
-            --platform=managed \
-            --allow-unauthenticated \
-            --port=8080 \
-            --memory=512Mi \
-            --cpu=1 \
-            --min-instances=0 \
-            --max-instances=10 \
-            --set-env-vars=NODE_ENV=production,TRACCAR_REALTIME_ENABLED="$TRACCAR_REALTIME_ENABLED" \
-            --quiet
-
-      - name: Imprimir URL
-        run: gcloud run services describe "$SERVICE" --region="$REGION" --project="$PROJECT_ID" --format='value(status.url)'
 
   # ── Firebase Functions ────────────────────────────────────────────────────
   deploy-functions:
