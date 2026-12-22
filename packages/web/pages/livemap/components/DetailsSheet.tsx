@@ -4,6 +4,7 @@ import type { Client, LocationHistory, Tag, Vehicle, VehicleCategory } from '../
 import { isTraccarTagModel } from '@ktag/shared';
 import { useNotification } from '../../../contexts/NotificationContext';
 import { VehicleBlockingControls } from '../../../components/VehicleBlockingControls';
+import { AdminVehicleInsights } from './AdminVehicleInsights';
 
 interface DetailsSheetProps {
     selectedTagId: string;
@@ -21,11 +22,12 @@ interface DetailsSheetProps {
     onFetchHistory: () => void;
     onRefreshTag: (tagId: string) => Promise<{ status: string; ageMinutes?: number | null; provider?: string; error?: string }>;
     onClose: () => void;
+    onAnchorZone?: (zone: { lat: number; lon: number; radiusM: number; saved: boolean } | null) => void;
 }
 
 export const DetailsSheet: React.FC<DetailsSheetProps> = ({
     selectedTagId, isExpanded, toggleExpanded, vehicle, tag, category, client, lastLoc, resolvedAddress, userRole,
-    search, onSearch, onFetchHistory, onRefreshTag, onClose,
+    search, onSearch, onFetchHistory, onRefreshTag, onClose, onAnchorZone,
 }) => {
     const { addNotification } = useNotification();
     const [isUpdating, setIsUpdating] = useState(false);
@@ -112,6 +114,7 @@ export const DetailsSheet: React.FC<DetailsSheetProps> = ({
                     {tag && userRole !== 'client' && <div className="flex items-center justify-between gap-2 pt-3"><span className="text-[9px] text-zinc-400">{tag.type === 'XADTAG' ? 'XADTAG' : tag.type === 'H_TAG' ? 'H-TAG' : 'K-TAG'}</span><span className="truncate text-[10px] font-semibold text-zinc-700 dark:text-zinc-200">{tagIdentifier}</span></div>}
                 </section>}
                 {vehicle?.trackerId && <VehicleBlockingControls vehicleId={vehicle.id} />}
+                <AdminVehicleInsights vehicle={vehicle} tag={tag} lastLoc={lastLoc} resolvedAddress={resolvedAddress} now={now} onAnchorZone={onAnchorZone} />
                 <section className="rounded-2xl border border-zinc-200 p-3 dark:border-zinc-700"><h4 className="mb-2 flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider text-zinc-400"><MapPin size={12} />Última localização</h4><p className="text-[11px] font-medium text-zinc-700 dark:text-zinc-200">{lastLoc ? (resolvedAddress || 'Endereço ainda não disponível') : 'Sem posição registrada'}</p></section>
                 {lastLoc && <div className="grid grid-cols-2 overflow-hidden rounded-2xl border border-zinc-200 text-center dark:border-zinc-700">
                     <div className="border-b border-r border-zinc-200 p-3 dark:border-zinc-700"><Clock3 size={15} className="mx-auto mb-1 text-zinc-400" /><p className="text-[9px] text-zinc-400">Comunicação</p><p className="text-[10px] font-medium">{new Date(lastLoc.timestamp).toLocaleString('pt-BR')}</p></div>

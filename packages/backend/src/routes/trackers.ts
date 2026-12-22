@@ -11,13 +11,14 @@ import { traccarClient } from '../services/traccarClient.js';
 import { isSafeToBlock } from '../domain/blocking.js';
 import { COMMAND_CATALOG, applyProtocolSupport, buildCommandOptions, clearTrackerStatusCache, describeAuditEvent, getTrackerStatus, paginateLog, parseServerConfig } from '../services/trackerTelemetry.js';
 
-const DEFAULT_MODELS: TrackerModel[] = [
+export const DEFAULT_MODELS: TrackerModel[] = [
   ...[
     ['Suntech','ST340U','suntech'], ['Suntech','ST4315','suntech'],
     ['Teltonika','FMB920','teltonika'], ['Teltonika','FMC920','teltonika'], ['Teltonika','FMB130','teltonika'], ['Teltonika','FMC130','teltonika'],
     ['Queclink','GV55','gl200'], ['Queclink','GV55 Lite','gl200'], ['Queclink','GV300','gl200'], ['Queclink','GV300N','gl200'], ['Queclink','GV500','gl200'], ['Queclink','GMT100','gl200'],
     ['Coban','TK303B','gps103'], ['Coban','TK303G','gps103'], ['Coban','GPS303','gps103'], ['Coban','GPS306','gps103'],
     ['Concox','GT06N','gt06'], ['Concox','J16','gt06'], ['Concox','JM-VL03','gt06'],
+    ['TrackerKing','EC33','gt06'], ['TrackerKing','J16','gt06'], ['TrackerKing','EC35','gt06'],
     ['Meitrack','T1','meitrack'], ['Meitrack','T366G','meitrack'], ['Meitrack','MVT600','meitrack'],
     ['Jimi IoT','VL03','gt06'], ['Jimi IoT','VL103M','gt06'],
     ['Xexun','TK102-2','xexun'], ['Xexun','TK103-2','xexun'],
@@ -73,6 +74,27 @@ trackersRouter.get('/', async (req, res) => {
   const snap = await adminDb.collection(`tenants/${tid}/trackers`).orderBy('createdAt', 'desc').get();
   await migrateLegacyPasswords(tid, snap.docs);
   res.json({ ok: true, data: snap.docs.map(doc => presentTracker({ id: doc.id, ...doc.data() } as ManagedTracker)) });
+});
+
+// Equipamento do veículo para a ficha da equipe: IMEI, modelo, integração e o chip (linha e ICCID). Nunca devolve senha.
+trackersRouter.get('/by-vehicle/:vehicleId', async (req, res) => {
+  try {
+    const tid = tenantId(req);
+    const vehicle = await adminDb.doc(`tenants/${tid}/vehicles/${req.params.vehicleId}`).get();
+    const trackerId = String(vehicle.get('trackerId') || '');
+    if (!vehicle.exists || !trackerId) { res.set('Cache-Control', 'no-store').json({ ok: true, data: null }); return; }
+    const trackerSnap = await adminDb.doc(`tenants/${tid}/trackers/${trackerId}`).get();
+    if (!trackerSnap.exists) { res.set('Cache-Control', 'no-store').json({ ok: true, data: null }); return; }
+    const tracker = trackerSnap.data() as Partial<ManagedTracker>;
+    const simId = String(tracker.simCardId || '');
+    const sim = simId ? await adminDb.doc(`tenants/${tid}/sim_cards/${simId}`).get() : null;
+    const phone = sim?.exists && sim.get('phoneNumber') ? formatPhone(String(sim.get('phoneNumber'))) : undefined;
+    res.set('Cache-Control', 'no-store').json({ ok: true, data: {
+      id: trackerSnap.id, imei: tracker.imei || trackerSnap.id, serialNumber: tracker.serialNumber, manufacturer: tracker.manufacturer, modelName: tracker.modelName,
+      integrationStatus: tracker.integrationStatus, blockingDisabled: tracker.blockingDisabled === true,
+      sim: sim?.exists ? { iccid: sim.get('iccid'), phoneNumber: phone, provider: sim.get('provider') } : null,
+    } });
+  } catch (error) { res.status(500).json({ ok: false, error: 'Não foi possível carregar o equipamento.' }); }
 });
 
 trackersRouter.get('/status', async (req, res) => {

@@ -279,6 +279,7 @@ export const LiveMap = () => {
         onFetchHistory={() => { void fetchHistory(); }}
         onRefreshTag={refreshTag}
         onClose={() => setSelectedTagId('')}
+        onAnchorZone={setAnchorZone}
       />}
 
       <HistoryOverlay 

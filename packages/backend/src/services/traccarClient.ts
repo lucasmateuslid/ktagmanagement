@@ -70,6 +70,10 @@ export class TraccarClient {
   getCommandTypes(deviceId: number) {
     return this.request<Array<{ type: string }>>(`/commands/types?deviceId=${deviceId}&textChannel=false`, { operation: 'getCommandTypes' }).then(values => values.map(value => value.type));
   }
+  /** Comandos que o protocolo oferece, sem precisar de um equipamento cadastrado. */
+  getCommandTypesByProtocol(protocol: string) {
+    return this.request<Array<{ type: string }>>(`/commands/types?protocol=${encodeURIComponent(protocol)}&textChannel=false`, { operation: 'getCommandTypesByProtocol' }).then(values => values.map(value => value.type));
+  }
   sendCommand(deviceId: number, type: string, attributes: Record<string, unknown> = {}) {
     return this.request<unknown>('/commands/send', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
