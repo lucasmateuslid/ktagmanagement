@@ -36,20 +36,28 @@ export const formFromUser = (user: User): UserFormValues => ({
   role: user.role || 'user',
   customRoleId: user.customRoleId || undefined,
   technicianId: user.technicianId || undefined,
-  status: user.status || 'approved',
+  // Sem situação gravada o acesso não é liberado (regras do Firestore): conta como pendente, igual à lista.
+  status: user.status || 'pending',
   exemptFromKtagAlert: Boolean(user.exemptFromKtagAlert),
 });
 
 export const normalizeUserEmail = (email: string) => email.toLowerCase().trim();
 
-/** Valida o formulário; devolve campo → mensagem (vazio = válido). */
-export function validateUserForm(values: Pick<UserFormValues, 'name' | 'email' | 'role' | 'customRoleId' | 'technicianId'>): UserFormErrors {
+/**
+ * Valida o formulário; devolve campo → mensagem (vazio = válido).
+ * `original` é o cadastro em edição: técnico antigo, que já estava sem perfil vinculado, pode ser salvo sem ele.
+ */
+export function validateUserForm(
+  values: Pick<UserFormValues, 'name' | 'email' | 'role' | 'customRoleId' | 'technicianId'>,
+  original?: Pick<User, 'role' | 'customRoleId' | 'technicianId'>,
+): UserFormErrors {
   const errors: UserFormErrors = {};
   if (!values.name.trim()) errors.name = 'Informe o nome completo.';
   const email = values.email.trim();
   if (!email) errors.email = 'Informe o e-mail.';
   else if (!EMAIL_PATTERN.test(email)) errors.email = 'E-mail inválido. Confira o endereço digitado.';
-  if (values.role === 'technician' && !values.customRoleId && !values.technicianId) {
+  const wasUnlinkedTechnician = original?.role === 'technician' && !original.customRoleId && !original.technicianId;
+  if (values.role === 'technician' && !values.customRoleId && !values.technicianId && !wasUnlinkedTechnician) {
     errors.technicianId = 'Escolha o perfil de técnico que esta pessoa usa. O cargo Técnico exige esse vínculo.';
   }
   return errors;

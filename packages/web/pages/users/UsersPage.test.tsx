@@ -105,6 +105,25 @@ describe('Usuários: leitura', () => {
   });
 });
 
+describe('Usuários: ordem e páginas', () => {
+  const many = Array.from({ length: 30 }, (_, i): User => {
+    const n = String(30 - i).padStart(2, '0');
+    return { id: `m${n}`, name: `Pessoa ${n}`, email: `p${n}@empresa.com`, role: 'user', status: 'approved' };
+  });
+
+  it('ordena por nome, mostra 25 por página e a busca volta para uma página que existe', async () => {
+    loadUsers(many);
+    renderUsers();
+    expect((await screen.findAllByText('Pessoa 01')).length).toBeGreaterThan(0);
+    expect(screen.queryByText('Pessoa 26')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /próxima/i }));
+    expect(screen.getAllByText('Pessoa 26').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Pessoa 01')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Buscar usuário'), { target: { value: 'pessoa 03' } });
+    expect(screen.getAllByText('Pessoa 03').length).toBeGreaterThan(0);
+  });
+});
+
 describe('Usuários: cabeçalho', () => {
   it('na rota própria mostra título e volta para Configurações', async () => {
     loadUsers([ana]);

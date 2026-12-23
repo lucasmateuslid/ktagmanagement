@@ -43,6 +43,17 @@ describe('validateUserForm', () => {
     expect(validateUserForm({ ...values, technicianId: 'tech-1' })).toEqual({});
   });
 
+  it('técnico antigo sem vínculo pode ser editado; perder um vínculo existente não pode', () => {
+    const values = { ...emptyUserForm(), name: 'Téo', email: 't@e.com', role: 'technician' };
+    expect(validateUserForm(values, { role: 'technician' })).toEqual({});
+    expect(validateUserForm(values, { role: 'technician', technicianId: 't1' }).technicianId).toBeTruthy();
+    expect(validateUserForm(values, { role: 'user' }).technicianId).toBeTruthy();
+  });
+
+  it('sem situação gravada o formulário mostra pendente, como a lista', () => {
+    expect(formFromUser({ ...base, status: undefined }).status).toBe('pending');
+  });
+
   it('perfil de técnico só é cobrado para o cargo técnico', () => {
     expect(validateUserForm({ ...emptyUserForm(), name: 'A', email: 'a@b.co', role: 'moderator' }).technicianId).toBeUndefined();
   });

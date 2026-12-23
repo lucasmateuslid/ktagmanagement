@@ -1,5 +1,6 @@
+import * as React from 'react';
 import { KeyRound, Pencil, Trash2 } from 'lucide-react';
-import { Badge, Button, IconButton, ResponsiveTable, SectionHeader } from '../../../components/ui';
+import { Badge, Button, IconButton, Pagination, ResponsiveTable, SectionHeader } from '../../../components/ui';
 import type { CustomRole, User } from '../../../types';
 import { RoleBadge, StatusBadge, UserAvatar } from './UserBadges';
 
@@ -13,6 +14,7 @@ export interface UserListProps {
   onDelete: (user: User) => void;
 }
 
+const PAGE_SIZE = 25;
 const SELF_DELETE_HINT = 'Esta é a sua conta. Ela não pode ser excluída por aqui.';
 
 function Identity({ user, isSelf }: { user: User; isSelf: boolean }) {
@@ -33,6 +35,13 @@ function Identity({ user, isSelf }: { user: User; isSelf: boolean }) {
 
 /** Lista de usuários: cartões com alvos de 40 px no celular, tabela a partir de md. */
 export function UserList({ title, users, customRoles, currentUserId, onEdit, onResetPassword, onDelete }: UserListProps) {
+  const [requestedPage, setPage] = React.useState(1);
+  const pageCount = Math.max(1, Math.ceil(users.length / PAGE_SIZE));
+  // A busca ou uma exclusão pode encurtar a lista: nunca fica numa página que não existe mais.
+  const page = Math.min(requestedPage, pageCount);
+  const start = (page - 1) * PAGE_SIZE;
+  const visible = users.slice(start, start + PAGE_SIZE);
+
   const columns = [
     { key: 'name', header: 'Pessoa', width: '38%', render: (user: User) => <Identity user={user} isSelf={user.id === currentUserId} /> },
     { key: 'role', header: 'Cargo', width: '24%', render: (user: User) => <RoleBadge user={user} customRoles={customRoles} /> },
@@ -70,7 +79,7 @@ export function UserList({ title, users, customRoles, currentUserId, onEdit, onR
       </div>
 
       <ul className="flex flex-col gap-3 md:hidden">
-        {users.map(user => {
+        {visible.map(user => {
           const isSelf = user.id === currentUserId;
           return (
             <li key={user.id} className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4 shadow-sm">
@@ -96,8 +105,20 @@ export function UserList({ title, users, customRoles, currentUserId, onEdit, onR
       </ul>
 
       <div className="hidden md:block">
-        <ResponsiveTable data={users} columns={columns} mobileVariant="scroll" rowKey={user => user.id} />
+        <ResponsiveTable data={visible} columns={columns} mobileVariant="scroll" rowKey={user => user.id} />
       </div>
+
+      {pageCount > 1 && (
+        <Pagination
+          summary={`${start + 1}–${start + visible.length} de ${users.length}`}
+          page={page}
+          pageCount={pageCount}
+          hasNext={page < pageCount}
+          onFirst={() => setPage(1)}
+          onPrevious={() => setPage(page - 1)}
+          onNext={() => setPage(page + 1)}
+        />
+      )}
     </section>
   );
 }

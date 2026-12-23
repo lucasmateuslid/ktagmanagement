@@ -69,7 +69,8 @@ export const Users = ({ embedded }: UsersProps) => {
     const phoneTerm = normalizePhone(searchTerm);
     const visible = users
       .filter(user => user.status !== 'pending')
-      .filter(user => matchesSearch(user, term, digits, phoneTerm));
+      .filter(user => matchesSearch(user, term, digits, phoneTerm))
+      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
     return {
       staffUsers: visible.filter(user => user.role !== 'client'),
       clientUsers: visible.filter(user => user.role === 'client'),

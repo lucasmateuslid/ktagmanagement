@@ -116,7 +116,7 @@ export const UserFormPage = () => {
     event.preventDefault();
     if (saving.current || credentials) return;
 
-    const validation = validateUserForm(values);
+    const validation = validateUserForm(values, existing);
     setErrors(validation);
     if (Object.keys(validation).length > 0) {
       addNotification('error', 'Revise o formulário', 'Corrija os campos destacados para salvar.');
@@ -129,7 +129,7 @@ export const UserFormPage = () => {
       if (isEditing) {
         if (!existing) return;
         const patch = buildUserPatch(existing, values);
-        const statusChanged = !isSelf && values.status !== (existing.status || 'approved');
+        const statusChanged = !isSelf && values.status !== (existing.status || 'pending');
         if (Object.keys(patch).length > 0) await storage.updateUserProfile(existing.id, patch);
         if (statusChanged) {
           try {
