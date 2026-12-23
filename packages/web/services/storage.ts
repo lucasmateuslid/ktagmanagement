@@ -530,7 +530,7 @@ export const storage = {
     return results;
   },
 
-  subscribeVehicles: (callback: (vehicles: Vehicle[]) => void) => {
+  subscribeVehicles: (callback: (vehicles: Vehicle[]) => void, onError?: (error: Error) => void) => {
     if (!db) return () => {};
     return onSnapshot(tenantCollection(COLLECTIONS.VEHICLES), async (snap) => {
       const raw = snap.docs.map(d => ({ ...d.data(), id: d.id })) as Vehicle[];
@@ -541,6 +541,9 @@ export const storage = {
         chassis: v.chassis ? await encryption.decrypt(v.chassis) : undefined
       })));
       callback(decrypted);
+    }, (error) => {
+      console.warn('Escuta de veículos encerrada.', error.code);
+      onError?.(error);
     });
   },
 
@@ -1037,8 +1040,15 @@ export const storage = {
     } else {
       q = tenantCollection(COLLECTIONS.SCHEDULES);
     }
-    const snap = await getDocs(q);
-    return snap.docs.map(d => presentScheduleContacts(d.data() as Schedule));
+    // Continua lançando em falha (os chamadores já tratam), mas registra o resultado para o aviso da tela.
+    try {
+      const snap = await getDocs(q);
+      reportRead(COLLECTIONS.SCHEDULES, classifySnapshot({ empty: snap.empty, fromCache: snap.metadata.fromCache }));
+      return snap.docs.map(d => presentScheduleContacts(d.data() as Schedule));
+    } catch (error) {
+      reportRead(COLLECTIONS.SCHEDULES, (error as { code?: string })?.code === 'permission-denied' ? 'denied' : 'failed');
+      throw error;
+    }
   },
 
   // Agendamentos de um veículo: por vehicleId e por placa (vehiclePlate é gravado em texto puro, em maiúsculas,

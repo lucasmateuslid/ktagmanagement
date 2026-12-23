@@ -67,6 +67,10 @@ export const useFleetData = (user: User | null) => {
             } else {
               setVehicles(allVehicles);
             }
+          }, () => {
+            // O Firestore encerra a escuta ao falhar: libera a referência para "Tentar novamente" criar outra.
+            unsubscribeRef.current = null;
+            setLoadError(LOAD_ERROR_MESSAGE);
           });
         }
       } catch {

@@ -194,3 +194,21 @@ describe('storage: updateUserProfile', () => {
     expect(payload).toEqual({ name: 'enc(Ana)' });
   });
 });
+
+describe('getSchedules', () => {
+  beforeEach(() => { resetReadHealth(); fs.getDocs.mockReset(); });
+
+  it('registra a falha e continua lançando para o chamador', async () => {
+    fs.getDocs.mockRejectedValueOnce(new Error('rede'));
+    await expect(storage.getSchedules('admin', 'u1')).rejects.toThrow('rede');
+    expect(getReadState('schedules')).toBe('failed');
+  });
+
+  it('volta a ok depois de uma leitura do servidor', async () => {
+    fs.getDocs.mockRejectedValueOnce(new Error('rede'));
+    await storage.getSchedules('admin', 'u1').catch(() => undefined);
+    fs.getDocs.mockResolvedValueOnce(listSnap([]));
+    expect(await storage.getSchedules('admin', 'u1')).toEqual([]);
+    expect(getReadState('schedules')).toBe('ok');
+  });
+});

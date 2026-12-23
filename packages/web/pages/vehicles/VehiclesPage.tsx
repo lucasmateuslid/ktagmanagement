@@ -241,6 +241,14 @@ export const VehiclesPage = () => {
         searchPlaceholder={isClientView ? "Buscar placa, modelo ou IMEI..." : "Buscar placa, modelo, cliente ou IMEI..."}
       />
 
+      <ReadStatusAlert sources={VEHICLE_READ_SOURCES} onRetry={retryReads} />
+      {loadError && (
+        <div role="alert" className="flex items-center justify-between gap-4 rounded-xl border border-danger bg-danger/10 px-4 py-3 text-sm text-danger">
+          <span>{loadError}</span>
+          <Button type="button" variant="outline" size="sm" onClick={() => void reload()}>Tentar novamente</Button>
+        </div>
+      )}
+
       {vehicleListFailed ? (
         <EmptyState
           icon={<CarFront size={22} aria-hidden />}
@@ -279,13 +287,6 @@ export const VehiclesPage = () => {
           />
         ) : undefined}
       />
-      )}
-      <ReadStatusAlert sources={VEHICLE_READ_SOURCES} onRetry={retryReads} />
-      {loadError && (
-        <div role="alert" className="flex items-center justify-between gap-4 rounded-xl border border-danger bg-danger/10 px-4 py-3 text-sm text-danger">
-          <span>{loadError}</span>
-          <Button type="button" variant="outline" size="sm" onClick={() => void reload()}>Tentar novamente</Button>
-        </div>
       )}
 
       {isKPIModalOpen && (

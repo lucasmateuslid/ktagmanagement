@@ -16,7 +16,7 @@ vi.mock('../../../services/storage', () => ({
     getTags: () => getTags(),
     getCategories: () => getCategories(),
     getClients: () => getClients(),
-    subscribeVehicles: (cb: (vehicles: unknown[]) => void) => subscribeVehicles(cb),
+    subscribeVehicles: (cb: (vehicles: unknown[]) => void, onError: () => void) => subscribeVehicles(cb, onError),
   },
 }));
 vi.mock('../../../services/authenticatedFetch', () => ({
@@ -69,6 +69,18 @@ describe('useFleetData', () => {
     expect(getTags).toHaveBeenCalledTimes(2);
     expect(subscribeVehicles).toHaveBeenCalledTimes(1);
     expect(unsubscribe).not.toHaveBeenCalled();
+  });
+
+  it('escuta encerrada por erro mostra a falha e recarregar cria uma nova escuta', async () => {
+    const { result } = renderHook(() => useFleetData(staff));
+    await waitFor(() => expect(subscribeVehicles).toHaveBeenCalledTimes(1));
+
+    act(() => { subscribeVehicles.mock.calls[0][1](); });
+    expect(result.current.loadError).toMatch(/Não foi possível carregar a frota/);
+
+    await act(async () => { result.current.reload(); });
+    await waitFor(() => expect(subscribeVehicles).toHaveBeenCalledTimes(2));
+    expect(result.current.loadError).toBeNull();
   });
 
   it('recarregar com sucesso não cria outra inscrição nem derruba a atual; desmontar a encerra', async () => {

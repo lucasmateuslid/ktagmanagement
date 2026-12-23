@@ -18,13 +18,19 @@ export const TechnicianFinancials = () => {
 
   const fetchData = async (background = false) => {
     if (!background) setLoading(true);
-    const [techs, scheds] = await Promise.all([
-      storage.getTechnicians(),
-      storage.getSchedules(user?.role || 'admin', user?.id || '')
-    ]);
-    setTechnicians(techs);
-    setSchedules(scheds);
-    if (!background) setLoading(false);
+    try {
+      const [techs, scheds] = await Promise.all([
+        storage.getTechnicians(),
+        storage.getSchedules(user?.role || 'admin', user?.id || '')
+      ]);
+      setTechnicians(techs);
+      setSchedules(scheds);
+    } catch (error) {
+      // A leitura já ficou registrada como falha: o ReadStatusAlert mostra o aviso com "Tentar novamente".
+      console.error('Falha ao carregar o financeiro dos técnicos.', error);
+    } finally {
+      if (!background) setLoading(false);
+    }
   };
 
   useEffect(() => {

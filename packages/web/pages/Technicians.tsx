@@ -143,10 +143,8 @@ export const Technicians = () => {
         <p className="text-caption text-fg-2" aria-live="polite">{technicians ? `${filtered.length} de ${total} técnicos` : 'Carregando equipe…'}</p>
       </div>
 
-      <div className="mt-4">
-        <ReadStatusAlert sources={TECHNICIAN_READ_SOURCES} onRetry={load} />
-      </div>
-      {error && <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-danger-soft px-4 py-3 text-sm text-danger">{error}<Button variant="outline" size="sm" onClick={() => void load()}>Tentar de novo</Button></div>}
+      <ReadStatusAlert sources={TECHNICIAN_READ_SOURCES} onRetry={load} className="mt-4" />
+      {error && readHealth.ok && <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-danger-soft px-4 py-3 text-sm text-danger">{error}<Button variant="outline" size="sm" onClick={() => void load()}>Tentar de novo</Button></div>}
 
       <div className="mt-4">
         {!technicians ? (
