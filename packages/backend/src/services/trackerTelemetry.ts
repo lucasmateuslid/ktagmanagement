@@ -164,10 +164,12 @@ async function computeStatus(tenantId: string): Promise<TrackerStatusResponse> {
   const trackers = trackerSnap.docs.map(doc => ({ ...doc.data(), id: doc.id }) as ManagedTracker);
   const simLast = new Map(simSnap.docs.map(doc => [doc.id, asMs(doc.get('lastCommunicationAt'))]));
   const vehicleIds = [...new Set(trackers.map(tracker => tracker.vehicleId).filter(Boolean) as string[])];
-  const vehicleLast = new Map<string, number | null>();
+  // Horário da posição atual do veículo e de qual equipamento ela é: só serve de pista para um rastreador se for dele
+  // (em contingência a posição do veículo é a da tag e não pode fazer um rastreador mudo parecer vivo).
+  const vehicleLast = new Map<string, { at: number | null; positionId: string }>();
   if (vehicleIds.length) {
     const vehicles = await adminDb.getAll(...vehicleIds.map(id => adminDb.doc(`tenants/${tenantId}/vehicles/${id}`)));
-    vehicles.forEach(vehicle => vehicleLast.set(vehicle.id, asMs(vehicle.get('lastPosition.timestamp')) ?? asMs(vehicle.get('lastPositionUpdatedAt'))));
+    vehicles.forEach(vehicle => vehicleLast.set(vehicle.id, { at: asMs(vehicle.get('lastPosition.timestamp')) ?? asMs(vehicle.get('lastPositionUpdatedAt')), positionId: String(vehicle.get('lastPosition.tagId') || '') }));
   }
 
   let warning: string | undefined;
@@ -192,7 +194,7 @@ async function computeStatus(tenantId: string): Promise<TrackerStatusResponse> {
     device: tracker.traccarDeviceId != null ? devices.get(tracker.traccarDeviceId) : null,
     position: tracker.traccarDeviceId != null ? positions.get(tracker.traccarDeviceId) : null,
     simLastAt: tracker.simCardId ? simLast.get(tracker.simCardId) : null,
-    vehicleLastAt: tracker.vehicleId ? vehicleLast.get(tracker.vehicleId) : null,
+    vehicleLastAt: (last => last && last.positionId === `tracker:${tracker.id}` ? last.at : null)(tracker.vehicleId ? vehicleLast.get(tracker.vehicleId) : undefined),
     traccarFailed: traccarFailed && Number.isInteger(tracker.traccarDeviceId),
     now,
   }));

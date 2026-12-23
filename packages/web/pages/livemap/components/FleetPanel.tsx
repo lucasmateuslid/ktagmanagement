@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { CarFront, Check, ChevronLeft, ChevronRight, ClipboardList, MapPinned, RefreshCw, Search, Tag as TagIcon, X } from 'lucide-react';
+import { CarFront, Check, ChevronLeft, ChevronRight, ClipboardList, MapPinned, Radio, RefreshCw, Search, Tag as TagIcon, X } from 'lucide-react';
 import type { Client, LocationHistory, Vehicle, VehicleCategory } from '../../../types';
 import { formatDistance, positionDivergence, trackerPositionId } from '@ktag/shared';
 import { tagFailoverActive } from '../../../lib/positionFailover';
@@ -96,7 +96,7 @@ export const FleetPanel: React.FC<FleetPanelProps> = ({
             // Rastreador = a linha principal do veículo; a tag é a redundância: outra entrada, na mesma ficha.
             const secondary = failover ? sources?.tracker : sources?.tag;
             const tagRow = sources ? <button type="button" onClick={() => onOpenVehicle(failover ? trackerPositionId(vehicle.trackerId!) : vehicle.tagId!)} className="ml-6 flex min-h-10 w-[calc(100%-1.5rem)] items-center gap-2 rounded-xl border border-dashed border-line bg-surface-2 px-2.5 py-2 text-left" aria-label={failover ? `Rastreador de ${vehicle.plate}, sem comunicar` : `Tag de ${vehicle.plate}, redundância`}>
-              <TagIcon size={14} aria-hidden className="shrink-0 text-fg-2" />
+              {failover ? <Radio size={14} aria-hidden className="shrink-0 text-fg-2" /> : <TagIcon size={14} aria-hidden className="shrink-0 text-fg-2" />}
               <span className="min-w-0 flex-1"><span className="block text-caption font-semibold text-fg-1">{failover ? 'Rastreador · sem comunicar' : 'Tag · redundância'}</span><span className="block truncate text-2xs text-fg-2">{secondary ? `${timeAgo(secondary.timestamp)} · ${formatDateTime(secondary.timestamp)}` : 'Sem posição'}</span></span>
               {!failover && divergence?.state === 'diverged' && <Badge tone="red" size="xs">Divergência {formatDistance(divergence.distanceM!)}</Badge>}
               <ChevronRight size={13} aria-hidden className="shrink-0 text-fg-3" />
