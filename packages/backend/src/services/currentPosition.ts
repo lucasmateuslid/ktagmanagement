@@ -1,4 +1,4 @@
-import { isTrackerPositionId, newestPosition, positionDivergence, trackerPositionId, type PositionDivergence } from '@ktag/shared';
+import { isTrackerPositionId, positionDivergence, primaryPosition, trackerPositionId, type PositionDivergence } from '@ktag/shared';
 
 export type CurrentPosition = { tagId: string; timestamp: number; lat: number; lon: number; id?: string; address?: string | null };
 
@@ -18,18 +18,18 @@ export const canPromotePosition = (linkedTagId: string | null | undefined, incom
 };
 
 /**
- * A vehicle may have a tag and a tracker; preserve the newest point across both active sources.
- * Same-instant tie between the two sources: the tracker wins (`newestPosition` in @ktag/shared), and only in that
- * direction, so the two sources never overwrite each other on every cycle.
+ * A vehicle may have a tag and a tracker. `vehicle.lastPosition` is the PRIMARY position (`primaryPosition` in @ktag/shared):
+ * the tracker's, whenever the tracker has reported; the tag is only the redundancy and feeds `lastPosition` while the tracker
+ * has never reported. So a tracker point replaces a tag point of any age, a tag point never replaces a tracker point, and
+ * two points of the same source follow the usual rule (newer wins; the very same point is idempotent).
  */
 export const canPromoteVehiclePosition = (linkedTagId: string | null | undefined, linkedTrackerId: string | null | undefined,
   incoming: CurrentPosition, previous: CurrentPosition | null | undefined, now = Date.now()) => {
   const activeIds = [linkedTagId, linkedTrackerId ? trackerPositionId(linkedTrackerId) : null].filter(Boolean);
   if (!activeIds.includes(incoming.tagId) || !validPosition(incoming, now)) return false;
   if (!previous || !activeIds.includes(previous.tagId) || !validPosition(previous, now)) return true;
-  if (incoming.timestamp > previous.timestamp) return true;
-  if (incoming.timestamp < previous.timestamp) return false;
-  if (incoming.tagId !== previous.tagId) return isTrackerPositionId(incoming.tagId) && !isTrackerPositionId(previous.tagId);
+  if (incoming.tagId !== previous.tagId) return isTrackerPositionId(incoming.tagId);
+  if (incoming.timestamp !== previous.timestamp) return incoming.timestamp > previous.timestamp;
   return incoming.id === previous.id && incoming.lat === previous.lat && incoming.lon === previous.lon;
 };
 
@@ -94,12 +94,12 @@ export const storedSourcePosition = (stored: unknown, source: { sourceId: string
 };
 
 export interface VehiclePositionsSummary {
-  /** Fonte da posição atual: a mais recente (empate: rastreador). `null` sem nenhuma posição. */
+  /** Fonte da posição principal do veículo: o rastreador; a tag só enquanto ele não tem posição. `null` sem nenhuma. */
   current: 'tag' | 'tracker' | null;
   divergence: PositionDivergence;
 }
 
 export const summarizeVehiclePositions = (tag: CurrentPosition | null | undefined, tracker: CurrentPosition | null | undefined, now = Date.now()): VehiclePositionsSummary => {
-  const chosen = newestPosition(tag, tracker);
+  const chosen = primaryPosition(tag, tracker);
   return { current: !chosen ? null : chosen === tracker ? 'tracker' : 'tag', divergence: positionDivergence(tag, tracker, now) };
 };

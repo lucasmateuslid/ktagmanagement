@@ -1,4 +1,4 @@
-import { newestPosition, positionDivergence, trackerPositionId, type PositionDivergence } from '@ktag/shared';
+import { positionDivergence, primaryPosition, trackerPositionId, type PositionDivergence } from '@ktag/shared';
 import type { Client, LocationHistory, Tag, Vehicle } from '../../../types';
 import { vehicleDisplayTagId } from './vehicleTracking';
 import { hasValidCoordinates } from './livemapFilters';
@@ -30,22 +30,10 @@ export function vehicleSourceLocations(vehicle: Vehicle, locations: LocationHist
   };
 }
 
-/** Posição atual do veículo: a mais recente das duas fontes; empate de horário fica com o rastreador (`newestPosition`). */
+/** Posição principal do veículo: a do rastreador; a da tag (redundância) só enquanto o rastreador não tem posição (`primaryPosition`). */
 export function vehicleLocation(vehicle: Vehicle, locations: LocationHistory[], index?: FleetLocationIndex) {
   const { tag, tracker } = vehicleSourceLocations(vehicle, locations, index);
-  return newestPosition(tag, tracker) ?? undefined;
-}
-
-/**
- * Posição do veículo aberto (painel e foco do mapa). Com tag E rastreador é sempre a mais recente das duas, mesmo que o
- * veículo tenha sido aberto pelo id da outra fonte (a ficha e a lista abrem pelo id da tag). Senão, a do id aberto.
- */
-export function selectedVehicleLocation(vehicle: Vehicle | undefined, locations: LocationHistory[], selectedId: string, index?: FleetLocationIndex) {
-  if (vehicle?.tagId && vehicle.trackerId) {
-    const newest = vehicleLocation(vehicle, locations, index);
-    if (newest) return newest;
-  }
-  return locations.find(location => location.tagId === selectedId);
+  return primaryPosition(tag, tracker) ?? undefined;
 }
 
 /** Tag x rastreador do veículo: distância, diferença de horário e se divergem (ver `positionDivergence`). */

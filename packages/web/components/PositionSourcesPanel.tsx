@@ -1,6 +1,6 @@
 import React from 'react';
 import { MapPin } from 'lucide-react';
-import { POSITION_SOURCE_LABEL, formatDistance, type PositionDivergence, type PositionSource } from '@ktag/shared';
+import { POSITION_SOURCE_LABEL, POSITION_SOURCE_ROLE, type PositionDivergence, type PositionSource } from '@ktag/shared';
 import { Alert, Badge } from './ui';
 import { divergenceNotice } from '../pages/livemap/utils/positionSourcesView';
 import { formatDateTime, timeAgo } from '../pages/vehicles/utils/vehicleLabels';
@@ -21,7 +21,7 @@ export interface PositionSourceRow {
 interface Props {
   tag: PositionSourceRow | null;
   tracker: PositionSourceRow | null;
-  /** Fonte da posição atual (a mais recente; empate: rastreador). */
+  /** Fonte da posição do veículo: o rastreador; a tag só enquanto ele não tem posição. */
   current: PositionSource | null;
   divergence: PositionDivergence;
   now?: number;
@@ -37,7 +37,8 @@ function SourceLine({ source, row, isCurrent, now }: { source: PositionSource; r
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm font-semibold text-fg-1">{POSITION_SOURCE_LABEL[source]}</span>
           {row.equipmentId && <span className="truncate font-mono text-caption text-fg-3">{row.equipmentId}</span>}
-          {isCurrent && <Badge tone="accent" size="xs">Posição atual</Badge>}
+          <Badge tone={isCurrent ? 'accent' : 'neutral'} size="xs">{POSITION_SOURCE_ROLE[source]}</Badge>
+          {isCurrent && <span className="text-2xs font-semibold text-fg-2">Posição do veículo</span>}
         </div>
         {position ? (
           <>
@@ -55,7 +56,7 @@ function SourceLine({ source, row, isCurrent, now }: { source: PositionSource; r
 }
 
 /**
- * As duas posições de um veículo que tem tag E rastreador, lado a lado, com o aviso de divergência.
+ * As duas posições de um veículo que tem tag E rastreador, lado a lado (rastreador principal, tag como redundância), com o aviso de divergência.
  * Uso interno: o cliente final continua vendo uma posição só.
  */
 export function PositionSourcesPanel({ tag, tracker, current, divergence, now = Date.now(), className }: Props) {
@@ -63,27 +64,12 @@ export function PositionSourcesPanel({ tag, tracker, current, divergence, now = 
   return (
     <div className={className}>
       <ul className="divide-y divide-line" aria-label="Posição por equipamento">
-        {tag && <SourceLine source="tag" row={tag} isCurrent={current === 'tag'} now={now} />}
         {tracker && <SourceLine source="tracker" row={tracker} isCurrent={current === 'tracker'} now={now} />}
+        {tag && <SourceLine source="tag" row={tag} isCurrent={current === 'tag'} now={now} />}
       </ul>
       {notice && (notice.tone === 'warning'
         ? <Alert tone="warning" title={notice.title} className="mt-2">{notice.text}</Alert>
         : <p className="mt-2 text-caption text-fg-2"><span className="font-semibold text-fg-1">{notice.title}.</span> {notice.text}</p>)}
     </div>
-  );
-}
-
-/** Uma linha para listas: "Tag há 2 min · Rastreador há 8 min" e, se divergirem, o selo com a distância. */
-export function SourceSummary({ tag, tracker, divergence, now = Date.now(), className }: {
-  tag?: SourcePositionView | null; tracker?: SourcePositionView | null; divergence: PositionDivergence; now?: number; className?: string;
-}) {
-  const part = (label: string, position?: SourcePositionView | null) => `${label} ${position ? timeAgo(position.timestamp, now) : 'sem posição'}`;
-  return (
-    <span className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-2xs text-fg-2 ${className || ''}`}>
-      <span>{part(POSITION_SOURCE_LABEL.tag, tag)}</span>
-      <span aria-hidden>·</span>
-      <span>{part(POSITION_SOURCE_LABEL.tracker, tracker)}</span>
-      {divergence.state === 'diverged' && <Badge tone="red" size="xs">Divergência {formatDistance(divergence.distanceM!)}</Badge>}
-    </span>
   );
 }

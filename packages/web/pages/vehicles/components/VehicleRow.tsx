@@ -25,7 +25,7 @@ export const VehicleRow = React.memo(({ vehicle, tags, categories, clients, onEd
   const navigate = useNavigate();
   const { addNotification } = useNotification();
   const tag = tags.find((t: any) => t.id === vehicle.tagId);
-  const trackingId = tag?.id || (vehicle.trackerId ? `tracker:${vehicle.trackerId}` : '');
+  const trackingId = vehicle.trackerId ? `tracker:${vehicle.trackerId}` : tag?.id || '';
   const client = clients.find((c: any) => c.id === vehicle.clientId);
   const cat = categories.find((c: any) => c.id === vehicle.type);
   

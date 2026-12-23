@@ -12,7 +12,7 @@ import { useAddressResolver } from './livemap/hooks/useAddressResolver';
 
 // Utils - Relative Paths
 import { filterHistoryBySource, historySourceCounts, type HistorySourceFilter } from './livemap/utils/historySource';
-import { fleetCounts, fleetStatus, indexFleetLocations, limitLocationsByVehicle, searchVehicles, selectedVehicleLocation, vehicleSourceLocations, visibleFleetLocations, type FleetStatus } from './livemap/utils/fleetView';
+import { fleetCounts, fleetStatus, indexFleetLocations, limitLocationsByVehicle, searchVehicles, vehicleSourceLocations, visibleFleetLocations, type FleetStatus } from './livemap/utils/fleetView';
 import { searchClientVehicles } from './livemap/utils/clientVehicleStatus';
 import { processExportData, generatePDF, generateExcel } from './livemap/utils/exportUtils';
 
@@ -128,7 +128,7 @@ export const LiveMap = () => {
       const vehicleId = searchParams.get('vehicleId');
       if (!vehicleId || searchParams.get('tagId') || focusedVehicleRef.current === vehicleId) return;
       const vehicle = vehicles.find(item => item.id === vehicleId);
-      const key = vehicle?.tagId || (vehicle?.trackerId ? `tracker:${vehicle.trackerId}` : '');
+      const key = vehicle?.trackerId ? `tracker:${vehicle.trackerId}` : vehicle?.tagId || '';
       if (!key) return;
       const timer = window.setTimeout(() => { focusedVehicleRef.current = vehicleId; handleSelection(key); }, 0);
       return () => window.clearTimeout(timer);
@@ -160,7 +160,8 @@ export const LiveMap = () => {
   const activeTag = useMemo(() => tags.find(t => t.id === selectedTagId), [tags, selectedTagId]);
   const activeCategory = useMemo(() => activeVehicle ? categories.find(c => c.id === activeVehicle.type) : undefined, [activeVehicle, categories]);
   const activeClient = useMemo(() => activeVehicle ? clients.find(c => c.id === activeVehicle.clientId) : undefined, [activeVehicle, clients]);
-  const lastLoc = useMemo(() => selectedVehicleLocation(activeVehicle, fleetLocations, selectedTagId, locationIndex), [activeVehicle, fleetLocations, selectedTagId, locationIndex]);
+  // A entrada aberta (rastreador ou tag) mostra a posição dela: a mesma ficha, duas entradas.
+  const lastLoc = useMemo(() => fleetLocations.find(l => l.tagId === selectedTagId), [fleetLocations, selectedTagId]);
   const activeSources = useMemo(() => activeVehicle ? vehicleSourceLocations(activeVehicle, fleetLocations, locationIndex) : undefined, [activeVehicle, fleetLocations, locationIndex]);
 
   useEffect(() => {

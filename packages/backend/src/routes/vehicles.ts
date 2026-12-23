@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { isTraccarTagModel, newestPosition, trackerPositionId } from '@ktag/shared';
+import { isTraccarTagModel, trackerPositionId } from '@ktag/shared';
 import rateLimit from 'express-rate-limit';
 import { FieldPath, FieldValue } from 'firebase-admin/firestore';
 import { createHmac } from 'node:crypto';
@@ -438,8 +438,8 @@ async function refreshTagSource(tid: string, doc: FirebaseFirestore.DocumentSnap
 const sourcePayload = (result: SourcePositionResult) => ({ ...result.point, status: result.status, degraded: result.degraded, ...(result.error ? { error: result.error } : {}), ...(result.errorCode !== undefined ? { errorCode: result.errorCode } : {}) });
 
 /**
- * Atualiza as fontes do veículo (rastreador e/ou tag). `data` é a posição atual (a mais recente das duas; empate: rastreador)
- * e `sources` traz cada fonte com o próprio `tagId`, para quem quiser mostrar as duas.
+ * Atualiza as fontes do veículo (rastreador e/ou tag). `data` é a posição principal (a do rastreador; a da tag só se o
+ * rastreador não responde nem tem posição) e `sources` traz cada fonte com o próprio `tagId`, para mostrar as duas.
  */
 vehiclesRouter.get('/:vehicleId/position', async (req, res) => {
   try {
@@ -453,7 +453,7 @@ vehiclesRouter.get('/:vehicleId/position', async (req, res) => {
       if (failure) throw failure.reason;
       return res.status(409).json({ ok: false, error: 'Veículo sem equipamento com posição.' });
     }
-    const chosen = tracker && newestPosition(tag?.point, tracker.point) === tracker.point ? tracker : tag!;
+    const chosen = tracker ?? tag!; // rastreador é a posição principal; a tag, a redundância (continua em `sources`)
     res.set('Cache-Control', 'no-store').json({ ok: true, data: {
       ...sourcePayload(chosen), sources: { tag: tag && sourcePayload(tag), tracker: tracker && sourcePayload(tracker) },
     } });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Client, LocationHistory, Tag, Vehicle } from '../../../types';
-import { fleetCounts, fleetStatus, indexFleetLocations, limitLocationsByVehicle, searchVehicles, selectedVehicleLocation, vehicleDivergence, vehicleLocation, vehicleSourceLocations, visibleFleetLocations } from './fleetView';
+import { fleetCounts, fleetStatus, indexFleetLocations, limitLocationsByVehicle, searchVehicles, vehicleDivergence, vehicleLocation, vehicleSourceLocations, visibleFleetLocations } from './fleetView';
 
 const vehicle = (id: string, extra: Partial<Vehicle> = {}) => ({ id, plate: id, model: 'ONIX', type: 'car', tagId: `tag-${id}`, createdAt: 1, ...extra }) as Vehicle;
 const location = (tagId: string, timestamp: number) => ({ id: tagId, tagId, lat: -5.7, lon: -35.2, timestamp }) as LocationHistory;
@@ -54,7 +54,20 @@ describe('fleet view', () => {
     const both = vehicle('BOTH', { trackerId: 'trk' });
     const at = (tagId: string, timestamp: number, extra: Partial<LocationHistory> = {}) => ({ ...location(tagId, timestamp), vehicleId: 'BOTH', ...extra }) as LocationHistory;
 
-    it('empate de horário fica com o rastreador, com ou sem índice', () => {
+    it('o rastreador é a posição principal mesmo com a tag mais nova, com ou sem índice', () => {
+      const locations = [at('tracker:trk', 100), at('tag-BOTH', 900)];
+      expect(vehicleLocation(both, locations)?.tagId).toBe('tracker:trk');
+      expect(vehicleLocation(both, locations, indexFleetLocations(locations))?.tagId).toBe('tracker:trk');
+      expect(visibleFleetLocations([both], [both], [], locations)).toEqual([locations[0]]);
+    });
+
+    it('a tag (redundância) vira a posição do veículo só enquanto o rastreador não tem posição', () => {
+      const locations = [at('tag-BOTH', 900)];
+      expect(vehicleLocation(both, locations)?.tagId).toBe('tag-BOTH');
+      expect(vehicleLocation(both, locations, indexFleetLocations(locations))?.tagId).toBe('tag-BOTH');
+    });
+
+    it('empate de horário também fica com o rastreador, com ou sem índice', () => {
       const locations = [at('tag-BOTH', 500), at('tracker:trk', 500)];
       expect(vehicleLocation(both, locations)?.tagId).toBe('tracker:trk');
       expect(vehicleLocation(both, locations, indexFleetLocations(locations))?.tagId).toBe('tracker:trk');
@@ -101,18 +114,6 @@ describe('fleet view', () => {
       const far = [at('tag-BOTH', now - 5_000), at('tracker:trk', now - 5_000, { lat: -5.69 })];
       expect(vehicleDivergence(both, far, now).state).toBe('diverged');
       expect(vehicleDivergence(vehicle('ONE'), [location('tag-ONE', now)], now).state).toBe('single');
-    });
-
-    it('abrir pelo id da tag com o rastreador mais novo mostra a posição do rastreador', () => {
-      const locations = [at('tag-BOTH', 100), at('tracker:trk', 200)];
-      expect(selectedVehicleLocation(both, locations, 'tag-BOTH')?.tagId).toBe('tracker:trk');
-      expect(selectedVehicleLocation(both, locations, 'tracker:trk')?.tagId).toBe('tracker:trk');
-      const tagNewer = [at('tag-BOTH', 300), at('tracker:trk', 200)];
-      expect(selectedVehicleLocation(both, tagNewer, 'tracker:trk')?.tagId).toBe('tag-BOTH');
-      expect(selectedVehicleLocation(both, [], 'tag-BOTH')).toBeUndefined();
-      const single = vehicle('ONE');
-      expect(selectedVehicleLocation(single, [location('tag-ONE', 5), location('tag-OTHER', 9)], 'tag-ONE')?.tagId).toBe('tag-ONE');
-      expect(selectedVehicleLocation(undefined, [location('tag-X', 5)], 'tag-X')?.tagId).toBe('tag-X');
     });
 
     it('limita o mapa por veículo: nunca separa as duas posições de um mesmo veículo', () => {

@@ -13,12 +13,17 @@ describe('exibição de tag e rastreador no mapa', () => {
     expect(vehicleEquipmentKind({ trackerId: '490154203237518' })).toBe('tracker');
   });
 
-  it('usa a posição mais recente e exibe apenas um marcador por veículo', () => {
+  it('o rastreador é a posição principal, mesmo com a tag mais nova, e a lista simples mostra um marcador por veículo', () => {
     const locations = [position('tracker:490154203237518', 1000), position('tag-1', 2000)];
-    expect(vehicleDisplayTagId(vehicle, locations)).toBe('tag-1');
-    expect(filterLocationsToRender(locations, '', 'all', 'all', [vehicle]).map(item => item.tagId)).toEqual(['tag-1']);
-    expect(filterLocationsToRender(locations, '', 'all', 'all', [vehicle], 'tracker')).toEqual([]);
-    expect(filterLocationsToRender(locations, '', 'all', 'all', [vehicle], 'both').map(item => item.tagId)).toEqual(['tag-1']);
+    expect(vehicleDisplayTagId(vehicle, locations)).toBe('tracker:490154203237518');
+    expect(filterLocationsToRender(locations, '', 'all', 'all', [vehicle]).map(item => item.tagId)).toEqual(['tracker:490154203237518']);
+    expect(filterLocationsToRender(locations, '', 'all', 'all', [vehicle], 'tracker')).toEqual([]); // o filtro é pelo tipo de instalação do veículo (tag + rastreador)
+    expect(filterLocationsToRender(locations, '', 'all', 'all', [vehicle], 'both').map(item => item.tagId)).toEqual(['tracker:490154203237518']);
+  });
+
+  it('a tag só vira a posição do veículo enquanto o rastreador não tem posição', () => {
+    expect(vehicleDisplayTagId(vehicle, [position('tag-1', 2000)])).toBe('tag-1');
+    expect(vehicleDisplayTagId(vehicle, [])).toBe('tracker:490154203237518');
   });
 
   it('marca como offline uma posição antiga', () => {
@@ -26,7 +31,7 @@ describe('exibição de tag e rastreador no mapa', () => {
     expect(hasRecentVehiclePosition(vehicle, [position('tag-1', 1000)], 300_999)).toBe(true);
   });
 
-  it('ignora coordenadas inválidas ao escolher a fonte da posição', () => {
+  it('ignora coordenadas inválidas do rastreador e usa a tag como redundância', () => {
     const locations = [position('tag-1', 2000), { ...position('tracker:490154203237518', 3000), lat: 999 }];
     expect(vehicleDisplayTagId(vehicle, locations)).toBe('tag-1');
     expect(filterLocationsToRender(locations, '', 'all', 'all', [vehicle]).map(item => item.tagId)).toEqual(['tag-1']);

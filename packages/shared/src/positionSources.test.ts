@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  DIVERGENCE_ACTIVE_WINDOW_MS, DIVERGENCE_DISTANCE_M, distanceMeters, formatDistance, isTrackerPositionId, newestPosition,
+  DIVERGENCE_ACTIVE_WINDOW_MS, DIVERGENCE_DISTANCE_M, distanceMeters, formatDistance, isTrackerPositionId, primaryPosition,
   positionDivergence, positionSourceOf, trackerPositionId,
 } from './positionSources';
 
@@ -19,24 +19,20 @@ test('ids: o prefixo tracker: identifica a fonte', () => {
   assert.equal(positionSourceOf(undefined), 'tag');
 });
 
-test('newestPosition: a mais recente vence, nos dois sentidos', () => {
-  const tag = at(60, { id: 'tag' }); const tracker = at(120, { id: 'tracker' });
-  assert.equal(newestPosition(tag, tracker)?.id, 'tag');
-  assert.equal(newestPosition(at(300, { id: 'tag' }), at(10, { id: 'tracker' }))?.id, 'tracker');
+test('primaryPosition: o rastreador vence sempre, mesmo com a tag mais nova ou no empate', () => {
+  const tag = at(10, { id: 'tag' }); const older = at(600, { id: 'tracker' });
+  assert.equal(primaryPosition(tag, older)?.id, 'tracker', 'tag mais nova não vence');
+  assert.equal(primaryPosition(at(60, { id: 'tag' }), at(60, { id: 'tracker' }))?.id, 'tracker');
+  assert.equal(primaryPosition(at(600, { id: 'tag' }), at(10, { id: 'tracker' }))?.id, 'tracker');
 });
 
-test('newestPosition: empate de horário fica com o rastreador, qualquer que seja a ordem dos argumentos', () => {
-  const tag = at(60, { id: 'tag' }); const tracker = at(60, { id: 'tracker' });
-  assert.equal(newestPosition(tag, tracker)?.id, 'tracker');
-  assert.equal(newestPosition(tracker as typeof tag, tag)?.id, 'tag', 'a regra olha o papel (tag, rastreador), não a ordem');
-});
-
-test('newestPosition: ignora posição inválida e devolve null sem nenhuma válida', () => {
-  const good = at(60, { id: 'ok' });
-  assert.equal(newestPosition(good, { ...at(1, { id: 'bad' }), lat: 999 })?.id, 'ok');
-  assert.equal(newestPosition({ ...good, timestamp: 0 }, null), null);
-  assert.equal(newestPosition(null, undefined), null);
-  assert.equal(newestPosition(null, good)?.id, 'ok');
+test('primaryPosition: a tag só serve enquanto o rastreador não tem posição válida', () => {
+  const good = at(60, { id: 'tag' });
+  assert.equal(primaryPosition(good, null)?.id, 'tag');
+  assert.equal(primaryPosition(good, { ...at(1, { id: 'bad' }), lat: 999 })?.id, 'tag');
+  assert.equal(primaryPosition(good, { ...at(1, { id: 'zero' }), timestamp: 0 })?.id, 'tag');
+  assert.equal(primaryPosition({ ...good, timestamp: 0 }, null), null);
+  assert.equal(primaryPosition(null, undefined), null);
 });
 
 test('distanceMeters e formatDistance', () => {

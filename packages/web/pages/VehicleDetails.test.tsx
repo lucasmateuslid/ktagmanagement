@@ -194,8 +194,8 @@ describe('VehicleDetails', () => {
 
   describe('posição por equipamento', () => {
     const body = (divergence: Record<string, unknown>) => ({ ok: true, data: {
-      tag: { equipmentId: 't1', position: { lat: -8.05, lon: -34.9, timestamp: NOW - 120_000, address: 'Rua da Tag, 1' } },
-      tracker: { equipmentId: 'tr1', position: { lat: -8.06, lon: -34.9, timestamp: NOW - 60_000, address: 'Rua do Rastreador, 2' } },
+      tag: { equipmentId: 't1', position: { lat: -8.05, lon: -34.9, timestamp: NOW - 60_000, address: 'Rua da Tag, 1' } },
+      tracker: { equipmentId: 'tr1', position: { lat: -8.06, lon: -34.9, timestamp: NOW - 120_000, address: 'Rua do Rastreador, 2' } },
       current: 'tracker', divergence,
     } });
     const route = (positions: Response) => fetchMock.mockImplementation(async (url: string) => (url.includes('/positions') ? positions
@@ -210,7 +210,11 @@ describe('VehicleDetails', () => {
       expect(within(card).getByText('Rastreador')).toBeTruthy();
       expect(within(card).getByText('Rua da Tag, 1')).toBeTruthy();
       expect(within(card).getByText('Rua do Rastreador, 2')).toBeTruthy();
-      expect(within(card).getAllByText('Posição atual')).toHaveLength(1);
+      expect(within(card).getAllByText('Posição do veículo')).toHaveLength(1);
+      expect(within(card).getByText('Principal')).toBeTruthy();
+      expect(within(card).getByText('Redundância')).toBeTruthy();
+      const labels = within(card).getAllByText(/^(Tag|Rastreador)$/).map(node => node.textContent);
+      expect(labels).toEqual(['Rastreador', 'Tag']);
       expect(await screen.findByText('Tag e rastreador divergem em 1,1 km')).toBeTruthy();
     });
 

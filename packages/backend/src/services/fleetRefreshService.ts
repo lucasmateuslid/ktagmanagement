@@ -492,7 +492,7 @@ export async function refreshTenantFleet(tenantId: string, trigger: 'worker' | '
       const tagLocation = candidate && afterVehicleLink(Number(candidate.timestamp || 0), vehicle.get('trackingLinkedAt')) ? candidate : null;
       const trackerId = String(vehicle.get('trackerId') || '');
       const trackerLocation = trackerId && trackerById.get(trackerId)?.get('vehicleId') === vehicle.id ? trackerLocations.get(trackerId) : null;
-      const location = trackerLocation && (!tagLocation || trackerLocation.timestamp >= tagLocation.timestamp) ? trackerLocation : tagLocation;
+      const location = trackerLocation || tagLocation; // rastreador é a posição principal; a tag é a redundância
       const error = location && location === trackerLocation ? trackerErrors.get(trackerId) : location && location === tagLocation ? errorsByTag.get(tagId)
         : (tagId ? errorsByTag.get(tagId) : undefined) || (trackerId ? trackerErrors.get(trackerId) : undefined);
       const linkedTag = tagId ? tagById.get(tagId) : undefined;

@@ -1,4 +1,4 @@
-import { newestPosition, trackerPositionId } from '@ktag/shared';
+import { primaryPosition, trackerPositionId } from '@ktag/shared';
 import type { LocationHistory, Vehicle } from '../../../types';
 
 export type EquipmentFilter = 'all' | 'tag' | 'tracker' | 'both';
@@ -17,13 +17,13 @@ const latestValidLocation = (id: string, locations: LocationHistory[], vehicleId
     && Number.isFinite(location.lon) && location.lon >= -180 && location.lon <= 180)
   .reduce<LocationHistory | null>((latest, location) => !latest || location.timestamp > latest.timestamp ? location : latest, null);
 
-/** Id da posição atual do veículo: a fonte mais recente (empate: rastreador). Sem posição nenhuma: rastreador, depois tag. */
+/** Id da posição principal do veículo: o rastreador, sempre que ele tem posição; a tag só sem posição de rastreador. Sem nenhuma: rastreador, depois tag. */
 export function vehicleDisplayTagId(vehicle: Pick<Vehicle, 'tagId' | 'trackerId'> & Partial<Pick<Vehicle, 'id'>>, locations: LocationHistory[]): string {
   const trackerId = vehicle.trackerId ? trackerPositionId(vehicle.trackerId) : '';
   const tagId = vehicle.tagId || '';
   const trackerLocation = trackerId ? latestValidLocation(trackerId, locations, vehicle.id) : null;
   const tagLocation = tagId ? latestValidLocation(tagId, locations, vehicle.id) : null;
-  const chosen = newestPosition(tagLocation, trackerLocation);
+  const chosen = primaryPosition(tagLocation, trackerLocation);
   if (chosen) return chosen === trackerLocation ? trackerId : tagId;
   return trackerId || tagId;
 }

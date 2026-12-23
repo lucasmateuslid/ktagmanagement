@@ -25,9 +25,9 @@ export function installationLabel(vehicle: Pick<Vehicle, 'tagId' | 'trackerId'>)
   return vehicle.tagId ? 'Somente tag' : 'Nenhum equipamento';
 }
 
-/** Id usado pelo mapa (?tagId=) — tag ou rastreador. */
+/** Id usado pelo mapa (?tagId=): o rastreador é a posição principal; a tag só quando não há rastreador. */
 export function trackingIdOf(vehicle: Pick<Vehicle, 'tagId' | 'trackerId'>): string {
-  return vehicle.tagId || (vehicle.trackerId ? `tracker:${vehicle.trackerId}` : '');
+  return vehicle.trackerId ? `tracker:${vehicle.trackerId}` : vehicle.tagId || '';
 }
 
 export function formatDateTime(timestamp?: number): string {

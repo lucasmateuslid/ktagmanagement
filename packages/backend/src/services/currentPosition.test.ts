@@ -18,13 +18,29 @@ test('accepts a newer point after a tag change and reports real age', () => {
   assert.equal(canPromotePosition('tag-a', { ...current, lon: -35 }, current, now), false);
 });
 
-test('keeps the newest position when a vehicle has both a tag and a tracker', () => {
-  const trackerPoint = { ...current, id: 'tracker-point', tagId: 'tracker:tracker-a', timestamp: now - 10_000 };
-  assert.equal(canPromoteVehiclePosition('tag-a', 'tracker-a', current, trackerPoint, now), false);
-  assert.equal(canPromoteVehiclePosition('tag-a', 'tracker-a', { ...current, timestamp: now }, trackerPoint, now), true);
-  assert.equal(canPromoteVehiclePosition('tag-a', 'tracker-a', trackerPoint, current, now), true);
-  assert.equal(canPromoteVehiclePosition('tag-a', 'tracker-a', { ...current, tagId: 'tag-b' }, current, now), false);
+test('with both equipment, the tracker is the primary: a tag point never replaces a tracker point, whatever its age', () => {
+  const trackerPoint = { ...current, id: 'tracker-point', tagId: 'tracker:tracker-a', timestamp: now - 600_000 };
+  const newerTag = { ...current, timestamp: now - 10_000 };
+  assert.equal(canPromoteVehiclePosition('tag-a', 'tracker-a', newerTag, trackerPoint, now), false);
+  assert.equal(canPromoteVehiclePosition('tag-a', 'tracker-a', { ...newerTag, timestamp: now }, trackerPoint, now), false);
+});
+
+test('a tracker point replaces a tag point of any age; a tag only feeds lastPosition while the tracker has not reported', () => {
+  const trackerPoint = { ...current, id: 'tracker-point', tagId: 'tracker:tracker-a', timestamp: now - 3_600_000 };
+  const freshTag = { ...current, timestamp: now - 10_000 };
+  assert.equal(canPromoteVehiclePosition('tag-a', 'tracker-a', trackerPoint, freshTag, now), true);
+  assert.equal(canPromoteVehiclePosition('tag-a', 'tracker-a', freshTag, null, now), true);
   assert.equal(canPromoteVehiclePosition('tag-a', 'tracker-a', current, { ...current, tagId: 'old-tag', timestamp: now }, now), true);
+  assert.equal(canPromoteVehiclePosition('tag-a', 'tracker-a', { ...current, tagId: 'tag-b' }, current, now), false);
+});
+
+test('same source: the newer point wins and repeating the very same point is idempotent', () => {
+  const tracker = { ...current, id: 't1', tagId: 'tracker:tracker-a', timestamp: now - 20_000 };
+  assert.equal(canPromoteVehiclePosition('tag-a', 'tracker-a', { ...tracker, id: 't2', timestamp: now - 10_000 }, tracker, now), true);
+  assert.equal(canPromoteVehiclePosition('tag-a', 'tracker-a', { ...tracker, id: 't0', timestamp: now - 30_000 }, tracker, now), false);
+  assert.equal(canPromoteVehiclePosition('tag-a', 'tracker-a', tracker, tracker, now), true);
+  assert.equal(canPromoteVehiclePosition('tag-a', 'tracker-a', { ...tracker, lon: -35 }, tracker, now), false);
+  assert.equal(canPromoteVehiclePosition('tag-a', null, { ...current, timestamp: now - 10_000 }, current, now), true, 'tag only: usual rule');
 });
 
 test('persists only after the time or distance threshold is reached', () => {
@@ -34,17 +50,6 @@ test('persists only after the time or distance threshold is reached', () => {
   assert.equal(shouldPersistPosition(previous, nearby, 1_000, 301_000, 300_000, 30), true);
   assert.ok(Math.abs(distanceBetweenPositionsMeters(previous, { ...previous, lat: -8.001, lon: -35 }) - 111) < 1);
   assert.equal(shouldPersistPosition(previous, { ...previous, lat: -8.001 }, 1_000, 2_000, 300_000, 30), true);
-});
-
-test('same-instant tie between tag and tracker: the tracker wins, never the other way around', () => {
-  const tagPoint = { ...current, id: 'tag-point', tagId: 'tag-a', timestamp: now - 10_000 };
-  const trackerPoint = { ...current, id: 'tracker-point', tagId: 'tracker:tracker-a', timestamp: now - 10_000 };
-  assert.equal(canPromoteVehiclePosition('tag-a', 'tracker-a', trackerPoint, tagPoint, now), true);
-  assert.equal(canPromoteVehiclePosition('tag-a', 'tracker-a', tagPoint, trackerPoint, now), false);
-  // Repetir o mesmo ponto continua idempotente; ponto diferente no mesmo instante e na mesma fonte não troca.
-  assert.equal(canPromoteVehiclePosition('tag-a', 'tracker-a', trackerPoint, trackerPoint, now), true);
-  assert.equal(canPromoteVehiclePosition('tag-a', 'tracker-a', { ...trackerPoint, lon: -35 }, trackerPoint, now), false);
-  assert.equal(canPromoteVehiclePosition('tag-a', 'tracker-a', { ...tagPoint, timestamp: tagPoint.timestamp - 1 }, trackerPoint, now), false);
 });
 
 test('storedSourcePosition only accepts the point of that equipment, that vehicle and the current link', () => {
@@ -58,16 +63,17 @@ test('storedSourcePosition only accepts the point of that equipment, that vehicl
   assert.equal(storedSourcePosition(undefined, { sourceId: 'tag-a', vehicleId: 'v1' }, now), null);
 });
 
-test('summarizeVehiclePositions picks the newest source and reports divergence', () => {
-  const tag = { ...current, timestamp: now - 20_000 };
-  const tracker = { ...current, id: 't', tagId: 'tracker:tracker-a', timestamp: now - 10_000, lat: current.lat + 0.002 };
+test('summarizeVehiclePositions: the tracker is the primary even when the tag is newer; the tag stands in only without a tracker position', () => {
+  const tag = { ...current, timestamp: now - 10_000 };
+  const tracker = { ...current, id: 't', tagId: 'tracker:tracker-a', timestamp: now - 20_000, lat: current.lat + 0.002 };
   const both = summarizeVehiclePositions(tag, tracker, now);
   assert.equal(both.current, 'tracker');
   assert.equal(both.divergence.state, 'diverged');
   assert.equal(summarizeVehiclePositions(tag, null, now).current, 'tag');
   assert.equal(summarizeVehiclePositions(tag, null, now).divergence.state, 'single');
+  assert.equal(summarizeVehiclePositions(null, tracker, now).current, 'tracker');
   assert.equal(summarizeVehiclePositions(null, null, now).current, null);
-  assert.equal(summarizeVehiclePositions({ ...tag, timestamp: now - 10_000 }, { ...tracker, lat: tag.lat }, now).divergence.state, 'aligned');
+  assert.equal(summarizeVehiclePositions({ ...tag, timestamp: now - 10_000 }, { ...tracker, lat: tag.lat, timestamp: now - 10_000 }, now).divergence.state, 'aligned');
 });
 
 test('storedSourcePosition also reads the raw Traccar shape that persistPosition writes on the tag document', () => {

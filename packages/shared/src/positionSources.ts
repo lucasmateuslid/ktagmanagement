@@ -1,7 +1,7 @@
 /**
- * Veículo com tag e rastreador ao mesmo tempo: cada equipamento tem a própria posição.
+ * Veículo com tag e rastreador ao mesmo tempo: cada equipamento tem a própria posição, e as duas aparecem.
  * Este módulo concentra as duas regras que front e backend precisam concordar:
- *  1. qual das duas é a "atual" (a mais recente; no empate, o rastreador);
+ *  1. qual das duas é a principal (o rastreador; a tag é a redundância);
  *  2. quando as duas posições divergem (e quando NÃO dá para dizer que divergem).
  */
 
@@ -14,6 +14,8 @@ export const isTrackerPositionId = (id: string | null | undefined): boolean => B
 export type PositionSource = 'tag' | 'tracker';
 export const positionSourceOf = (id: string | null | undefined): PositionSource => (isTrackerPositionId(id) ? 'tracker' : 'tag');
 export const POSITION_SOURCE_LABEL: Record<PositionSource, string> = { tag: 'Tag', tracker: 'Rastreador' };
+/** Papel de cada fonte quando o veículo tem as duas. */
+export const POSITION_SOURCE_ROLE: Record<PositionSource, string> = { tag: 'Redundância', tracker: 'Principal' };
 
 /** Mínimo que a regra precisa de uma posição. `speed` está em nós (formato do Traccar). */
 export interface SourcePosition { lat: number; lon: number; timestamp: number; speed?: number | null }
@@ -24,15 +26,13 @@ export const hasValidSourcePosition = (point: Partial<SourcePosition> | null | u
   && Number.isFinite(point!.lon) && Math.abs(Number(point!.lon)) <= 180;
 
 /**
- * Posição atual do veículo: a mais recente das duas. Empate de horário: o rastreador
- * (GPS dedicado) vence a tag. É a ÚNICA regra de desempate do sistema.
- * Posição inválida é ignorada; sem nenhuma válida devolve `null`.
+ * Posição principal do veículo: a do RASTREADOR, sempre que ele tem uma posição válida (mesmo que a da tag seja mais
+ * nova). A tag é a redundância: só serve de posição do veículo enquanto o rastreador nunca reportou. Posição inválida é
+ * ignorada; sem nenhuma válida devolve `null`. É a ÚNICA regra de escolha do sistema.
  */
-export function newestPosition<T extends Partial<SourcePosition>>(tag: T | null | undefined, tracker: T | null | undefined): T | null {
-  const tagOk = hasValidSourcePosition(tag); const trackerOk = hasValidSourcePosition(tracker);
-  if (tagOk && trackerOk) return Number(tracker!.timestamp) >= Number(tag!.timestamp) ? tracker! : tag!;
-  if (trackerOk) return tracker!;
-  if (tagOk) return tag!;
+export function primaryPosition<T extends Partial<SourcePosition>>(tag: T | null | undefined, tracker: T | null | undefined): T | null {
+  if (hasValidSourcePosition(tracker)) return tracker;
+  if (hasValidSourcePosition(tag)) return tag;
   return null;
 }
 

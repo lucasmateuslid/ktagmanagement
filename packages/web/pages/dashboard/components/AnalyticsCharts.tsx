@@ -296,7 +296,7 @@ export function AnalyticsCharts({ tags, vehicles, companies, categories, schedul
               {noCommunication.length ? noCommunication.map(({ vehicle, timestamp }) => (
                 <Link
                   key={vehicle.id}
-                  to={canGuardian ? `/guardian/${encodeURIComponent(vehicle.id)}` : `/map?tagId=${encodeURIComponent(vehicle.tagId || `tracker:${vehicle.trackerId}`)}`}
+                  to={canGuardian ? `/guardian/${encodeURIComponent(vehicle.id)}` : `/map?tagId=${encodeURIComponent(vehicle.trackerId ? `tracker:${vehicle.trackerId}` : vehicle.tagId || '')}`}
                   className="flex min-h-11 items-center justify-between gap-3 rounded-xl bg-surface-2 px-3 py-2 hover:bg-line"
                 >
                   <span className="min-w-0">

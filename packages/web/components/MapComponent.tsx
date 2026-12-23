@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MapContainer, TileLayer, Marker, Polyline, useMap, Popup, Tooltip as MapTooltip, ZoomControl, CircleMarker, Circle } from 'react-leaflet';
 import MarkerClusterGroup from 'react-leaflet-cluster';
 import L from 'leaflet';
-import { formatDistance, isTrackerPositionId, positionDivergence, positionSourceOf, trackerPositionId } from '@ktag/shared';
+import { formatDistance, positionDivergence, positionSourceOf, trackerPositionId } from '@ktag/shared';
 import { LocationHistory, Vehicle, VehicleCategory, Tag } from '../types';
 import { MotorcycleIcon as FaMotorcycle } from './icons/MotorcycleIcon';
 import { BoatIcon, CarIcon as FaCar, PickupIcon, TruckIcon as FaTruck } from './icons/VehicleShapeIcons';
@@ -43,9 +43,12 @@ const createVehicleIcon = (
     showPlates = false,
     plateText = '',
     equipmentKind: 'tag' | 'tracker' | 'both' | 'none' = 'none',
-    showSourceBadge = true
+    showSourceBadge = true,
+    /** Tag de um veículo que também tem rastreador: pino menor e tracejado (a posição principal é a do rastreador). */
+    isRedundant = false
 ) => {
   const size = isSelected ? 20 : 16;
+  const pin = isRedundant ? (isSelected ? 42 : 30) : (isSelected ? 48 : 36);
   
   // Renderiza o componente React Icon para string HTML
   const iconHtml = renderToStaticMarkup(
@@ -107,9 +110,10 @@ const createVehicleIcon = (
           ${badgeHtml}
           <div style="
               background: ${bg};
-              width: ${isSelected ? '48px' : '36px'};
-              height: ${isSelected ? '48px' : '36px'};
-              border: ${isSelected ? '4px' : '3px'} solid ${isSelected ? '#ffffff' : '#18181b'};
+              width: ${pin}px;
+              height: ${pin}px;
+              border: ${isSelected ? '4px' : '3px'} ${isRedundant ? 'dashed' : 'solid'} ${isSelected ? '#ffffff' : '#18181b'};
+              opacity: ${isRedundant ? 0.92 : 1};
               border-radius: 50%;
               display: flex;
               align-items: center;
@@ -426,10 +430,9 @@ export const MapComponent: React.FC<MapProps> = ({
   const highlightedIds = new Set<string>(highlightedTagId ? [highlightedTagId] : []);
   if (selectedVehicle?.tagId) highlightedIds.add(selectedVehicle.tagId);
   if (selectedVehicle?.trackerId) highlightedIds.add(trackerPositionId(selectedVehicle.trackerId));
-  // Foco no ponto MAIS NOVO entre as fontes destacadas (a ficha abre pelo id da tag mesmo quando o rastreador é mais novo).
+  // Foco na entrada aberta (rastreador ou tag); se ela não tem posição, na outra do mesmo veículo.
   const highlightedLoc = highlightedTagId
-    ? safeLocations.filter(l => highlightedIds.has(l.tagId)).reduce<LocationHistory | null>((best, l) => !best || l.timestamp > best.timestamp
-      || (l.timestamp === best.timestamp && isTrackerPositionId(l.tagId)) ? l : best, null)
+    ? safeLocations.find(l => l.tagId === highlightedTagId) || safeLocations.find(l => highlightedIds.has(l.tagId)) || null
     : null;
   const displayLocations = highlightedLoc ? safeLocations.filter(l => highlightedIds.has(l.tagId)) : safeLocations;
   // Linha entre as duas posições do veículo selecionado, só quando divergem (ver positionDivergence).
@@ -452,6 +455,7 @@ export const MapComponent: React.FC<MapProps> = ({
         const vehicleKind = vehicle ? vehicleEquipmentKind(vehicle) : 'tag';
         // Pino por fonte (T ou R) quando as duas aparecem; senão o selo continua descrevendo o veículo (T, R ou T+R).
         const equipmentKind = showBothSources && vehicleKind === 'both' ? positionSourceOf(loc.tagId) : vehicleKind;
+        const isRedundant = showBothSources && vehicleKind === 'both' && positionSourceOf(loc.tagId) === 'tag';
         
         const isUnlinked = !vehicle;
         const category = vehicle ? categories.find(c => c.id === vehicle.type) : undefined;
@@ -484,7 +488,8 @@ export const MapComponent: React.FC<MapProps> = ({
                   showPlates, // Passa estado
                   vehicle?.plate,
                   equipmentKind,
-                  showSourceBadge
+                  showSourceBadge,
+                  isRedundant
               )}
               eventHandlers={{ click: () => onMarkerClick?.(loc.tagId) }}
           >
@@ -501,7 +506,7 @@ export const MapComponent: React.FC<MapProps> = ({
                       <div className="mb-2 flex items-center gap-2 text-[9px] font-bold uppercase text-zinc-600">
                         {showSourceBadge && <>
                         <span className="rounded bg-zinc-100 px-2 py-1">{vehicleKind === 'both' ? 'Tag + rastreador' : vehicleKind === 'tracker' ? 'Rastreador' : 'Tag'}</span>
-                        <span>Posição: {loc.tagId.startsWith('tracker:') ? 'rastreador' : 'tag'}</span>
+                        <span>Posição: {loc.tagId.startsWith('tracker:') ? 'rastreador' : vehicleKind === 'both' ? 'tag (redundância)' : 'tag'}</span>
                         </>}
                       </div>
 
