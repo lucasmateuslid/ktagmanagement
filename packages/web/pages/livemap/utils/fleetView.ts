@@ -1,3 +1,4 @@
+import { newestPosition, positionDivergence, trackerPositionId, type PositionDivergence } from '@ktag/shared';
 import type { Client, LocationHistory, Tag, Vehicle } from '../../../types';
 import { vehicleDisplayTagId } from './vehicleTracking';
 import { hasValidCoordinates } from './livemapFilters';
@@ -16,15 +17,29 @@ export function indexFleetLocations(locations: LocationHistory[]): FleetLocation
   return index;
 }
 
-export function vehicleLocation(vehicle: Vehicle, locations: LocationHistory[], index?: FleetLocationIndex) {
-  if (!index) {
-    const id = vehicleDisplayTagId(vehicle, locations);
-    return locations.find(location => location.tagId === id && (!location.vehicleId || location.vehicleId === vehicle.id) && hasValidCoordinates(location));
-  }
-  const ids = [vehicle.tagId, vehicle.trackerId ? `tracker:${vehicle.trackerId}` : ''].filter(Boolean);
-  return ids.flatMap(id => index.get(id!) || [])
+export interface VehicleSourceLocations { tag?: LocationHistory; tracker?: LocationHistory }
+
+/** Última posição de cada fonte (tag e rastreador) do veículo, já limitada ao próprio veículo. */
+export function vehicleSourceLocations(vehicle: Vehicle, locations: LocationHistory[], index?: FleetLocationIndex): VehicleSourceLocations {
+  const latestOf = (id: string): LocationHistory | undefined => (index ? index.get(id) || [] : locations.filter(location => location.tagId === id && hasValidCoordinates(location)))
     .filter(location => !location.vehicleId || location.vehicleId === vehicle.id)
     .reduce<LocationHistory | undefined>((latest, location) => !latest || location.timestamp > latest.timestamp ? location : latest, undefined);
+  return {
+    ...(vehicle.tagId ? { tag: latestOf(vehicle.tagId) } : {}),
+    ...(vehicle.trackerId ? { tracker: latestOf(trackerPositionId(vehicle.trackerId)) } : {}),
+  };
+}
+
+/** Posição atual do veículo: a mais recente das duas fontes; empate de horário fica com o rastreador (`newestPosition`). */
+export function vehicleLocation(vehicle: Vehicle, locations: LocationHistory[], index?: FleetLocationIndex) {
+  const { tag, tracker } = vehicleSourceLocations(vehicle, locations, index);
+  return newestPosition(tag, tracker) ?? undefined;
+}
+
+/** Tag x rastreador do veículo: distância, diferença de horário e se divergem (ver `positionDivergence`). */
+export function vehicleDivergence(vehicle: Vehicle, locations: LocationHistory[], now = Date.now(), index?: FleetLocationIndex): PositionDivergence {
+  const { tag, tracker } = vehicleSourceLocations(vehicle, locations, index);
+  return positionDivergence(tag, tracker, now);
 }
 
 export function fleetStatus(vehicle: Vehicle, locations: LocationHistory[], now = Date.now(), communicationSeen = new Set<string>(), index?: FleetLocationIndex): Exclude<FleetStatus, 'all'> {
@@ -57,13 +72,42 @@ export function searchVehicles(vehicles: Vehicle[], term: string, clients: Clien
   ].some(value => value.toLocaleLowerCase('pt-BR').includes(query)));
 }
 
-export function visibleFleetLocations(vehicles: Vehicle[], results: Vehicle[], selectedIds: string[], locations: LocationHistory[], activeTagId = '', index?: FleetLocationIndex) {
+/**
+ * Posições que o mapa desenha. Por padrão uma por veículo (a atual). Com `bothSources`, o veículo que tem tag E
+ * rastreador mostra as duas (uso interno: o cliente final continua vendo um pino só).
+ */
+export function visibleFleetLocations(vehicles: Vehicle[], results: Vehicle[], selectedIds: string[], locations: LocationHistory[], activeTagId = '', index?: FleetLocationIndex, bothSources = false) {
   const selected = new Set(selectedIds);
   const chosen = selected.size ? vehicles.filter(vehicle => selected.has(vehicle.id)) : results;
-  const visibleIds = new Set(chosen.map(vehicle => index ? vehicleLocation(vehicle, locations, index)?.tagId || vehicle.trackerId && `tracker:${vehicle.trackerId}` || vehicle.tagId || '' : vehicleDisplayTagId(vehicle, locations)));
-  if (activeTagId) visibleIds.add(activeTagId);
-  const expectedVehicle = new Map(vehicles.flatMap(vehicle => [vehicle.tagId, vehicle.trackerId ? `tracker:${vehicle.trackerId}` : '']
+  const idsOf = (vehicle: Vehicle): string[] => {
+    if (bothSources) {
+      const found = vehicleSourceLocations(vehicle, locations, index);
+      const both = [found.tag?.tagId, found.tracker?.tagId].filter((id): id is string => Boolean(id));
+      if (both.length) return both;
+    }
+    return [index ? vehicleLocation(vehicle, locations, index)?.tagId || vehicle.trackerId && trackerPositionId(vehicle.trackerId) || vehicle.tagId || '' : vehicleDisplayTagId(vehicle, locations)];
+  };
+  const visibleIds = new Set(chosen.flatMap(idsOf));
+  if (activeTagId) {
+    const activeVehicle = bothSources ? vehicles.find(vehicle => vehicle.tagId === activeTagId || (vehicle.trackerId && trackerPositionId(vehicle.trackerId) === activeTagId)) : undefined;
+    (activeVehicle ? [activeTagId, ...idsOf(activeVehicle)] : [activeTagId]).forEach(id => visibleIds.add(id));
+  }
+  const expectedVehicle = new Map(vehicles.flatMap(vehicle => [vehicle.tagId, vehicle.trackerId ? trackerPositionId(vehicle.trackerId) : '']
     .filter(Boolean).map(id => [id, vehicle.id] as const)));
   return locations.filter(location => visibleIds.has(location.tagId) && hasValidCoordinates(location)
     && (!location.vehicleId || expectedVehicle.get(location.tagId) === location.vehicleId));
+}
+
+/** Limita o mapa a `limit` VEÍCULOS (não a pontos): um veículo com duas posições nunca é cortado ao meio. */
+export function limitLocationsByVehicle(locations: LocationHistory[], vehicles: Vehicle[], limit: number): LocationHistory[] {
+  const vehicleByEquipment = new Map(vehicles.flatMap(vehicle => [vehicle.tagId, vehicle.trackerId ? trackerPositionId(vehicle.trackerId) : '']
+    .filter(Boolean).map(id => [id, vehicle.id] as const)));
+  const kept = new Set<string>();
+  return locations.filter(location => {
+    const key = location.vehicleId || vehicleByEquipment.get(location.tagId) || location.tagId;
+    if (kept.has(key)) return true;
+    if (kept.size >= limit) return false;
+    kept.add(key);
+    return true;
+  });
 }

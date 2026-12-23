@@ -11,7 +11,7 @@ import { useVehicleHistory } from './livemap/hooks/useVehicleHistory';
 import { useAddressResolver } from './livemap/hooks/useAddressResolver';
 
 // Utils - Relative Paths
-import { fleetCounts, fleetStatus, indexFleetLocations, searchVehicles, visibleFleetLocations, type FleetStatus } from './livemap/utils/fleetView';
+import { fleetCounts, fleetStatus, indexFleetLocations, limitLocationsByVehicle, searchVehicles, vehicleSourceLocations, visibleFleetLocations, type FleetStatus } from './livemap/utils/fleetView';
 import { searchClientVehicles } from './livemap/utils/clientVehicleStatus';
 import { processExportData, generatePDF, generateExcel } from './livemap/utils/exportUtils';
 
@@ -146,14 +146,16 @@ export const LiveMap = () => {
     .filter(vehicle => filter === 'all' || fleetStatus(vehicle, fleetLocations, now, communicationSeen, locationIndex) === filter),
   [isClient, trackedVehicles, tagSearchTerm, clients, tags, filter, fleetLocations, now, communicationSeen, locationIndex]);
   const locationsToRender = useMemo(() => {
-    const visible = visibleFleetLocations(trackedVehicles, filteredList, validSelectedVehicleIds, fleetLocations, selectedTagId, locationIndex);
-    return mapLimit === 'all' || validSelectedVehicleIds.length || selectedTagId ? visible : visible.slice(0, mapLimit);
-  }, [fleetLocations, trackedVehicles, filteredList, validSelectedVehicleIds, selectedTagId, mapLimit, locationIndex]);
+    // Uso interno vê as duas posições de quem tem tag e rastreador; o cliente final continua com um pino só.
+    const visible = visibleFleetLocations(trackedVehicles, filteredList, validSelectedVehicleIds, fleetLocations, selectedTagId, locationIndex, !isClient);
+    return mapLimit === 'all' || validSelectedVehicleIds.length || selectedTagId ? visible : limitLocationsByVehicle(visible, trackedVehicles, mapLimit);
+  }, [fleetLocations, trackedVehicles, filteredList, validSelectedVehicleIds, selectedTagId, mapLimit, locationIndex, isClient]);
 
   const activeTag = useMemo(() => tags.find(t => t.id === selectedTagId), [tags, selectedTagId]);
   const activeCategory = useMemo(() => activeVehicle ? categories.find(c => c.id === activeVehicle.type) : undefined, [activeVehicle, categories]);
   const activeClient = useMemo(() => activeVehicle ? clients.find(c => c.id === activeVehicle.clientId) : undefined, [activeVehicle, clients]);
   const lastLoc = useMemo(() => fleetLocations.find(l => l.tagId === selectedTagId), [fleetLocations, selectedTagId]);
+  const activeSources = useMemo(() => activeVehicle ? vehicleSourceLocations(activeVehicle, fleetLocations, locationIndex) : undefined, [activeVehicle, fleetLocations, locationIndex]);
 
   useEffect(() => {
     if (!selectedTagId || activeTag?.type !== 'K_TAG' || showHistoryList) return;
@@ -259,6 +261,7 @@ export const LiveMap = () => {
             onMarkerClick={handleSelection} 
             showPlates={showPlates} 
             showSourceBadge={!isClient}
+            showBothSources={!isClient}
             clientMode={isClient}
             anchorZone={anchorZone}
             obstruction={isClient ? sheetRect : null}
@@ -292,6 +295,7 @@ export const LiveMap = () => {
         category={activeCategory}
         client={activeClient}
         lastLoc={lastLoc}
+        sources={activeSources}
         resolvedAddress={lastLoc ? (lastLoc.address || resolvedAddresses[`${lastLoc.lat.toFixed(6)},${lastLoc.lon.toFixed(6)}`]) : undefined}
         userRole={user?.role}
         onFetchHistory={() => { void fetchHistory(); }}

@@ -43,7 +43,7 @@ test('distanceMeters e formatDistance', () => {
   assert.ok(Math.abs(distanceMeters({ lat: -8, lon: -35 }, { lat: -8.001, lon: -35 }) - 111.2) < 1);
   assert.equal(distanceMeters({ lat: -8, lon: -35 }, { lat: -8, lon: -35 }), 0);
   assert.equal(formatDistance(87.4), '87 m');
-  assert.equal(formatDistance(1460), '1,5 km');
+  assert.equal(formatDistance(1450), '1,5 km');
 });
 
 test('divergência: sem as duas posições é "single"', () => {

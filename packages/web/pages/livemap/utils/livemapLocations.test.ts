@@ -26,4 +26,15 @@ describe('endereço do Livemap', () => {
     const vehicle = { id: 'v1', tagId: 'tag-1', lastPosition: point({ provider: 'ktag', address: 'Endereço antigo' }) };
     expect(persistedFleetLocations([vehicle as any])[0].address).toBeUndefined();
   });
+
+  it('carrega a última posição do veículo também quando ela veio do rastreador', () => {
+    const vehicle = { id: 'v1', tagId: 'tag-1', trackerId: 'trk', lastPosition: point({ tagId: 'tracker:trk', provider: 'traccar' }) };
+    expect(persistedFleetLocations([vehicle as any]).map(item => [item.tagId, item.vehicleId])).toEqual([['tracker:trk', 'v1']]);
+  });
+
+  it('não atribui ao veículo uma posição gravada de outro rastreador ou de uma tag que saiu', () => {
+    const lastPosition = point({ tagId: 'tracker:antigo' });
+    expect(persistedFleetLocations([{ id: 'v1', tagId: 'tag-1', trackerId: 'trk', lastPosition } as any])).toEqual([]);
+    expect(persistedFleetLocations([{ id: 'v1', trackerId: 'trk', lastPosition: point({ tagId: 'tag-1' }) } as any])).toEqual([]);
+  });
 });

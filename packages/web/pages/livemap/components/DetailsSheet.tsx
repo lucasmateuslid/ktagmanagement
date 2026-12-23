@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { BatteryCharging, CarFront, ChevronDown, ChevronLeft, ChevronUp, Clock3, History, MapPin, Navigation, RefreshCw, Search, Share2, X } from 'lucide-react';
 import type { Client, LocationHistory, Tag, Vehicle, VehicleCategory } from '../../../types';
-import { isTraccarTagModel } from '@ktag/shared';
+import { isTraccarTagModel, newestPosition, positionDivergence } from '@ktag/shared';
+import { PositionSourcesPanel } from '../../../components/PositionSourcesPanel';
+import type { VehicleSourceLocations } from '../utils/fleetView';
 import { useNotification } from '../../../contexts/NotificationContext';
 import { VehicleBlockingControls } from '../../../components/VehicleBlockingControls';
 import { AdminVehicleInsights } from './AdminVehicleInsights';
@@ -15,6 +17,8 @@ interface DetailsSheetProps {
     category?: VehicleCategory;
     client?: Client;
     lastLoc?: LocationHistory;
+    /** Última posição de cada fonte do veículo selecionado: com tag E rastreador, o painel mostra as duas. */
+    sources?: VehicleSourceLocations;
     resolvedAddress?: string;
     userRole?: string;
     search: string;
@@ -26,7 +30,7 @@ interface DetailsSheetProps {
 }
 
 export const DetailsSheet: React.FC<DetailsSheetProps> = ({
-    selectedTagId, isExpanded, toggleExpanded, vehicle, tag, category, client, lastLoc, resolvedAddress, userRole,
+    selectedTagId, isExpanded, toggleExpanded, vehicle, tag, category, client, lastLoc, sources, resolvedAddress, userRole,
     search, onSearch, onFetchHistory, onRefreshTag, onClose, onAnchorZone,
 }) => {
     const { addNotification } = useNotification();
@@ -106,6 +110,16 @@ export const DetailsSheet: React.FC<DetailsSheetProps> = ({
                     <p className="mt-2 text-center text-[9px] text-zinc-500">Última comunicação: {lastLoc?.timestamp ? new Date(lastLoc.timestamp).toLocaleString('pt-BR') : 'não registrada'}</p>
                 </div>
 
+                {vehicle?.tagId && vehicle.trackerId && sources && <section className="rounded-2xl border border-zinc-200 p-3 dark:border-zinc-700" aria-label="Posição por equipamento">
+                    <h4 className="mb-1 text-[9px] font-bold uppercase tracking-widest text-zinc-400">Tag e rastreador</h4>
+                    <PositionSourcesPanel
+                        tag={{ equipmentId: vehicle.tagId, position: sources.tag || null }}
+                        tracker={{ equipmentId: vehicle.trackerId, position: sources.tracker || null }}
+                        current={sources.tag || sources.tracker ? (newestPosition(sources.tag, sources.tracker) === sources.tracker ? 'tracker' : 'tag') : null}
+                        divergence={positionDivergence(sources.tag, sources.tracker, now)}
+                        now={now}
+                    />
+                </section>}
                 {vehicle && <section className="rounded-2xl border border-zinc-200 p-3 dark:border-zinc-700">
                     <h4 className="mb-3 text-[9px] font-bold uppercase tracking-wider text-zinc-400">Dados do veículo</h4>
                     {client && userRole !== 'client' && <div className="mb-3"><p className="text-[9px] text-zinc-400">Proprietário / cliente</p><p className="text-[10px] font-bold text-amber-600">{client.name}</p></div>}

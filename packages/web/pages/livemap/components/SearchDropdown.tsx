@@ -4,6 +4,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Tag as TagIcon, Car, Search, ChevronRight, Truck } from 'lucide-react';
 import { MotorcycleIcon } from '../../../components/icons/MotorcycleIcon';
 import { Vehicle, VehicleCategory } from '../../../types';
+import { formatDistance } from '@ktag/shared';
+import { vehicleDivergence } from '../utils/fleetView';
 import { vehicleDisplayTagId, vehicleEquipmentKind } from '../utils/vehicleTracking';
 
 const MotionDiv = motion.div as any;
@@ -102,6 +104,8 @@ export const SearchDropdown: React.FC<SearchDropdownProps> = ({ isVisible, items
                          const selectedId = vehicleDisplayTagId(v, fleetLocations);
                          const loc = fleetLocations.find(l => l.tagId === selectedId);
                          const equipment = vehicleEquipmentKind(v);
+                         const divergence = userRole !== 'client' && v.tagId && v.trackerId ? vehicleDivergence(v, fleetLocations) : null;
+                         const divergent = divergence?.state === 'diverged';
                          const equipmentLabel = equipment === 'both' ? 'TAG + RASTREADOR' : equipment === 'tracker' ? 'RASTREADOR' : 'TAG';
                          return (
                             <button key={v.id} onClick={() => onSelect(selectedId)} className="w-full p-4 flex items-center justify-between hover:bg-zinc-50 dark:hover:bg-white/5 rounded-2xl transition-all group text-left">
@@ -113,6 +117,7 @@ export const SearchDropdown: React.FC<SearchDropdownProps> = ({ isVisible, items
                                         <div className="mb-1 flex flex-wrap items-center gap-2"><span className="text-sm font-black text-zinc-900 dark:text-white uppercase leading-none">{v.plate}</span><span className={`rounded px-1.5 py-0.5 text-[8px] font-black tracking-wide ${equipment === 'tag' ? 'bg-amber-500/10 text-amber-600' : equipment === 'tracker' ? 'bg-sky-500/10 text-sky-600' : 'bg-violet-500/10 text-violet-600'}`}>{equipmentLabel}</span></div>
                                         <div className="text-[9px] font-bold text-zinc-400 uppercase tracking-widest truncate">
                                             {v.model} {cliName && userRole !== 'client' ? `• ${cliName}` : ''} • Posição por {selectedId.startsWith('tracker:') ? 'rastreador' : 'tag'} • {getTimeAgoText(loc?.timestamp)}
+                                            {divergent && <span className="ml-1 text-danger"> • Divergência {formatDistance(divergence.distanceM!)}</span>}
                                         </div>
                                     </div>
                                 </div>

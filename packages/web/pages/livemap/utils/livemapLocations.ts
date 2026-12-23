@@ -1,3 +1,4 @@
+import { trackerPositionId } from '@ktag/shared';
 import type { LocationHistory, Vehicle } from '../../../types';
 
 export const safeLocationAddress = (address: string | null | undefined, provider?: string | null, verifiedAt?: number | null) =>
@@ -37,9 +38,14 @@ export const mergeFleetLocations = (current: LocationHistory[], incoming: Locati
   return [...merged.values()];
 };
 
-/** Não atribui uma posição antiga à nova tag vinculada ao veículo. */
+/**
+ * Posição gravada do veículo (`lastPosition`), no mapa antes de chegar o tempo real. Vale se for da tag atual OU do
+ * rastreador atual; não atribui uma posição antiga à nova tag (ou ao novo rastreador) vinculado ao veículo.
+ */
 export const persistedFleetLocations = (vehicles: Vehicle[]): LocationHistory[] => vehicles.flatMap(vehicle => {
   const position = vehicle.lastPosition;
-  if (!vehicle.tagId || !position || position.tagId !== vehicle.tagId) return [];
-  return [withoutLegacyAddress({ ...position, tagId: vehicle.tagId, vehicleId: vehicle.id })];
+  if (!position) return [];
+  const equipmentId = position.tagId === vehicle.tagId ? vehicle.tagId : vehicle.trackerId && position.tagId === trackerPositionId(vehicle.trackerId) ? position.tagId : '';
+  if (!equipmentId) return [];
+  return [withoutLegacyAddress({ ...position, tagId: equipmentId, vehicleId: vehicle.id })];
 });

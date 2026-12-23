@@ -105,5 +105,5 @@ export function positionDivergence(
 /** "120 m" / "1,4 km": texto curto para selos e alertas. */
 export function formatDistance(meters: number): string {
   if (!Number.isFinite(meters)) return '—';
-  return meters < 1000 ? `${Math.round(meters)} m` : `${(meters / 1000).toFixed(1).replace('.', ',')} km`;
+  return meters < 1000 ? `${Math.round(meters)} m` : `${(Math.round(meters / 100) / 10).toFixed(1).replace('.', ',')} km`;
 }

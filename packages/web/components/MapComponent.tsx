@@ -1,9 +1,10 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { MapContainer, TileLayer, Marker, Polyline, useMap, Popup, ZoomControl, CircleMarker, Circle } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Polyline, useMap, Popup, Tooltip as MapTooltip, ZoomControl, CircleMarker, Circle } from 'react-leaflet';
 import MarkerClusterGroup from 'react-leaflet-cluster';
 import L from 'leaflet';
+import { formatDistance, positionDivergence, positionSourceOf, trackerPositionId } from '@ktag/shared';
 import { LocationHistory, Vehicle, VehicleCategory, Tag } from '../types';
 import { MotorcycleIcon as FaMotorcycle } from './icons/MotorcycleIcon';
 import { BoatIcon, CarIcon as FaCar, PickupIcon, TruckIcon as FaTruck } from './icons/VehicleShapeIcons';
@@ -331,6 +332,8 @@ interface MapProps {
   showPlates?: boolean; // Nova prop
   /** Selo T / R / T+R no pin: detalhe técnico da operação, o cliente final não vê. */
   showSourceBadge?: boolean;
+  /** Veículo com tag E rastreador: desenha as duas posições (um pino por fonte) e, se divergirem, a linha entre elas. Uso interno. */
+  showBothSources?: boolean;
   /** Mapa do cliente final: controles livres da lista no topo, sem zoom por botão e com "minha localização". */
   clientMode?: boolean;
   /** Círculo da âncora que o cliente está montando ou já salvou. */
@@ -374,6 +377,7 @@ export const MapComponent: React.FC<MapProps> = ({
   fleetFitVersion = 0,
   showPlates = false, // Default false
   showSourceBadge = true,
+  showBothSources = false,
   clientMode = false,
   anchorZone = null,
   obstruction = null,
@@ -415,20 +419,34 @@ export const MapComponent: React.FC<MapProps> = ({
   const safeFocusLocation = hasValidCoordinates(focusLocation) ? focusLocation : null;
   const safeReplayLocation = hasValidCoordinates(replayLocation) ? replayLocation : null;
   const safeReplayTrail = replayTrail.filter(hasValidCoordinates);
-  const highlightedLoc = highlightedTagId ? safeLocations.find(l => l.tagId === highlightedTagId) : null;
-  const displayLocations = highlightedLoc ? safeLocations.filter(l => l.tagId === highlightedTagId) : safeLocations;
+  // Seleção por veículo: com as duas fontes visíveis, selecionar uma destaca (e mantém no mapa) a outra também.
+  const selectedVehicle = highlightedTagId && showBothSources
+    ? vehicles.find(v => v.tagId === highlightedTagId || (v.trackerId && trackerPositionId(v.trackerId) === highlightedTagId)) : undefined;
+  const highlightedIds = new Set<string>(highlightedTagId ? [highlightedTagId] : []);
+  if (selectedVehicle?.tagId) highlightedIds.add(selectedVehicle.tagId);
+  if (selectedVehicle?.trackerId) highlightedIds.add(trackerPositionId(selectedVehicle.trackerId));
+  const highlightedLoc = highlightedTagId
+    ? safeLocations.find(l => l.tagId === highlightedTagId) || safeLocations.find(l => highlightedIds.has(l.tagId)) || null
+    : null;
+  const displayLocations = highlightedLoc ? safeLocations.filter(l => highlightedIds.has(l.tagId)) : safeLocations;
+  // Linha entre as duas posições do veículo selecionado, só quando divergem (ver positionDivergence).
+  const selectedTagLoc = selectedVehicle?.tagId ? displayLocations.find(l => l.tagId === selectedVehicle.tagId) : undefined;
+  const selectedTrackerLoc = selectedVehicle?.trackerId ? displayLocations.find(l => l.tagId === trackerPositionId(selectedVehicle.trackerId!)) : undefined;
+  const divergence = selectedTagLoc && selectedTrackerLoc ? positionDivergence(selectedTagLoc, selectedTrackerLoc) : null;
   const routeLocations = isFleetMode
     ? safeLocations
     : [...safeLocations].sort((a, b) => a.timestamp - b.timestamp || a.id.localeCompare(b.id));
 
   const renderMarkers = (locs: LocationHistory[]) => {
     return locs.map((loc) => {
-        const isSelected = highlightedTagId === loc.tagId;
+        const isSelected = highlightedIds.has(loc.tagId);
         // Pontos de histórico trazem o vehicleId: sem ele a moto virava "?" quando o tagId do ponto não casava com o veículo.
         const vehicle = (loc.vehicleId ? vehicles.find(v => v.id === loc.vehicleId) : undefined)
           || vehicles.find(v => v.tagId === loc.tagId || (v.trackerId && `tracker:${v.trackerId}` === loc.tagId));
         const tag = tags.find(t => t.id === loc.tagId);
-        const equipmentKind = vehicle ? vehicleEquipmentKind(vehicle) : 'tag';
+        const vehicleKind = vehicle ? vehicleEquipmentKind(vehicle) : 'tag';
+        // Pino por fonte (T ou R) quando as duas aparecem; senão o selo continua descrevendo o veículo (T, R ou T+R).
+        const equipmentKind = showBothSources && vehicleKind === 'both' ? positionSourceOf(loc.tagId) : vehicleKind;
         
         const isUnlinked = !vehicle;
         const category = vehicle ? categories.find(c => c.id === vehicle.type) : undefined;
@@ -477,7 +495,7 @@ export const MapComponent: React.FC<MapProps> = ({
                       </div>
                       <div className="mb-2 flex items-center gap-2 text-[9px] font-bold uppercase text-zinc-600">
                         {showSourceBadge && <>
-                        <span className="rounded bg-zinc-100 px-2 py-1">{equipmentKind === 'both' ? 'Tag + rastreador' : equipmentKind === 'tracker' ? 'Rastreador' : 'Tag'}</span>
+                        <span className="rounded bg-zinc-100 px-2 py-1">{vehicleKind === 'both' ? 'Tag + rastreador' : vehicleKind === 'tracker' ? 'Rastreador' : 'Tag'}</span>
                         <span>Posição: {loc.tagId.startsWith('tracker:') ? 'rastreador' : 'tag'}</span>
                         </>}
                       </div>
@@ -545,7 +563,14 @@ export const MapComponent: React.FC<MapProps> = ({
 
           {isFleetMode ? (
               highlightedTagId ? (
-                  renderMarkers(displayLocations)
+                  <>
+                    {renderMarkers(displayLocations)}
+                    {divergence?.state === 'diverged' && selectedTagLoc && selectedTrackerLoc && (
+                      <Polyline positions={[[selectedTagLoc.lat, selectedTagLoc.lon], [selectedTrackerLoc.lat, selectedTrackerLoc.lon]]} color="#dc2626" weight={3} dashArray="6 8" opacity={0.9}>
+                        <MapTooltip permanent direction="center" className="text-2xs font-bold">{`Divergência ${formatDistance(divergence.distanceM!)}`}</MapTooltip>
+                      </Polyline>
+                    )}
+                  </>
               ) : (
                   <MarkerClusterGroup
                     iconCreateFunction={createClusterCustomIcon}

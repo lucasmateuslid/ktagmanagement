@@ -93,13 +93,18 @@ export const useFleetTracking = (tags: Tag[], vehicles: Vehicle[]) => {
       const vehicle = vehicles.find(item => `tracker:${item.trackerId}` === tagId);
       if (!vehicle) throw new Error('Rastreador sem veículo vinculado.');
       const position = await trackingApi.vehiclePosition(vehicle.id);
-      const location = { ...position, tagId, vehicleId: vehicle.id } as LocationHistory;
-      if (!hasValidCoordinates(location)) throw new Error('Rastreador sem posição válida.');
+      // O servidor atualiza tag e rastreador juntos: cada fonte volta com o próprio tagId e entra no mapa sob a própria chave.
+      const sources = (['tag', 'tracker'] as const).flatMap(kind => position.sources?.[kind] ? [{ ...position.sources[kind], vehicleId: vehicle.id } as LocationHistory & { status?: string; degraded?: boolean }] : []);
+      const found = sources.length ? sources : [{ ...position, tagId, vehicleId: vehicle.id } as LocationHistory & { status?: string; degraded?: boolean }];
+      const valid = found.filter(hasValidCoordinates);
+      const location = valid.find(item => item.tagId === tagId);
+      if (!location) throw new Error('Rastreador sem posição válida.');
       const previous = fleetLocations.find(item => item.tagId === tagId);
-      setFleetLocations(previous => mergeFleetLocations(previous, [location]));
-      return { status: position.status || (position.degraded ? 'error' as const : previous && location.timestamp <= previous.timestamp ? 'unchanged' as const : 'updated' as const),
+      setFleetLocations(current => mergeFleetLocations(current, valid));
+      const degraded = Boolean(location.degraded);
+      return { status: location.status || (degraded ? 'error' as const : previous && location.timestamp <= previous.timestamp ? 'unchanged' as const : 'updated' as const),
         ageMinutes: Math.max(0, Math.floor((Date.now() - location.timestamp) / 60_000)), provider: 'traccar' as const,
-        error: position.degraded ? 'Traccar indisponível; exibindo a última posição conhecida.' : undefined };
+        error: degraded ? 'Traccar indisponível; exibindo a última posição conhecida.' : undefined };
     }
     const tag = tags.find(item => item.id === tagId);
     if (!tag) throw new Error('Equipamento não encontrado.');
