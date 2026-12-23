@@ -36,6 +36,18 @@ export function vehicleLocation(vehicle: Vehicle, locations: LocationHistory[], 
   return newestPosition(tag, tracker) ?? undefined;
 }
 
+/**
+ * Posição do veículo aberto (painel e foco do mapa). Com tag E rastreador é sempre a mais recente das duas, mesmo que o
+ * veículo tenha sido aberto pelo id da outra fonte (a ficha e a lista abrem pelo id da tag). Senão, a do id aberto.
+ */
+export function selectedVehicleLocation(vehicle: Vehicle | undefined, locations: LocationHistory[], selectedId: string, index?: FleetLocationIndex) {
+  if (vehicle?.tagId && vehicle.trackerId) {
+    const newest = vehicleLocation(vehicle, locations, index);
+    if (newest) return newest;
+  }
+  return locations.find(location => location.tagId === selectedId);
+}
+
 /** Tag x rastreador do veículo: distância, diferença de horário e se divergem (ver `positionDivergence`). */
 export function vehicleDivergence(vehicle: Vehicle, locations: LocationHistory[], now = Date.now(), index?: FleetLocationIndex): PositionDivergence {
   const { tag, tracker } = vehicleSourceLocations(vehicle, locations, index);

@@ -12,7 +12,7 @@ import { useAddressResolver } from './livemap/hooks/useAddressResolver';
 
 // Utils - Relative Paths
 import { filterHistoryBySource, historySourceCounts, type HistorySourceFilter } from './livemap/utils/historySource';
-import { fleetCounts, fleetStatus, indexFleetLocations, limitLocationsByVehicle, searchVehicles, vehicleSourceLocations, visibleFleetLocations, type FleetStatus } from './livemap/utils/fleetView';
+import { fleetCounts, fleetStatus, indexFleetLocations, limitLocationsByVehicle, searchVehicles, selectedVehicleLocation, vehicleSourceLocations, visibleFleetLocations, type FleetStatus } from './livemap/utils/fleetView';
 import { searchClientVehicles } from './livemap/utils/clientVehicleStatus';
 import { processExportData, generatePDF, generateExcel } from './livemap/utils/exportUtils';
 
@@ -160,7 +160,7 @@ export const LiveMap = () => {
   const activeTag = useMemo(() => tags.find(t => t.id === selectedTagId), [tags, selectedTagId]);
   const activeCategory = useMemo(() => activeVehicle ? categories.find(c => c.id === activeVehicle.type) : undefined, [activeVehicle, categories]);
   const activeClient = useMemo(() => activeVehicle ? clients.find(c => c.id === activeVehicle.clientId) : undefined, [activeVehicle, clients]);
-  const lastLoc = useMemo(() => fleetLocations.find(l => l.tagId === selectedTagId), [fleetLocations, selectedTagId]);
+  const lastLoc = useMemo(() => selectedVehicleLocation(activeVehicle, fleetLocations, selectedTagId, locationIndex), [activeVehicle, fleetLocations, selectedTagId, locationIndex]);
   const activeSources = useMemo(() => activeVehicle ? vehicleSourceLocations(activeVehicle, fleetLocations, locationIndex) : undefined, [activeVehicle, fleetLocations, locationIndex]);
 
   useEffect(() => {
@@ -316,7 +316,7 @@ export const LiveMap = () => {
         activeVehicle={activeVehicle}
         activeTag={activeTag}
         historyItems={shownHistory}
-        sourceFilter={hasBothSources ? { value: historySource, onChange: setHistorySource, counts: historySourceCounts(historyItems) } : undefined}
+        sourceFilter={hasBothSources ? { value: historySource, onChange: value => { setHistorySource(value); setReplayPlaying(false); setReplayIndex(0); setFocusedHistoryPoint(null); }, counts: historySourceCounts(historyItems) } : undefined}
         historyLoading={historyLoading}
         resolvedAddresses={resolvedAddresses}
         exporting={exporting}

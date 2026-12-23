@@ -70,11 +70,24 @@ export const withoutUndefined = <T extends Record<string, unknown>>(value: T): T
   Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined)) as T;
 
 /**
+ * O documento da tag guarda a posição em DUAS formas: a normalizada (`tagId`, `lat`, `lon`, `timestamp`, gravada pelos
+ * refreshes) e a crua do Traccar (`latitude`, `longitude`, `fixTime`, gravada por `xadTagRepository.persistPosition`).
+ * Devolve sempre a normalizada; `tagId` ausente assume o do documento lido. `null` se não for um objeto.
+ */
+export const normalizeStoredPosition = (stored: unknown, fallbackTagId: string): (CurrentPosition & { vehicleId?: string }) | null => {
+  if (!stored || typeof stored !== 'object') return null;
+  const raw = stored as Record<string, any>;
+  const explicit = Number(raw.timestamp);
+  const timestamp = Number.isFinite(explicit) && explicit > 0 ? explicit : Date.parse(String(raw.fixTime || raw.deviceTime || raw.serverTime || ''));
+  return { ...raw, tagId: raw.tagId ?? fallbackTagId, lat: Number(raw.lat ?? raw.latitude), lon: Number(raw.lon ?? raw.longitude), timestamp } as CurrentPosition & { vehicleId?: string };
+};
+
+/**
  * Última posição GRAVADA de uma fonte (tag ou rastreador) de um veículo, ou `null` se não vale para ele:
  * ponto de outro equipamento, de outro veículo, inválido, ou anterior ao vínculo atual (`linkedAt`).
  */
 export const storedSourcePosition = (stored: unknown, source: { sourceId: string; vehicleId: string; linkedAt?: unknown }, now = Date.now()): CurrentPosition | null => {
-  const point = stored as (CurrentPosition & { vehicleId?: string }) | null | undefined;
+  const point = normalizeStoredPosition(stored, source.sourceId);
   if (!validPosition(point, now) || point.tagId !== source.sourceId) return null;
   if (point.vehicleId && point.vehicleId !== source.vehicleId) return null;
   return afterVehicleLink(point.timestamp, source.linkedAt) ? point : null;

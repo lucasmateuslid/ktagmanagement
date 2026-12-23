@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { canPromotePosition, canPromoteVehiclePosition, distanceBetweenPositionsMeters, positionAgeMinutes, shouldPersistPosition, storedSourcePosition, summarizeVehiclePositions, validPosition } from './currentPosition.js';
+import { canPromotePosition, canPromoteVehiclePosition, distanceBetweenPositionsMeters, positionAgeMinutes, shouldPersistPosition, normalizeStoredPosition, storedSourcePosition, summarizeVehiclePositions, validPosition } from './currentPosition.js';
 
 const now = 1_800_000_000_000;
 const current = { id: 'p1', tagId: 'tag-a', timestamp: now - 60_000, lat: -8.05, lon: -34.9 };
@@ -68,4 +68,20 @@ test('summarizeVehiclePositions picks the newest source and reports divergence',
   assert.equal(summarizeVehiclePositions(tag, null, now).divergence.state, 'single');
   assert.equal(summarizeVehiclePositions(null, null, now).current, null);
   assert.equal(summarizeVehiclePositions({ ...tag, timestamp: now - 10_000 }, { ...tracker, lat: tag.lat }, now).divergence.state, 'aligned');
+});
+
+test('storedSourcePosition also reads the raw Traccar shape that persistPosition writes on the tag document', () => {
+  const raw = { id: 77, latitude: -8.05, longitude: -34.9, fixTime: new Date(now - 30_000).toISOString(), speed: 4, address: 'Rua X' };
+  const point = storedSourcePosition(raw, { sourceId: 'tag-a', vehicleId: 'v1' }, now);
+  assert.equal(point?.tagId, 'tag-a');
+  assert.equal(point?.lat, -8.05);
+  assert.equal(point?.lon, -34.9);
+  assert.equal(point?.timestamp, now - 30_000);
+  assert.equal((point as any)?.speed, 4);
+  assert.equal(storedSourcePosition(raw, { sourceId: 'tag-a', vehicleId: 'v1', linkedAt: now }, now), null, 'still guarded by the link time');
+  assert.equal(storedSourcePosition({ ...raw, latitude: 0, longitude: 0 }, { sourceId: 'tag-a', vehicleId: 'v1' }, now), null);
+  assert.equal(storedSourcePosition({ ...raw, fixTime: 'invalid', serverTime: undefined }, { sourceId: 'tag-a', vehicleId: 'v1' }, now), null);
+  assert.equal(storedSourcePosition({ ...raw, tagId: 'tag-b' }, { sourceId: 'tag-a', vehicleId: 'v1' }, now), null, 'an explicit other tagId is still rejected');
+  assert.equal(normalizeStoredPosition('x', 'tag-a'), null);
+  assert.equal(normalizeStoredPosition(null, 'tag-a'), null);
 });

@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MapContainer, TileLayer, Marker, Polyline, useMap, Popup, Tooltip as MapTooltip, ZoomControl, CircleMarker, Circle } from 'react-leaflet';
 import MarkerClusterGroup from 'react-leaflet-cluster';
 import L from 'leaflet';
-import { formatDistance, positionDivergence, positionSourceOf, trackerPositionId } from '@ktag/shared';
+import { formatDistance, isTrackerPositionId, positionDivergence, positionSourceOf, trackerPositionId } from '@ktag/shared';
 import { LocationHistory, Vehicle, VehicleCategory, Tag } from '../types';
 import { MotorcycleIcon as FaMotorcycle } from './icons/MotorcycleIcon';
 import { BoatIcon, CarIcon as FaCar, PickupIcon, TruckIcon as FaTruck } from './icons/VehicleShapeIcons';
@@ -426,8 +426,10 @@ export const MapComponent: React.FC<MapProps> = ({
   const highlightedIds = new Set<string>(highlightedTagId ? [highlightedTagId] : []);
   if (selectedVehicle?.tagId) highlightedIds.add(selectedVehicle.tagId);
   if (selectedVehicle?.trackerId) highlightedIds.add(trackerPositionId(selectedVehicle.trackerId));
+  // Foco no ponto MAIS NOVO entre as fontes destacadas (a ficha abre pelo id da tag mesmo quando o rastreador é mais novo).
   const highlightedLoc = highlightedTagId
-    ? safeLocations.find(l => l.tagId === highlightedTagId) || safeLocations.find(l => highlightedIds.has(l.tagId)) || null
+    ? safeLocations.filter(l => highlightedIds.has(l.tagId)).reduce<LocationHistory | null>((best, l) => !best || l.timestamp > best.timestamp
+      || (l.timestamp === best.timestamp && isTrackerPositionId(l.tagId)) ? l : best, null)
     : null;
   const displayLocations = highlightedLoc ? safeLocations.filter(l => highlightedIds.has(l.tagId)) : safeLocations;
   // Linha entre as duas posições do veículo selecionado, só quando divergem (ver positionDivergence).
