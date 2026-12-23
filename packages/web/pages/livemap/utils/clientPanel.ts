@@ -64,11 +64,11 @@ export interface PanelSlot { id: PanelTile['id']; label: string; value: string |
  */
 export function buildPanelSlots(location: LocationHistory | undefined, extras: ClientVehicleExtras = {}, equipment: 'tracker' | 'tag' = 'tag'): PanelSlot[] {
   const speed = locationSpeedKph(location);
-  const unreported = equipment === 'tracker' ? 'O rastreador ainda não informou' : 'A K-TAG só localiza, não informa';
+  const unreported = equipment === 'tracker' ? 'Sem dado' : 'A K-TAG não informa';
   const slots: PanelSlot[] = [
-    { id: 'speed', label: 'Velocidade', value: speed !== null ? `${number(speed)} km/h` : null, missing: equipment === 'tag' ? 'A K-TAG não informa velocidade' : 'Sem posição recente' },
+    { id: 'speed', label: 'Velocidade', value: speed !== null ? `${number(speed)} km/h` : null, missing: equipment === 'tag' ? 'A K-TAG não informa' : 'Sem posição' },
     { id: 'ignition', label: 'Ignição', value: extras.ignition === undefined ? null : extras.ignition ? 'Ligada' : 'Desligada', missing: unreported },
-    { id: 'maxSpeed', label: 'Máxima hoje', value: finite(extras.maxSpeedTodayKph) ? `${number(extras.maxSpeedTodayKph)} km/h` : null, missing: 'Falta calcular pelo histórico do dia' },
+    { id: 'maxSpeed', label: 'Máxima hoje', value: finite(extras.maxSpeedTodayKph) ? `${number(extras.maxSpeedTodayKph)} km/h` : null, missing: 'Sem dado' },
     { id: 'odometer', label: 'Odômetro', value: finite(extras.odometerKm) ? `${number(extras.odometerKm)} km` : null, missing: unreported },
   ];
   if (!finite(extras.voltageV) && location?.battery && finite(location.battery.level)) {

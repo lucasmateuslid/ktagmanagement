@@ -36,7 +36,7 @@ const CARDS: CardSpec[] = [
   {
     id: 'profile',
     title: 'Meu Perfil',
-    description: 'Dados pessoais, senha, avatar e preferências de notificação.',
+    description: 'Dados, senha, avatar e notificações.',
     icon: UserCircle,
     accent: 'blue',
     size: 'lg',
@@ -199,7 +199,7 @@ export const Settings = () => {
         <p className="m-eyebrow m-eyebrow-accent">Console</p>
         <h1 className="mt-2 font-display text-3xl font-black uppercase tracking-tight text-fg-1 md:text-5xl">Preferências</h1>
         <p className="mt-2 max-w-2xl text-sm font-medium text-fg-2 md:text-base">
-          Gerencie sua conta, configurações da plataforma e quem pode acessar o quê. Você vê abaixo apenas os submódulos liberados para o seu cargo.
+          Conta, plataforma e acessos. Você vê só o que o seu cargo libera.
         </p>
       </div>
 

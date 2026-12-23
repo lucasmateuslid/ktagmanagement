@@ -152,19 +152,21 @@ export const ClientVehicleCard: React.FC<ClientVehicleCardProps> = ({ vehicle, c
   );
 };
 
-/** Resumo no topo da home do cliente: frota monitorada e horário da última atualização da lista. */
+/** Resumo no topo da home do cliente: número e rótulo lado a lado, horário da última atualização e botão de atualizar. */
 export const ClientSummaryCard: React.FC<{ count: number; updatedAt: number; refreshing: boolean; onRefresh: () => void }> = ({ count, updatedAt, refreshing, onRefresh }) => (
-  <section aria-label="Resumo" className="relative overflow-hidden rounded-card-lg border border-zinc-800 bg-zinc-900 p-7 shadow-xl">
+  <section aria-label="Resumo" className="relative overflow-hidden rounded-card-lg border border-line bg-surface p-5 shadow-sm">
     <div className="relative z-10">
-      <p className="text-6xl font-display font-black leading-none tracking-tighter text-primary-500">{count}</p>
-      <p className="mt-2 text-2xs font-black uppercase tracking-[0.2em] text-zinc-400">{count === 1 ? 'Veículo monitorado' : 'Frota monitorada'}</p>
-      <div className="mt-5 flex items-center gap-2">
-        <span className="flex w-fit items-center gap-2 rounded-full border border-white/5 bg-black/20 px-3 py-1 font-mono text-2xs text-zinc-300">
-          <Activity size={10} aria-hidden className="text-emerald-500" />Atualizado {new Date(updatedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+      <div className="flex items-center gap-3">
+        <p className="font-display text-6xl font-black leading-none tracking-tighter text-accent">{count}</p>
+        <p className="text-sm font-black uppercase leading-tight tracking-wider text-fg-1">{count === 1 ? 'Veículo monitorado' : 'Frota monitorada'}</p>
+      </div>
+      <div className="mt-4 flex items-center gap-3">
+        <button type="button" onClick={onRefresh} disabled={refreshing} aria-label="Atualizar lista" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line bg-surface-2 text-fg-1 active:bg-line disabled:opacity-50"><RefreshCw size={18} aria-hidden className={refreshing ? 'animate-spin' : ''} /></button>
+        <span className="flex min-w-0 items-center gap-2 font-mono text-xs font-semibold text-fg-2">
+          <Activity size={14} aria-hidden className="shrink-0 text-success" />Atualizado {new Date(updatedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
         </span>
-        <button type="button" onClick={onRefresh} disabled={refreshing} aria-label="Atualizar lista" className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-zinc-200 active:bg-white/20 disabled:opacity-50"><RefreshCw size={15} className={refreshing ? 'animate-spin' : ''} /></button>
       </div>
     </div>
-    <CarFront aria-hidden size={150} strokeWidth={1} className="pointer-events-none absolute -bottom-6 -right-6 -rotate-[10deg] text-zinc-800/60" />
+    <CarFront aria-hidden size={140} strokeWidth={1} className="pointer-events-none absolute -bottom-5 -right-5 -rotate-[8deg] text-fg-1 opacity-[0.07]" />
   </section>
 );

@@ -1,21 +1,12 @@
 /**
- * Escolhas do cliente para um veículo (âncora e alertas). Ficam só neste aparelho (localStorage): o servidor
- * ainda não tem onde guardá-las nem quem as execute. A tela diz isso ao cliente em vez de fingir vigilância.
+ * Escolhas do cliente para um veículo que ficam só neste aparelho (localStorage): os alertas por veículo, que o servidor
+ * ainda não executa. A âncora já vive no servidor (`/api/anchors`); o que ela guardava aqui antes é ignorado.
  */
 export type AnchorAction = 'notify' | 'notify_block';
 export type AlertKey = 'ignition' | 'speed' | 'anchor' | 'offline' | 'blocking' | 'battery';
 export type DurationUnit = 'minutes' | 'hours' | 'days' | 'months';
 
-export interface AnchorPrefs {
-  enabled: boolean;
-  radiusM: number;
-  action: AnchorAction;
-  centerLat?: number;
-  centerLon?: number;
-  centerLabel?: string;
-  savedAt?: number;
-}
-export interface VehiclePrefs { anchor: AnchorPrefs; alerts: Record<AlertKey, boolean> }
+export interface VehiclePrefs { alerts: Record<AlertKey, boolean> }
 
 export const RADIUS_MIN_M = 50;
 export const RADIUS_MAX_M = 5000;
@@ -39,7 +30,6 @@ export const DURATION_UNITS: { value: DurationUnit; one: string; many: string }[
 ];
 
 export const defaultVehiclePrefs = (): VehiclePrefs => ({
-  anchor: { enabled: false, radiusM: 300, action: 'notify' },
   alerts: { ignition: false, speed: false, anchor: false, offline: false, blocking: false, battery: false },
 });
 
@@ -71,15 +61,6 @@ export function loadVehiclePrefs(vehicleId: string, storage = getStorage()): Veh
   try {
     const raw = JSON.parse(storage.getItem(storageKey(vehicleId)) || 'null');
     if (!raw || typeof raw !== 'object') return prefs;
-    const anchor = raw.anchor || {};
-    prefs.anchor = {
-      enabled: anchor.enabled === true,
-      radiusM: clampRadius(Number(anchor.radiusM)),
-      action: anchor.action === 'notify_block' ? 'notify_block' : 'notify',
-      ...(Number.isFinite(anchor.centerLat) && Number.isFinite(anchor.centerLon) ? { centerLat: anchor.centerLat, centerLon: anchor.centerLon } : {}),
-      ...(typeof anchor.centerLabel === 'string' ? { centerLabel: anchor.centerLabel.slice(0, 200) } : {}),
-      ...(Number.isFinite(anchor.savedAt) ? { savedAt: anchor.savedAt } : {}),
-    };
     for (const definition of ALERT_DEFINITIONS) prefs.alerts[definition.key] = raw.alerts?.[definition.key] === true;
   } catch { /* guardado corrompido: usa o padrão */ }
   return prefs;

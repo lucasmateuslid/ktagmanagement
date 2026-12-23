@@ -4,15 +4,28 @@ import { authenticatedFetch } from '../services/authenticatedFetch';
 
 type LastCommand = { action?: string; status?: string; requestedAt?: number; sentAt?: number; failedAt?: number } | null | undefined;
 export type ScheduledCommand = { action: 'block' | 'unblock'; requestedAt?: number; expiresAt?: number } | null | undefined;
-type Status = { online: boolean; lastCommand?: LastCommand; scheduled?: ScheduledCommand };
+type Status = { online: boolean; lastCommand?: LastCommand; scheduled?: ScheduledCommand; /** Velocidade da última posição (km/h) quando o aparelho está online. */ speedKmh?: number | null; moving?: boolean };
 
-/** Texto da fila de um comando agendado (aparelho offline). O servidor só envia quando ele voltar e, para bloquear, estiver parado. */
+/** Texto da fila de um comando agendado (aparelho offline). O servidor envia assim que o aparelho voltar. */
 export function describeScheduled(scheduled: ScheduledCommand): { title: string; detail: string } | null {
   if (!scheduled?.action) return null;
   const noun = scheduled.action === 'block' ? 'Bloqueio' : 'Desbloqueio';
   const until = scheduled.expiresAt ? ` Vale até ${clock(scheduled.expiresAt)}.` : '';
-  const wait = scheduled.action === 'block' ? 'o equipamento voltar e o veículo estar parado' : 'o equipamento voltar';
-  return { title: `${noun} na fila`, detail: `Ainda não foi enviado. Sai quando ${wait}.${until}` };
+  const wait = 'o aparelho voltar';
+  return { title: `${noun} na fila`, detail: `Sai quando ${wait}.${until}` };
+}
+
+/**
+ * Pergunta antes de comandar. O servidor não recusa o bloqueio por velocidade: com o veículo em movimento a tela avisa
+ * e deixa claro que o corte depende da configuração do rastreador.
+ */
+export function confirmQuestion(action: 'block' | 'unblock', schedule: boolean, movingKmh: number | null): string {
+  if (schedule) return action === 'block'
+    ? 'O equipamento está offline. Agendar o bloqueio? Ele sai quando o equipamento voltar (até 24 horas), mesmo com o veículo em movimento.'
+    : 'O equipamento está offline. Agendar o desbloqueio? Ele sai quando o equipamento voltar (até 24 horas).';
+  if (action === 'unblock') return 'Confirmar desbloqueio remoto deste veículo?';
+  if (movingKmh !== null) return `O veículo está em movimento (${movingKmh} km/h). O bloqueio é enviado agora e o rastreador decide como e quando corta. Confirmar bloqueio remoto?`;
+  return 'Confirmar bloqueio remoto deste veículo?';
 }
 
 export type BlockingTone = 'idle' | 'ok' | 'warn' | 'bad';
@@ -26,15 +39,15 @@ const clock = (timestamp?: number) => (timestamp ? new Date(timestamp).toLocaleS
  */
 export function describeBlockingState(lastCommand: LastCommand): BlockingState {
   const action = lastCommand?.action === 'block' ? 'block' : lastCommand?.action === 'unblock' ? 'unblock' : undefined;
-  if (!action) return { tone: 'idle', title: 'Nenhum comando enviado', detail: 'Ainda não pedimos bloqueio nem desbloqueio para este veículo.' };
+  if (!action) return { tone: 'idle', title: 'Nenhum comando enviado', detail: 'Nenhum pedido neste veículo.' };
   const noun = action === 'block' ? 'Bloqueio' : 'Desbloqueio';
   const when = clock(lastCommand?.sentAt || lastCommand?.requestedAt);
   switch (lastCommand?.status) {
-    case 'sent': return { tone: 'ok', requested: action, title: `${noun} solicitado`, detail: `Comando enviado em ${when}. O equipamento ainda não confirmou o resultado.` };
+    case 'sent': return { tone: 'ok', requested: action, title: `${noun} solicitado`, detail: `Enviado em ${when}. O aparelho não confirmou.` };
     case 'sending': return { tone: 'warn', requested: action, title: `Enviando ${noun.toLowerCase()}…`, detail: 'Aguarde alguns segundos.' };
-    case 'failed': return { tone: 'bad', title: `${noun} não enviado`, detail: `A tentativa de ${clock(lastCommand?.failedAt || lastCommand?.requestedAt)} não chegou ao equipamento.` };
-    case 'unknown': return { tone: 'warn', title: `${noun} com resultado incerto`, detail: 'Não sabemos se o comando chegou. Confira com o atendimento antes de repetir.' };
-    default: return { tone: 'idle', title: 'Último comando sem resultado', detail: 'Não foi possível saber o que aconteceu com o último comando.' };
+    case 'failed': return { tone: 'bad', title: `${noun} não enviado`, detail: `Tentativa de ${clock(lastCommand?.failedAt || lastCommand?.requestedAt)} sem sucesso.` };
+    case 'unknown': return { tone: 'warn', title: `${noun} com resultado incerto`, detail: 'Não sabemos se chegou. Fale com o atendimento antes de repetir.' };
+    default: return { tone: 'idle', title: 'Último comando sem resultado', detail: 'Sem resultado do último pedido.' };
   }
 }
 
@@ -79,10 +92,11 @@ export function VehicleBlockingControls({ vehicleId, variant = 'admin' }: Props)
   useEffect(() => { setStatus(null); setMessage(''); void refresh().catch(() => { setStatus(null); setUnavailable('error'); }); }, [vehicleId]);
   // Offline: o pedido é agendado e sai quando o equipamento voltar; online: vai agora.
   const send = async (action: 'block' | 'unblock') => {
-    const schedule = status ? !status.online : false;
-    const question = schedule
-      ? (action === 'block' ? 'O equipamento está offline. Agendar o bloqueio? Ele só sai quando o equipamento voltar e o veículo estiver parado (até 24 horas).' : 'O equipamento está offline. Agendar o desbloqueio? Ele sai quando o equipamento voltar (até 24 horas).')
-      : (action === 'block' ? 'Confirmar bloqueio remoto deste veículo parado?' : 'Confirmar desbloqueio remoto deste veículo?');
+    // Relê o estado na hora de confirmar: a velocidade e o online da abertura da ficha podem ter mudado.
+    let current = status;
+    try { const fresh = await authenticatedFetch(`/api/blocking/vehicles/${encodeURIComponent(vehicleId)}`); if (fresh.ok) { current = (await fresh.json()).data; setStatus(current); } } catch { /* usa o que já tem */ }
+    const schedule = current ? !current.online : false;
+    const question = confirmQuestion(action, schedule, current?.moving ? current.speedKmh ?? null : null);
     if (!window.confirm(question)) return;
     setBusy(true); setMessage('');
     try {
@@ -143,7 +157,7 @@ export function VehicleBlockingControls({ vehicleId, variant = 'admin' }: Props)
             <button type="button" disabled={busy} onClick={() => void cancelScheduled()} className="shrink-0 rounded-lg border border-current px-3 py-1.5 text-xs font-bold disabled:opacity-40">Cancelar</button>
           </div>
         )}
-        <p className="text-xs text-fg-3">{offline ? 'Rastreador offline: o pedido fica agendado e sai quando ele voltar.' : 'O bloqueio só é aceito com o veículo parado.'}</p>
+        <p className="text-xs text-fg-3">{offline ? 'Offline: o pedido fica na fila.' : status.moving ? `Em movimento (${status.speedKmh} km/h). O corte depende do rastreador.` : 'O corte depende da configuração do rastreador.'}</p>
         {message && <p role="status" className="text-xs font-semibold text-fg-1">{message}</p>}
       </section>
     );
@@ -159,7 +173,7 @@ export function VehicleBlockingControls({ vehicleId, variant = 'admin' }: Props)
       <button type="button" disabled={busy} onClick={() => void cancelScheduled()} className="shrink-0 rounded-lg border border-current px-3 py-1.5 font-bold disabled:opacity-40">Cancelar</button>
     </div>}
     <div className="flex flex-wrap gap-2"><button type="button" disabled={busy || Boolean(queued)} onClick={() => void send('block')} className="rounded-xl bg-red-600 px-4 py-2 font-bold text-white disabled:opacity-40">{offline ? 'Agendar bloqueio' : 'Bloquear'}</button><button type="button" disabled={busy || Boolean(queued)} onClick={() => void send('unblock')} className="rounded-xl bg-emerald-600 px-4 py-2 font-bold text-white disabled:opacity-40">{offline ? 'Agendar desbloqueio' : 'Desbloquear'}</button></div>
-    {offline && !queued && <p className="mt-3 text-zinc-500">Offline: o pedido fica agendado e sai quando o equipamento voltar (até 24 horas). Bloqueio só sai com o veículo parado.</p>}
+    {offline && !queued && <p className="mt-3 text-zinc-500">Offline: o pedido fica agendado e sai quando o equipamento voltar (até 24 horas).</p>}
     {message && <p role="status" className="mt-3">{message}</p>}
   </section>;
 }

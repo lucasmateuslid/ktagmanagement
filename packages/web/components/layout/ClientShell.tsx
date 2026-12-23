@@ -1,51 +1,53 @@
 import * as React from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import {
-  Bell, Building2, CarFront, ChevronRight, LogOut, Map, MapPin, Menu, Moon, Package, Phone, Settings, ShieldCheck, Sun, UserRound,
+  Bell, Building2, CarFront, ChevronRight, LogOut, Map, MapPin, Menu, Moon, Package, Phone, ShieldCheck, Sun, UserRound,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
-import { IconButton } from '../ui/icon-button';
-import { BottomNav, type BottomNavItem } from '../ui/bottom-nav';
+import { Dock, type DockItem } from '../ui/fancy-dock';
 import { Drawer } from './Drawer';
 import { useNotification } from '../../contexts/NotificationContext';
 import { buildTenantHref } from '../../utils/tenant';
 
-/** Cabeçalho do cliente no mobile (saudação + sino + menu). */
+/** Contador de avisos: mostra o número real até 99 e "99+" acima disso. */
+export const badgeText = (count: number) => (count > 99 ? '99+' : String(count));
+
+/** Cabeçalho do cliente no mobile: saudação grande, data em caixa alta e sino e menu em botões de 44 px. */
 export function ClientHeader({ firstName, onOpenMenu }: { firstName?: string; onOpenMenu: () => void }) {
   const { unreadCount } = useNotification();
+  const action = 'relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line bg-surface-2 text-fg-1 transition-colors duration-quick active:bg-line';
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-line bg-surface px-4">
+    <header className="flex min-h-[72px] shrink-0 items-center justify-between gap-3 border-b border-line bg-surface px-4 py-3">
       <div className="min-w-0">
-        <h1 className="truncate text-base font-semibold text-fg-1">Olá, {firstName}</h1>
-        <p className="text-caption text-fg-2">
+        <h1 className="truncate text-xl font-bold leading-tight text-fg-1">Olá, {firstName}</h1>
+        <p className="text-2xs font-semibold uppercase tracking-wider text-fg-2">
           {new Date().toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' })}
         </p>
       </div>
-      <div className="flex items-center gap-1">
+      <div className="flex items-center gap-2">
         <NavLink
           to="/notificacoes"
           aria-label={unreadCount > 0 ? `Notificações, ${unreadCount} não lidas` : 'Notificações'}
-          className={({ isActive }) => cn('relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors duration-quick active:bg-surface-2', isActive ? 'bg-accent-soft text-accent' : 'text-fg-1')}
+          className={({ isActive }) => cn(action, isActive && 'border-accent bg-accent-soft text-accent')}
         >
-          <Bell size={20} aria-hidden />
-          {unreadCount > 0 && <span aria-hidden className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-2xs font-bold leading-none text-fg-on-accent ring-2 ring-surface">{unreadCount > 9 ? '9+' : unreadCount}</span>}
+          <Bell size={22} aria-hidden />
+          {unreadCount > 0 && <span aria-hidden className="absolute -right-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-danger px-1.5 text-2xs font-bold leading-none text-white ring-2 ring-surface">{badgeText(unreadCount)}</span>}
         </NavLink>
-        <IconButton aria-label="Abrir menu" icon={<Menu size={20} aria-hidden />} onClick={onOpenMenu} />
+        <button type="button" aria-label="Abrir menu" onClick={onOpenMenu} className={action}><Menu size={22} aria-hidden /></button>
       </div>
     </header>
   );
 }
 
 /**
- * Navegação inferior do cliente: Veículos, Mapa, Contato e Conta (Mapa some no modo travado).
- * "Alertas" fica de fora até haver algo útil para mostrar ali.
+ * Navegação inferior do cliente: só Veículos, Mapa e Contato, em ícones sem nome embaixo (o nome fica para leitor de tela).
+ * Avisos e Conta ficam no cabeçalho (sino e menu). O Mapa some no modo travado.
  */
-export function ClientBottomNav({ isLockedMode, onOpenMenu }: { isLockedMode: boolean; onOpenMenu: () => void }) {
-  const items: BottomNavItem[] = [{ to: '/vehicles', label: 'Frota', icon: <CarFront size={22} /> }];
-  if (!isLockedMode) items.push({ to: '/map', label: 'Mapa', icon: <MapPin size={22} /> });
-  items.push({ to: '/contato', label: 'Contato', icon: <Phone size={22} /> });
-  items.push({ onClick: onOpenMenu, label: 'Conta', icon: <UserRound size={22} /> });
-  return <BottomNav items={items} />;
+export function ClientBottomNav({ isLockedMode }: { isLockedMode: boolean }) {
+  const items: DockItem[] = [{ to: '/vehicles', label: 'Veículos', icon: <CarFront size={20} /> }];
+  if (!isLockedMode) items.push({ to: '/map', label: 'Mapa', icon: <MapPin size={20} /> });
+  items.push({ to: '/contato', label: 'Contato', icon: <Phone size={20} /> });
+  return <Dock items={items} showLabels={false} />;
 }
 
 const rowClass =
@@ -67,10 +69,11 @@ interface ClientMenuProps {
   showTrackingLink?: boolean;
 }
 
-/** Gaveta do cliente no mobile (rota rápida, tema, troca de ambiente e sair). */
+/** Gaveta do cliente no mobile: veículos, mapa, contato, avisos, conta, tema, troca de ambiente e sair. */
 export function ClientMenuDrawer({
   open, onOpenChange, isLockedMode, theme, onToggleTheme, onLogout, isGlobalAdmin, otherTenants, showTrackingLink = false, userName, userEmail,
 }: ClientMenuProps) {
+  const { unreadCount } = useNotification();
   const close = () => onOpenChange(false);
   const locked = (Icon: typeof Map, label: string) => (
     <span aria-disabled="true" className={cn(rowClass, 'cursor-not-allowed text-fg-3 line-through hover:bg-transparent')}>
@@ -92,8 +95,12 @@ export function ClientMenuDrawer({
           <Link to="/map" onClick={close} className={rowClass}><Map size={18} aria-hidden /> Mapa ao vivo</Link>
         )}
         <Link to="/contato" onClick={close} className={rowClass}><Phone size={18} aria-hidden /> Contato</Link>
-        {isLockedMode ? locked(Settings, 'Configurações') : (
-          <Link to="/settings" onClick={close} className={rowClass}><Settings size={18} aria-hidden /> Configurações</Link>
+        <Link to="/notificacoes" onClick={close} className={rowClass} aria-label={unreadCount > 0 ? `Avisos, ${unreadCount} não lidas` : 'Avisos'}>
+          <Bell size={18} aria-hidden /> Avisos
+          {unreadCount > 0 && <span aria-hidden className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-danger px-1.5 text-2xs font-bold leading-none text-white">{badgeText(unreadCount)}</span>}
+        </Link>
+        {isLockedMode ? locked(UserRound, 'Conta') : (
+          <Link to="/settings" onClick={close} className={rowClass}><UserRound size={18} aria-hidden /> Conta</Link>
         )}
         <button type="button" onClick={() => { onToggleTheme(); close(); }} className={cn(rowClass, 'text-left')}>
           {theme === 'dark' ? <Sun size={18} aria-hidden /> : <Moon size={18} aria-hidden />}

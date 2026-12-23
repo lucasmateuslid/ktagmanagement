@@ -56,7 +56,7 @@ export const Notifications = () => {
         <div className="flex flex-col items-center gap-3 rounded-2xl border border-line bg-surface px-6 py-14 text-center">
           <span className="flex h-14 w-14 items-center justify-center rounded-full bg-surface-2 text-fg-3">{tab === 'unread' ? <BellOff size={26} aria-hidden /> : <Bell size={26} aria-hidden />}</span>
           <p className="text-base font-bold text-fg-1">{tab === 'unread' ? 'Tudo em dia' : 'Nada por aqui ainda'}</p>
-          <p className="text-sm text-fg-2">{tab === 'unread' ? 'Você não tem notificações novas.' : 'As notificações que você marcar como lidas ficam aqui.'}</p>
+          <p className="text-sm text-fg-2">{tab === 'unread' ? 'Nenhuma notificação nova.' : 'As lidas ficam aqui.'}</p>
         </div>
       ) : (
         <ul className="space-y-3">

@@ -5,8 +5,8 @@ import type { LocationHistory, Vehicle } from '../../../types';
  * ficam todos aqui para trocar sem mexer nas telas.
  */
 export const CLIENT_TEXTS = {
-  noPosition: 'Ainda não recebemos a primeira posição deste veículo.', // RASCUNHO
-  delayedHelp: 'O aparelho está sem enviar posição. Pode ser garagem, túnel ou área sem sinal. Se continuar assim por muito tempo, fale com a gente.', // RASCUNHO
+  noPosition: 'Ainda sem posição.', // RASCUNHO
+  delayedHelp: 'Pode ser garagem, túnel ou área sem sinal.', // RASCUNHO
   searchPlaceholder: 'Buscar por placa ou modelo', // RASCUNHO
   noResults: 'Nenhum veículo encontrado.', // RASCUNHO
 } as const;

@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useMemo, useState } from 'react';
 import { Anchor, Bell, ChevronDown, Link2 } from 'lucide-react';
+import { authenticatedFetch } from '../../../services/authenticatedFetch';
 import {
   ALERT_DEFINITIONS, DURATION_UNITS, RADIUS_MAX_M, RADIUS_MIN_M, RADIUS_PRESETS_M, clampRadius, describeDuration, formatRadius,
   loadVehiclePrefs, saveVehiclePrefs, type AlertKey, type AnchorAction, type DurationUnit, type VehiclePrefs,
@@ -41,74 +42,131 @@ const Notice = ({ children }: { children: React.ReactNode }) => (
 
 const chip = (active: boolean) => `min-h-10 rounded-full border px-3.5 text-sm font-bold transition-colors duration-quick ${active ? 'border-accent bg-accent-soft text-fg-1' : 'border-line bg-surface text-fg-2'}`;
 
+type AnchorStatus = 'armed' | 'triggered';
+type BlockOutcome = 'sent' | 'queued' | 'failed' | 'unknown' | 'refused' | 'none';
+export interface ServerAnchor {
+  status: AnchorStatus; action: AnchorAction; radiusM: number; centerLat: number; centerLon: number; centerLabel?: string; armedAt: number;
+  triggeredAt?: number; distanceM?: number; blockOutcome?: BlockOutcome; blockNote?: string;
+}
+interface AnchorState { anchor: ServerAnchor | null; supported: boolean; reason?: string }
+
+const OUTCOME_TEXT: Record<BlockOutcome, string> = {
+  sent: 'Bloqueio solicitado.', queued: 'Bloqueio na fila: sai quando o aparelho voltar.', failed: 'Bloqueio não enviado.',
+  unknown: 'Bloqueio com resultado incerto.', refused: 'Bloqueio não feito.', none: '',
+};
+const clock = (ms?: number) => (ms ? new Date(ms).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
+
+/** Texto do que aconteceu quando a âncora disparou (o servidor registra, a tela só descreve). */
+export function describeTriggered(anchor: ServerAnchor): string {
+  const meters = anchor.distanceM ? ` a ${formatRadius(anchor.distanceM)} do ponto` : '';
+  const outcome = anchor.blockOutcome ? OUTCOME_TEXT[anchor.blockOutcome] : '';
+  return `Saiu do raio em ${clock(anchor.triggeredAt)}${meters}. ${outcome}${anchor.blockNote && anchor.blockOutcome !== 'sent' ? ` ${anchor.blockNote}` : ''}`.trim();
+}
+
 /**
- * Âncora, link temporário e alertas por veículo. Nenhum dos três tem serviço no servidor ainda:
- * a tela aceita as escolhas (guardadas só neste aparelho) e avisa em cada bloco o que ainda não acontece.
+ * Âncora (no servidor), link temporário e alertas por veículo. A âncora é vigiada pelo servidor: sair do raio gera aviso por
+ * notificação e, se escolhido, pedido de bloqueio. Link e alertas ainda não têm serviço: a tela guarda as escolhas só neste aparelho e avisa.
  */
 export const ClientVehicleSafety: React.FC<Props> = ({ vehicleId, position, canBlock, hasTracker, onAnchorZone }) => {
   const [prefs, setPrefs] = useState<VehiclePrefs>(() => loadVehiclePrefs(vehicleId));
-  const [anchorSaved, setAnchorSaved] = useState(false);
+  const [server, setServer] = useState<AnchorState | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [anchorOpen, setAnchorOpen] = useState(false);
+  const [radiusM, setRadiusM] = useState(300);
+  const [action, setAction] = useState<AnchorAction>('notify');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
   const [linkValue, setLinkValue] = useState(2);
   const [linkUnit, setLinkUnit] = useState<DurationUnit>('hours');
+  const anchorUrl = `/api/anchors/vehicles/${encodeURIComponent(vehicleId)}`;
 
-  const persist = (next: VehiclePrefs) => { setPrefs(next); saveVehiclePrefs(vehicleId, next); };
-  const anchor = prefs.anchor;
-  const setAnchor = (patch: Partial<VehiclePrefs['anchor']>) => { setAnchorSaved(false); setPrefs({ ...prefs, anchor: { ...anchor, ...patch } }); };
-  const action: AnchorAction = anchor.action === 'notify_block' && !canBlock ? 'notify' : anchor.action;
-
-  const saveAnchor = () => {
-    if (!position) return;
-    persist({ ...prefs, anchor: { ...anchor, enabled: true, action, centerLat: position.lat, centerLon: position.lon, centerLabel: position.address, savedAt: Date.now() } });
-    setAnchorSaved(true);
+  const adopt = (state: AnchorState) => {
+    setServer(state);
+    if (state.anchor) { setRadiusM(state.anchor.radiusM); setAction(state.anchor.action); }
   };
-  const removeAnchor = () => { persist({ ...prefs, anchor: { ...anchor, enabled: false, centerLat: undefined, centerLon: undefined, centerLabel: undefined, savedAt: undefined } }); setAnchorSaved(false); };
-  const toggleAlert = (key: AlertKey) => persist({ ...prefs, alerts: { ...prefs.alerts, [key]: !prefs.alerts[key] } });
+  useEffect(() => {
+    let live = true;
+    setServer(null); setLoadFailed(false); setMessage('');
+    void authenticatedFetch(anchorUrl).then(async response => {
+      if (!live) return;
+      if (!response.ok) { setLoadFailed(true); return; }
+      adopt((await response.json()).data as AnchorState);
+    }).catch(() => { if (live) setLoadFailed(true); });
+    return () => { live = false; };
+  }, [vehicleId]);
 
-  // A área da âncora aparece no mapa enquanto o bloco está aberto (tracejada, em edição) e continua lá depois de salva.
-  const centerLat = anchor.enabled && anchor.centerLat !== undefined ? anchor.centerLat : position?.lat;
-  const centerLon = anchor.enabled && anchor.centerLon !== undefined ? anchor.centerLon : position?.lon;
+  const call = async (method: 'PUT' | 'DELETE') => {
+    setBusy(true); setMessage('');
+    try {
+      const response = await authenticatedFetch(anchorUrl, { method, ...(method === 'PUT' ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ radiusM, action: effectiveAction, centerLabel: position?.address }) } : {}) });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || 'Não foi possível salvar a âncora.');
+      if (method === 'DELETE') { setServer(current => ({ anchor: null, supported: current?.supported ?? true, reason: current?.reason })); setMessage('Âncora removida.'); }
+      else { adopt(payload.data as AnchorState); setMessage('Âncora ativa. Se o veículo sair, você recebe um aviso no celular.'); }
+    } catch (error: any) { setMessage(error.message || 'Não foi possível salvar a âncora.'); }
+    finally { setBusy(false); }
+  };
+
+  const persistAlerts = (next: VehiclePrefs) => { setPrefs(next); saveVehiclePrefs(vehicleId, next); };
+  const effectiveAction: AnchorAction = action === 'notify_block' && !canBlock ? 'notify' : action;
+  const toggleAlert = (key: AlertKey) => persistAlerts({ ...prefs, alerts: { ...prefs.alerts, [key]: !prefs.alerts[key] } });
+  const anchor = server?.anchor ?? null;
+  const supported = server ? server.supported : !loadFailed;
+
+  // A área da âncora aparece no mapa enquanto o bloco está aberto (tracejada se ainda não vale) e continua lá enquanto houver âncora.
+  const centerLat = anchor ? anchor.centerLat : position?.lat;
+  const centerLon = anchor ? anchor.centerLon : position?.lon;
+  const zoneRadius = anchorOpen ? radiusM : anchor?.radiusM;
   const zone = useMemo(() => (
-    (anchorOpen || anchor.enabled) && centerLat !== undefined && centerLon !== undefined
-      ? { lat: centerLat, lon: centerLon, radiusM: anchor.radiusM, saved: anchor.enabled }
+    (anchorOpen || anchor) && centerLat !== undefined && centerLon !== undefined && zoneRadius !== undefined
+      ? { lat: centerLat, lon: centerLon, radiusM: zoneRadius, saved: Boolean(anchor) && zoneRadius === anchor?.radiusM }
       : null
-  ), [anchorOpen, anchor.enabled, anchor.radiusM, centerLat, centerLon]);
+  ), [anchorOpen, anchor, centerLat, centerLon, zoneRadius]);
   useEffect(() => { onAnchorZone?.(zone); }, [zone, onAnchorZone]);
   useEffect(() => () => onAnchorZone?.(null), [onAnchorZone]);
 
   const alertsOn = ALERT_DEFINITIONS.filter(item => prefs.alerts[item.key]).length;
-  const anchorSummary = anchor.enabled ? `${formatRadius(anchor.radiusM)} · ${anchor.action === 'notify_block' ? 'avisa e bloqueia' : 'só avisa'} · ainda sem vigilância` : 'Desativada';
+  const anchorSummary = loadFailed ? 'Não foi possível consultar'
+    : !server ? 'Carregando…'
+    : !server.supported ? 'Indisponível'
+    : !anchor ? 'Desativada'
+    : anchor.status === 'triggered' ? 'Disparou: saiu do raio'
+    : `${formatRadius(anchor.radiusM)} · ${anchor.action === 'notify_block' ? 'avisa e bloqueia' : 'só avisa'} · vigiando`;
+  const controls = Boolean(server?.supported) && !busy;
 
   return (
     <div className="space-y-2">
       <Section icon={<Anchor size={18} />} title="Âncora" summary={anchorSummary} onToggle={setAnchorOpen}>
-        <p className="text-xs leading-snug text-fg-2">Marque um raio em volta de onde o veículo está agora. Se ele sair desse círculo, você escolhe o que acontece.</p>
+        {loadFailed && <Notice>Não foi possível consultar a âncora agora. Tente de novo em instantes.</Notice>}
+        {server && !server.supported && <Notice>{server.reason || 'Âncora indisponível neste veículo.'}</Notice>}
+        {anchor?.status === 'triggered' && <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-xs font-semibold leading-snug text-danger">{describeTriggered(anchor)}</p>}
+        <p className="text-xs leading-snug text-fg-2">Raio em volta de onde o veículo está agora.</p>
         <div>
-          <div className="flex items-baseline justify-between"><label htmlFor={`raio-${vehicleId}`} className="text-2xs font-bold uppercase tracking-wider text-fg-3">Raio</label><output htmlFor={`raio-${vehicleId}`} className="text-base font-black text-fg-1">{formatRadius(anchor.radiusM)}</output></div>
-          <input id={`raio-${vehicleId}`} type="range" min={RADIUS_MIN_M} max={RADIUS_MAX_M} step={10} value={anchor.radiusM} onChange={event => setAnchor({ radiusM: clampRadius(Number(event.target.value)) })} className="mt-2 h-8 w-full accent-[var(--accent)]" />
+          <div className="flex items-baseline justify-between"><label htmlFor={`raio-${vehicleId}`} className="text-2xs font-bold uppercase tracking-wider text-fg-3">Raio</label><output htmlFor={`raio-${vehicleId}`} className="text-base font-black text-fg-1">{formatRadius(radiusM)}</output></div>
+          <input id={`raio-${vehicleId}`} type="range" min={RADIUS_MIN_M} max={RADIUS_MAX_M} step={10} value={radiusM} disabled={!controls} onChange={event => setRadiusM(clampRadius(Number(event.target.value)))} className="mt-2 h-8 w-full accent-[var(--accent)]" />
           <div className="mt-1 flex flex-wrap gap-2">
-            {RADIUS_PRESETS_M.map(preset => <button key={preset} type="button" aria-pressed={anchor.radiusM === preset} onClick={() => setAnchor({ radiusM: preset })} className={chip(anchor.radiusM === preset)}>{formatRadius(preset)}</button>)}
+            {RADIUS_PRESETS_M.map(preset => <button key={preset} type="button" disabled={!controls} aria-pressed={radiusM === preset} onClick={() => setRadiusM(preset)} className={`${chip(radiusM === preset)} disabled:opacity-40`}>{formatRadius(preset)}</button>)}
           </div>
         </div>
         <fieldset>
           <legend className="text-2xs font-bold uppercase tracking-wider text-fg-3">Se sair do raio</legend>
           <div className="mt-2 grid grid-cols-2 gap-2">
-            <button type="button" aria-pressed={action === 'notify'} onClick={() => setAnchor({ action: 'notify' })} className={chip(action === 'notify')}>Só avisar</button>
-            <button type="button" aria-pressed={action === 'notify_block'} disabled={!canBlock} onClick={() => setAnchor({ action: 'notify_block' })} className={`${chip(action === 'notify_block')} disabled:opacity-40`}>Avisar e bloquear</button>
+            <button type="button" disabled={!controls} aria-pressed={effectiveAction === 'notify'} onClick={() => setAction('notify')} className={`${chip(effectiveAction === 'notify')} disabled:opacity-40`}>Só avisar</button>
+            <button type="button" aria-pressed={effectiveAction === 'notify_block'} disabled={!controls || !canBlock} onClick={() => setAction('notify_block')} className={`${chip(effectiveAction === 'notify_block')} disabled:opacity-40`}>Avisar e bloquear</button>
           </div>
-          {!canBlock && <p className="mt-2 text-xs text-fg-3">Bloquear só é possível em veículo com rastreador e bloqueio habilitado.</p>}
+          {!canBlock && <p className="mt-2 text-xs text-fg-3">Exige rastreador com bloqueio.</p>}
+          {effectiveAction === 'notify_block' && <p className="mt-2 text-xs leading-snug text-warning">O bloqueio é pedido na hora, mesmo com o veículo em movimento. Como e quando o corte acontece depende do rastreador.</p>}
         </fieldset>
         <div className="grid grid-cols-2 gap-2">
-          <button type="button" onClick={saveAnchor} disabled={!position} className="flex h-12 items-center justify-center rounded-xl bg-accent text-sm font-bold text-fg-on-accent transition-colors duration-quick hover:bg-accent-hover disabled:opacity-40">{anchor.enabled ? 'Atualizar âncora' : 'Salvar âncora'}</button>
-          <button type="button" onClick={removeAnchor} disabled={!anchor.enabled} className="flex h-12 items-center justify-center rounded-xl border border-line bg-surface text-sm font-bold text-fg-1 disabled:opacity-40">Remover</button>
+          <button type="button" onClick={() => void call('PUT')} disabled={!controls} className="flex h-12 items-center justify-center rounded-xl bg-accent text-sm font-bold text-fg-on-accent transition-colors duration-quick hover:bg-accent-hover disabled:opacity-40">{busy ? 'Salvando…' : anchor?.status === 'triggered' ? 'Armar de novo' : anchor ? 'Atualizar âncora' : 'Ativar âncora'}</button>
+          <button type="button" onClick={() => void call('DELETE')} disabled={!controls || !anchor} className="flex h-12 items-center justify-center rounded-xl border border-line bg-surface text-sm font-bold text-fg-1 disabled:opacity-40">Remover</button>
         </div>
-        {!position && <p className="text-xs text-fg-3">Sem posição recente para ancorar.</p>}
-        {anchorSaved && <p role="status" className="text-xs font-semibold text-fg-1">Âncora salva neste aparelho{anchor.centerLabel ? `, em ${anchor.centerLabel}` : ''}.</p>}
-        <Notice>Ainda não vigiamos a âncora. O servidor não tem o serviço que compara a posição com o círculo, então hoje nada é avisado nem bloqueado quando o veículo sai.</Notice>
+        {message && <p role="status" className="text-xs font-semibold text-fg-1">{message}</p>}
+        {anchor?.status === 'armed' && <p className="text-xs leading-snug text-fg-3">Vigiada pelo servidor desde {clock(anchor.armedAt)}{anchor.centerLabel ? `, em ${anchor.centerLabel}` : ''}. O aviso chega por notificação no celular.</p>}
       </Section>
 
       <Section icon={<Link2 size={18} />} title="Link temporário" summary="Indisponível por enquanto">
-        <p className="text-xs leading-snug text-fg-2">Gere um link para outra pessoa acompanhar só este veículo, por um tempo que você escolhe.</p>
+        <p className="text-xs leading-snug text-fg-2">Link para outra pessoa acompanhar só este veículo.</p>
         <div className="grid grid-cols-[5rem_1fr] gap-2">
           <label className="sr-only" htmlFor={`prazo-${vehicleId}`}>Quantidade</label>
           <input id={`prazo-${vehicleId}`} type="number" inputMode="numeric" min={1} max={99} value={linkValue} onChange={event => setLinkValue(Math.min(99, Math.max(1, Number(event.target.value) || 1)))} className="h-12 rounded-xl border border-line bg-surface px-3 text-base font-bold text-fg-1" />
@@ -117,13 +175,12 @@ export const ClientVehicleSafety: React.FC<Props> = ({ vehicleId, position, canB
             {DURATION_UNITS.map(unit => <option key={unit.value} value={unit.value}>{unit.many}</option>)}
           </select>
         </div>
-        <p className="text-xs text-fg-2">O link valeria por {describeDuration(linkValue, linkUnit)}.</p>
+        <p className="text-xs text-fg-2">Valeria por {describeDuration(linkValue, linkUnit)}.</p>
         <button type="button" disabled className="flex h-12 w-full items-center justify-center rounded-xl bg-accent text-sm font-bold text-fg-on-accent disabled:opacity-40">Gerar link</button>
-        <Notice>Falta o serviço que cria o link e o desliga no prazo. Os links públicos que existem hoje são só de ocorrências de segurança e a empresa é quem cria.</Notice>
+        <Notice>Ainda não funciona.</Notice>
       </Section>
 
       <Section icon={<Bell size={18} />} title="Alertas do veículo" summary={`${alertsOn} de ${ALERT_DEFINITIONS.length} escolhidos`}>
-        <p className="text-xs leading-snug text-fg-2">Escolha de quais acontecimentos você quer ser avisado sobre este veículo.</p>
         <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
           {ALERT_DEFINITIONS.map(item => {
             const unsupported = (item.needsTracker && !hasTracker) || (item.needsBlocking && !canBlock);
@@ -139,7 +196,7 @@ export const ClientVehicleSafety: React.FC<Props> = ({ vehicleId, position, canB
             );
           })}
         </ul>
-        <Notice>Suas escolhas ficam salvas neste aparelho. O servidor ainda não envia estes avisos por veículo: hoje só chegam os avisos do próprio aplicativo.</Notice>
+        <Notice>Salvo só neste aparelho. Estes avisos por veículo ainda não são enviados.</Notice>
       </Section>
     </div>
   );

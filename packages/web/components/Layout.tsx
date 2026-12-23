@@ -255,7 +255,7 @@ export const Layout = ({ children }: { children?: React.ReactNode }) => {
 
       {clientMobile && (
         <>
-          <ClientBottomNav isLockedMode={isLockedMode} onOpenMenu={() => setIsClientMenuOpen(true)} />
+          <ClientBottomNav isLockedMode={isLockedMode} />
           <ClientMenuDrawer
             open={isClientMenuOpen}
             onOpenChange={setIsClientMenuOpen}

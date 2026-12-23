@@ -103,8 +103,7 @@ describe('ClientVehicleSheet', () => {
     const { rerender } = render(<ClientVehicleSheet {...props} lastLoc={location('tag-1', 1)} />);
     const panel = screen.getByLabelText('Painel do veículo');
     expect(panel.textContent).toMatch(/Ignição/);
-    expect(panel.textContent).toMatch(/A K-TAG só localiza/);
-    expect(panel.textContent).toMatch(/Falta calcular pelo histórico do dia/);
+    expect(panel.textContent).toMatch(/A K-TAG não informa/);
     rerender(<ClientVehicleSheet {...props} vehicle={{ ...props.vehicle, trackerId: 'tr-1' }} lastLoc={location('tag-1', 1)} extras={{ ignition: true, voltageV: 13.6, odometerKm: 12345 }} />);
     expect(screen.getByText('Ligada')).toBeTruthy();
     expect(screen.getByText('13,6 V')).toBeTruthy();

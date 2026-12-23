@@ -34,6 +34,6 @@ describe('ClientContact', () => {
   it('sem contato cadastrado, explica em vez de mostrar tela vazia', async () => {
     getPublicSettings.mockResolvedValue({});
     render(<ClientContact />);
-    await waitFor(() => expect(screen.getByText(/ainda não cadastrou os contatos/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Contatos ainda não cadastrados/)).toBeTruthy());
   });
 });

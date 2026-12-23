@@ -20,10 +20,9 @@ describe('escolhas do cliente por veículo', () => {
     expect(describeDuration(3, 'months')).toBe('3 meses');
     expect(describeDuration(0, 'days')).toBe('1 dia');
   });
-  it('guarda e devolve a âncora e os alertas de cada veículo, sem misturar', () => {
+  it('guarda e devolve os alertas de cada veículo, sem misturar', () => {
     const storage = memory();
     const prefs = defaultVehiclePrefs();
-    prefs.anchor = { enabled: true, radiusM: 500, action: 'notify_block', centerLat: -5.8, centerLon: -35.2, centerLabel: 'Rua A', savedAt: 5 };
     prefs.alerts.offline = true;
     expect(saveVehiclePrefs('v1', prefs, storage)).toBe(true);
     expect(loadVehiclePrefs('v1', storage)).toEqual(prefs);
@@ -31,9 +30,9 @@ describe('escolhas do cliente por veículo', () => {
   });
   it('valor estragado no armazenamento volta ao padrão', () => {
     const storage = memory();
-    storage.setItem('monitora360:veiculo:v1', '{"anchor":{"radiusM":"abc","action":"x"},"alerts":{"speed":"sim"}}');
+    storage.setItem('monitora360:veiculo:v1', '{"anchor":{"enabled":true,"radiusM":500},"alerts":{"speed":"sim"}}');
     const prefs = loadVehiclePrefs('v1', storage);
-    expect(prefs.anchor).toMatchObject({ enabled: false, radiusM: 300, action: 'notify' });
+    expect('anchor' in prefs).toBe(false);
     expect(prefs.alerts.speed).toBe(false);
     storage.setItem('monitora360:veiculo:v1', 'não é json');
     expect(loadVehiclePrefs('v1', storage)).toEqual(defaultVehiclePrefs());

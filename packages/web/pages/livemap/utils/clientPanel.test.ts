@@ -29,7 +29,7 @@ describe('painel completo', () => {
     expect(slots.map(slot => slot.id)).toEqual(['speed', 'ignition', 'maxSpeed', 'odometer', 'voltage']);
     expect(slots.every(slot => slot.value === null && slot.missing.length > 0)).toBe(true);
     expect(slots.find(slot => slot.id === 'ignition')?.missing).toMatch(/K-TAG/);
-    expect(buildPanelSlots(undefined, {}, 'tracker').find(slot => slot.id === 'ignition')?.missing).toMatch(/rastreador/);
+    expect(buildPanelSlots(undefined, {}, 'tracker').find(slot => slot.id === 'ignition')?.missing).toBe('Sem dado');
   });
   it('preenche o que veio e mantém o resto vazio', () => {
     const slots = buildPanelSlots(loc({ speed: 20.5, provider: 'traccar' }), { ignition: true, odometerKm: 58210, voltageV: 13.9 }, 'tracker');

@@ -4,11 +4,11 @@ import { storage } from '../services/storage';
 import { contactLinks, type ContactKind, type SupportContact } from './livemap/utils/clientPanel';
 
 const META: Record<ContactKind, { icon: React.ReactNode; hint: string }> = {
-  phone: { icon: <Phone size={20} aria-hidden />, hint: 'Toque para ligar' },
-  emergency: { icon: <Siren size={20} aria-hidden />, hint: 'Para urgências, como roubo ou furto' },
-  whatsapp: { icon: <MessageCircle size={20} aria-hidden />, hint: 'Conversar pelo WhatsApp' },
-  email: { icon: <Mail size={20} aria-hidden />, hint: 'Enviar um e-mail' },
-  site: { icon: <Globe size={20} aria-hidden />, hint: 'Abrir o site' },
+  phone: { icon: <Phone size={20} aria-hidden />, hint: '' },
+  emergency: { icon: <Siren size={20} aria-hidden />, hint: 'Roubo ou furto' },
+  whatsapp: { icon: <MessageCircle size={20} aria-hidden />, hint: '' },
+  email: { icon: <Mail size={20} aria-hidden />, hint: '' },
+  site: { icon: <Globe size={20} aria-hidden />, hint: '' },
 };
 
 /** Aba Contato do cliente: só mostra os canais que a empresa cadastrou em Configurações. */
@@ -27,13 +27,12 @@ export const ClientContact = () => {
     <div className="mx-auto max-w-lg space-y-4 pt-2">
       <div>
         <h1 className="text-xl font-black tracking-tight text-fg-1">Fale com a gente</h1>
-        <p className="mt-1 text-sm text-fg-2">Dúvidas sobre o seu veículo, o rastreador ou o aplicativo? Escolha como prefere falar.</p>
       </div>
 
       {contact === undefined && <p className="py-10 text-center text-sm text-fg-3">Carregando…</p>}
 
       {contact !== undefined && links.length === 0 && (
-        <p className="rounded-2xl border border-line bg-surface p-5 text-sm text-fg-2">A empresa ainda não cadastrou os contatos. Fale com o seu atendente de sempre.</p>
+        <p className="rounded-2xl border border-line bg-surface p-5 text-sm text-fg-2">Contatos ainda não cadastrados.</p>
       )}
 
       {callLinks.length > 0 && (
@@ -71,7 +70,6 @@ export const ClientContact = () => {
               <span className="min-w-0 flex-1">
                 <span className="block text-base font-bold text-fg-1">{link.label}</span>
                 <span className="block truncate text-sm text-fg-2">{link.value}</span>
-                <span className="block text-xs text-fg-3">{META[link.kind].hint}</span>
               </span>
             </a>
           </li>
