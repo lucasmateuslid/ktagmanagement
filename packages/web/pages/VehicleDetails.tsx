@@ -195,7 +195,7 @@ export const VehicleDetails = () => {
             <>
               <DetailGrid>
                 <Detail label="Nome" value={client.data.name} />
-                <Detail label="Documento" value={<span className="font-mono">{formatCPF(client.data.cpf)}</span>} />
+                <Detail label="Documento" value={client.data.cpf ? <span className="font-mono">{formatCPF(client.data.cpf)}</span> : NOT_INFORMED} />
                 <Detail label="Telefone" value={client.data.phone ? formatPhone(client.data.phone) : NOT_INFORMED} />
                 <Detail label="E-mail" value={<span className="normal-case">{client.data.email || NOT_INFORMED}</span>} />
               </DetailGrid>

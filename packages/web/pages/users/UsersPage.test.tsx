@@ -67,6 +67,13 @@ describe('Usuários: leitura', () => {
     expect(screen.queryByText(/Nenhum usuário/)).toBeNull();
   });
 
+  it('cadastro antigo sem nome nem e-mail aparece na lista em vez de derrubar a tela', async () => {
+    loadUsers([ana, { id: 'old', role: 'user', status: 'approved' } as User, { id: 'old2', status: 'pending' } as User]);
+    renderUsers();
+    expect((await screen.findAllByText('Ana Souza')).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Sem nome').length).toBeGreaterThan(1);
+  });
+
   it('leitura ok e vazia mostra o estado vazio', async () => {
     loadUsers([]);
     renderUsers();

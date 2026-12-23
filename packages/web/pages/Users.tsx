@@ -40,6 +40,11 @@ const matchesSearch = (user: User, term: string, digits: string, phoneTerm: stri
   || (digits.length > 0 && normalizeDigits(user.cpf).includes(digits))
   || (digits.length > 0 && normalizePhone(user.phone).includes(phoneTerm));
 
+/** Cadastros antigos podem não ter nome ou e-mail gravados: a lista precisa mostrá-los, não quebrar. */
+const withDisplayFields = (user: User): User => (
+  user.name && user.email ? user : { ...user, name: user.name || user.email || 'Sem nome', email: user.email || '' }
+);
+
 /** Gestão de usuários da empresa: lista, cadastros pendentes, senha e exclusão. Cadastro e edição ficam em páginas próprias. */
 export const Users = ({ embedded }: UsersProps) => {
   const navigate = useNavigate();
@@ -52,7 +57,8 @@ export const Users = ({ embedded }: UsersProps) => {
   // Acesso governado pela permissão (não pelo isAdmin cru): cargo personalizado com "Usuários" também gerencia.
   const canManageUsers = hasPermission(currentUser, customRoles || [], PERMISSIONS.SETTINGS_MODULE_USERS);
 
-  const { users, loading, reload } = useUsers(canManageUsers);
+  const { users: loadedUsers, loading, reload } = useUsers(canManageUsers);
+  const users = React.useMemo(() => loadedUsers.map(withDisplayFields), [loadedUsers]);
   const health = useReadHealth(USER_READ_SOURCES);
   const [searchTerm, setSearchTerm] = React.useState('');
   const [refreshing, setRefreshing] = React.useState(false);

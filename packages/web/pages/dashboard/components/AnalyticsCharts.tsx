@@ -93,6 +93,9 @@ function TextLegend({ items }: { items: Array<{ label: string; value: number; co
   );
 }
 
+/** Nome no eixo: inteiro quando cabe, com reticências quando não (o tooltip mostra o nome completo). */
+const shortLabel = (value: string) => (value.length > 18 ? `${value.slice(0, 17)}…` : value);
+
 /** Todos os gráficos de "Veículos e equipamentos" e "Serviços e métricas". Só é montado com a seção aberta. */
 export function AnalyticsCharts({ tags, vehicles, companies, categories, schedules, technicians, settings, now, canGuardian, statuses }: AnalyticsData) {
   const { theme, palette, tooltip, tooltipItem } = useChartColors();
@@ -279,7 +282,7 @@ export function AnalyticsCharts({ tags, vehicles, companies, categories, schedul
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={companyChart} layout="vertical" margin={{ left: 0, right: 30 }}>
                 <XAxis type="number" hide />
-                <YAxis dataKey="name" type="category" width={100} tick={axisTick} axisLine={false} tickLine={false} />
+                <YAxis dataKey="fullName" type="category" width={130} tickFormatter={shortLabel} tick={axisTick} axisLine={false} tickLine={false} />
                 <Tooltip cursor={{ fill: 'transparent' }} contentStyle={tooltip} itemStyle={tooltipItem} labelStyle={{ color: theme.content }} />
                 <Bar dataKey="contador" name="Veículos" radius={[0, 4, 4, 0]} barSize={20}>
                   {companyChart.map((entry, index) => <Cell key={entry.fullName} fill={index === 0 ? theme.brand : palette[1]} />)}
@@ -330,7 +333,7 @@ export function AnalyticsCharts({ tags, vehicles, companies, categories, schedul
                   {serviceTypes.map((entry, index) => <Cell key={entry.name} fill={palette[index % palette.length]} />)}
                 </Pie>
                 <Tooltip contentStyle={tooltip} itemStyle={tooltipItem} />
-                <Legend verticalAlign="bottom" height={36} iconSize={8} wrapperStyle={{ fontSize: 11, fontWeight: 700, paddingTop: 10, color: theme.contentMuted }} />
+                <Legend verticalAlign="bottom" height={36} iconSize={8} formatter={value => <span style={{ color: theme.content }}>{value}</span>} wrapperStyle={{ fontSize: 11, fontWeight: 700, paddingTop: 10, color: theme.contentMuted }} />
               </PieChart>
             </ResponsiveContainer>
           </ChartCard>
