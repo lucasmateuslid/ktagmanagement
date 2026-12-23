@@ -26,10 +26,13 @@ import { displayTagSerial, tagTypeLabel } from './tags/utils/tagForm';
 import { summarizeImport, rowStatusLabel, type ImportRowResult } from './tags/utils/importSummary';
 import { isTraccarTagModel } from '@ktag/shared';
 import { SegmentedControl, type SegmentedOption } from '../components/ui';
+import { ReadStatusAlert } from '../components/ReadStatusAlert';
+import { useReadHealth } from '../lib/readHealth';
 import { authenticatedFetch, readApiResponse } from '../services/authenticatedFetch';
 import { hasPermission, PERMISSIONS } from '../utils/permissions';
 
 const MotionDiv = motion.div as any;
+const TAG_READ_SOURCES = ['tags', 'vehicles'] as const;
 const batteryUsageLabel = (tag: Tag) => {
   if (!tag.batteryStartedAt) return 'Aguardando comunicação';
   const days = Math.max(0, Math.floor((Date.now() - tag.batteryStartedAt) / 86_400_000));
@@ -155,6 +158,10 @@ export const Tags = () => {
 
   const [searchTerm, setSearchTerm] = useState('');
   const [isLoading, setIsLoading] = useState(true);
+  const readHealth = useReadHealth(TAG_READ_SOURCES);
+  const emptyTagsText = readHealth.failed.includes('tags') && tags.length === 0
+    ? 'Não foi possível carregar os equipamentos.'
+    : 'Nenhum equipamento encontrado.';
   const fileInputRef = useRef<HTMLInputElement>(null);
   const massActionMenuRef = useRef<HTMLDivElement>(null);
   const { t } = useLanguage();
@@ -366,7 +373,7 @@ export const Tags = () => {
         const promises = Array.from(selectedTags).map(async (id: string) => {
             const tag = tags.find(t => t.id === id);
             if (tag) {
-                await storage.saveTag({ ...tag, type: newType });
+                await storage.updateTagFields(tag.id, { type: newType });
             }
         });
         await Promise.all(promises);
@@ -408,7 +415,7 @@ export const Tags = () => {
       const success = await xadtagService.activate(tag);
       if (success) {
         addNotification('success', 'Ativação XADTAG', 'Comando enviado.');
-        await storage.saveTag({ ...tag, isActivated: true });
+        await storage.updateTagFields(tag.id, { isActivated: true });
         loadData();
       } else {
         addNotification('error', 'Erro', 'Falha na ativação.');
@@ -423,10 +430,9 @@ export const Tags = () => {
     
     if (result.traqcareId) {
       // Salva o ID descoberto independente de sucesso na ativação
-      await storage.saveTag({ 
-        ...tag, 
+      await storage.updateTagFields(tag.id, {
         traqcareId: result.traqcareId,
-        isActivated: result.success 
+        isActivated: result.success
       });
       loadData();
     }
@@ -725,6 +731,8 @@ export const Tags = () => {
             </button>}
         </div>
       </div>
+
+      <ReadStatusAlert sources={TAG_READ_SOURCES} onRetry={loadData} />
 
       {/* STATS DASHBOARD */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -1045,7 +1053,7 @@ export const Tags = () => {
                       {filteredTags.length === 0 && (
                         <tr>
                           <td colSpan={7} className="p-8 text-center text-zinc-500 text-sm">
-                            Nenhum equipamento encontrado.
+                            {emptyTagsText}
                           </td>
                         </tr>
                       )}
@@ -1074,7 +1082,7 @@ export const Tags = () => {
                 </>
             ) : filteredTags.length === 0 ? (
                 <div className="p-8 text-center text-zinc-500 text-sm">
-                    Nenhum equipamento encontrado.
+                    {emptyTagsText}
                 </div>
             ) : (
                 filteredTags.map((tag) => {

@@ -4,6 +4,9 @@ import { Technician, Schedule } from '../types';
 import { useAuth } from '../contexts/AuthContext';
 import { DollarSign, Search, Filter, FileText, CheckCircle, AlertTriangle } from 'lucide-react';
 import { TechnicianFinancialDetailsModal } from '../components/TechnicianFinancialDetailsModal';
+import { ReadStatusAlert } from '../components/ReadStatusAlert';
+
+const FINANCIAL_READ_SOURCES = ['technicians', 'schedules'] as const;
 
 export const TechnicianFinancials = () => {
   const [technicians, setTechnicians] = useState<Technician[]>([]);
@@ -87,6 +90,8 @@ export const TechnicianFinancials = () => {
       <h1 className="text-3xl font-display font-black text-zinc-900 dark:text-white uppercase tracking-tighter mb-8">
         Gestão Financeira de Técnicos
       </h1>
+
+      <ReadStatusAlert sources={FINANCIAL_READ_SOURCES} onRetry={() => fetchData()} />
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {financialData.map(tech => (
