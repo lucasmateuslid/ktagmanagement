@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { canPromotePosition, canPromoteVehiclePosition, distanceBetweenPositionsMeters, positionAgeMinutes, shouldPersistPosition, validPosition } from './currentPosition.js';
+import { canPromotePosition, canPromoteVehiclePosition, distanceBetweenPositionsMeters, positionAgeMinutes, shouldPersistPosition, storedSourcePosition, summarizeVehiclePositions, validPosition } from './currentPosition.js';
 
 const now = 1_800_000_000_000;
 const current = { id: 'p1', tagId: 'tag-a', timestamp: now - 60_000, lat: -8.05, lon: -34.9 };
@@ -34,4 +34,38 @@ test('persists only after the time or distance threshold is reached', () => {
   assert.equal(shouldPersistPosition(previous, nearby, 1_000, 301_000, 300_000, 30), true);
   assert.ok(Math.abs(distanceBetweenPositionsMeters(previous, { ...previous, lat: -8.001, lon: -35 }) - 111) < 1);
   assert.equal(shouldPersistPosition(previous, { ...previous, lat: -8.001 }, 1_000, 2_000, 300_000, 30), true);
+});
+
+test('same-instant tie between tag and tracker: the tracker wins, never the other way around', () => {
+  const tagPoint = { ...current, id: 'tag-point', tagId: 'tag-a', timestamp: now - 10_000 };
+  const trackerPoint = { ...current, id: 'tracker-point', tagId: 'tracker:tracker-a', timestamp: now - 10_000 };
+  assert.equal(canPromoteVehiclePosition('tag-a', 'tracker-a', trackerPoint, tagPoint, now), true);
+  assert.equal(canPromoteVehiclePosition('tag-a', 'tracker-a', tagPoint, trackerPoint, now), false);
+  // Repetir o mesmo ponto continua idempotente; ponto diferente no mesmo instante e na mesma fonte não troca.
+  assert.equal(canPromoteVehiclePosition('tag-a', 'tracker-a', trackerPoint, trackerPoint, now), true);
+  assert.equal(canPromoteVehiclePosition('tag-a', 'tracker-a', { ...trackerPoint, lon: -35 }, trackerPoint, now), false);
+  assert.equal(canPromoteVehiclePosition('tag-a', 'tracker-a', { ...tagPoint, timestamp: tagPoint.timestamp - 1 }, trackerPoint, now), false);
+});
+
+test('storedSourcePosition only accepts the point of that equipment, that vehicle and the current link', () => {
+  const stored = { ...current, vehicleId: 'v1' };
+  assert.deepEqual(storedSourcePosition(stored, { sourceId: 'tag-a', vehicleId: 'v1' }, now), stored);
+  assert.equal(storedSourcePosition(stored, { sourceId: 'tag-b', vehicleId: 'v1' }, now), null, 'another equipment');
+  assert.equal(storedSourcePosition(stored, { sourceId: 'tag-a', vehicleId: 'v2' }, now), null, 'another vehicle');
+  assert.equal(storedSourcePosition({ ...stored, lat: 0, lon: 0 }, { sourceId: 'tag-a', vehicleId: 'v1' }, now), null, 'invalid');
+  assert.equal(storedSourcePosition(stored, { sourceId: 'tag-a', vehicleId: 'v1', linkedAt: now }, now), null, 'before the current link');
+  assert.deepEqual(storedSourcePosition(current, { sourceId: 'tag-a', vehicleId: 'v1' }, now), current, 'no vehicleId stored is accepted');
+  assert.equal(storedSourcePosition(undefined, { sourceId: 'tag-a', vehicleId: 'v1' }, now), null);
+});
+
+test('summarizeVehiclePositions picks the newest source and reports divergence', () => {
+  const tag = { ...current, timestamp: now - 20_000 };
+  const tracker = { ...current, id: 't', tagId: 'tracker:tracker-a', timestamp: now - 10_000, lat: current.lat + 0.002 };
+  const both = summarizeVehiclePositions(tag, tracker, now);
+  assert.equal(both.current, 'tracker');
+  assert.equal(both.divergence.state, 'diverged');
+  assert.equal(summarizeVehiclePositions(tag, null, now).current, 'tag');
+  assert.equal(summarizeVehiclePositions(tag, null, now).divergence.state, 'single');
+  assert.equal(summarizeVehiclePositions(null, null, now).current, null);
+  assert.equal(summarizeVehiclePositions({ ...tag, timestamp: now - 10_000 }, { ...tracker, lat: tag.lat }, now).divergence.state, 'aligned');
 });

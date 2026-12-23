@@ -538,3 +538,4 @@ export * from './communication';
 export * from './guardian';
 export * from './chip';
 export * from './scheduling';
+export * from './positionSources';

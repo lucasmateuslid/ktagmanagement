@@ -1,12 +1,12 @@
 import { Router } from 'express';
-import { isTraccarTagModel } from '@ktag/shared';
+import { isTraccarTagModel, newestPosition, trackerPositionId } from '@ktag/shared';
 import rateLimit from 'express-rate-limit';
 import { FieldPath, FieldValue } from 'firebase-admin/firestore';
 import { createHmac } from 'node:crypto';
 import { requireAuth, requirePermission } from '../middleware/auth.js';
 import { adminDb } from '../services/firebaseAdmin.js';
 import { traccarClient } from '../services/traccarClient.js';
-import { canPromoteVehiclePosition, validPosition } from '../services/currentPosition.js';
+import { canPromoteVehiclePosition, storedSourcePosition, summarizeVehiclePositions, validPosition } from '../services/currentPosition.js';
 import { xadTagService } from '../services/xadtagService.js';
 import { xadTagRepository } from '../repositories/xadtagRepository.js';
 import { cachedSearch, cacheSearch, invalidateVehicleCache, vehicleLists } from '../services/vehicleListCache.js';
@@ -356,61 +356,132 @@ const historyLimiter = rateLimit({
   },
 });
 
+/** Resultado de atualizar UMA fonte de posição (tag ou rastreador) de um veículo. */
+interface SourcePositionResult {
+  point: any;
+  status: 'updated' | 'unchanged' | 'no_response' | 'error' | 'stored';
+  degraded: boolean;
+  error?: string;
+  errorCode?: string | null;
+}
+const positionError = (status: number, message: string, errorCode: string) => Object.assign(new Error(message), { status, errorCode });
+
+/** Rastreador do veículo: consulta o Traccar, grava e promove. `null` quando o veículo não tem rastreador utilizável. */
+async function refreshTrackerSource(tid: string, doc: FirebaseFirestore.DocumentSnapshot): Promise<SourcePositionResult | null> {
+  const trackerId = String(doc.get('trackerId') || '');
+  if (!trackerId) return null;
+  const tracker = await adminDb.doc(`tenants/${tid}/trackers/${trackerId}`).get();
+  const deviceId = tracker.get('traccarDeviceId');
+  if (!tracker.exists || tracker.get('vehicleId') !== doc.id || !Number.isInteger(deviceId)) return null;
+  const sourceId = trackerPositionId(trackerId);
+  const stored = () => { const previous = tracker.get('lastPosition'); return previous?.tagId === sourceId && previous?.vehicleId === doc.id && validPosition(previous) ? previous : null; };
+  try {
+    const raw = await traccarClient.getLatestPositionForDevice(deviceId);
+    if (raw && raw.deviceId === deviceId && raw.valid !== false) {
+      const point = defined(toLocation(doc.id, sourceId, 'traccar', raw));
+      if (validPosition(point as any)) {
+        const updated = await adminDb.runTransaction(async tx => {
+          const [freshTracker, freshVehicle] = await Promise.all([tx.get(tracker.ref), tx.get(doc.ref)]);
+          if (freshTracker.get('traccarDeviceId') !== deviceId || freshTracker.get('vehicleId') !== doc.id || freshVehicle.get('trackerId') !== trackerId
+            || Number(point.timestamp) <= Number(freshTracker.get('lastPosition.timestamp') || 0)) return false;
+          tx.update(tracker.ref, { lastPosition: point, lastPositionUpdatedAt: Date.now() });
+          if (canPromoteVehiclePosition(freshVehicle.get('tagId'), freshVehicle.get('trackerId'), point as any, freshVehicle.get('lastPosition')))
+            tx.update(doc.ref, { lastPosition: point, lastPositionUpdatedAt: Date.now() });
+          return true;
+        });
+        const previous = stored();
+        const current = !updated && previous && previous.timestamp > point.timestamp ? previous : point;
+        return { point: current, status: updated ? 'updated' : 'unchanged', degraded: false };
+      }
+    }
+    const previous = stored();
+    if (previous) return { point: previous, status: 'no_response', degraded: true, error: 'Rastreador sem nova resposta; exibindo a última posição conhecida.' };
+    throw positionError(404, 'Rastreador sem posição válida no Traccar.', 'POSITION_NOT_FOUND');
+  } catch (error) {
+    if ((error as { errorCode?: string }).errorCode === 'POSITION_NOT_FOUND') throw error;
+    const previous = stored();
+    if (previous) return { point: previous, status: 'error', degraded: true, error: 'Traccar indisponível; exibindo a última posição conhecida.' };
+    throw error;
+  }
+}
+
+/**
+ * Tag do veículo. XADTAG/H-TAG: consulta o Traccar, grava e promove. Outro modelo (K-TAG): só é aceito quando o veículo
+ * TAMBÉM tem rastreador (`optional`), e então vale a última posição gravada da tag; sozinho continua sendo erro 422.
+ */
+async function refreshTagSource(tid: string, doc: FirebaseFirestore.DocumentSnapshot, optional: boolean): Promise<SourcePositionResult | null> {
+  const tagId = String(doc.get('tagId') || '');
+  if (!tagId) return null;
+  const tag = await adminDb.doc(`tenants/${tid}/tags/${tagId}`).get();
+  if (!tag.exists || !isTraccarTagModel(tag.get('type'))) {
+    if (!optional) throw positionError(422, 'A tag vinculada não é XADTAG/H-TAG.', 'POSITION_UNAVAILABLE');
+    const point = storedSourcePosition(tag.get('lastPosition'), { sourceId: tagId, vehicleId: doc.id, linkedAt: doc.get('trackingLinkedAt') });
+    return point ? { point, status: 'stored', degraded: true } : null;
+  }
+  const deviceId = tag.get('traccarDeviceId');
+  if (!Number.isInteger(deviceId)) { if (optional) return null; throw positionError(409, 'XADTAG sem traccarDeviceId válido.', 'POSITION_UNAVAILABLE'); }
+  try {
+    const tracked = await coalescedPosition(`${tid}:${deviceId}`, async () => { const raw = await traccarClient.getLatestPositionForDevice(deviceId); if (!raw || raw.deviceId !== deviceId || raw.valid === false) throw new Error('POSITION_NOT_FOUND'); return xadTagService.resolvePosition(raw); });
+    const point = defined(toLocation(doc.id, tagId, 'traccar', tracked));
+    await xadTagRepository.persistPosition({ id: tag.id, ...tag.data() } as any, tracked);
+    if (!validPosition(point)) throw new Error('Traccar retornou posição inválida.');
+    await adminDb.runTransaction(async tx => { const current = await tx.get(doc.ref); if (canPromoteVehiclePosition(current.get('tagId'), current.get('trackerId'), point, current.get('lastPosition'))) tx.update(doc.ref, { lastPosition: point, lastPositionUpdatedAt: Date.now() }); });
+    return { point, status: 'updated', degraded: false, errorCode: null };
+  } catch (error) {
+    const fallback = storedSourcePosition(tag.get('lastPosition'), { sourceId: tagId, vehicleId: doc.id, linkedAt: doc.get('trackingLinkedAt') })
+      || (doc.get('lastPosition')?.tagId === tagId ? doc.get('lastPosition') : null);
+    if (fallback) return { point: { ...fallback, provider: 'traccar' }, status: 'error', degraded: true, errorCode: 'TRACCAR_UNAVAILABLE' };
+    throw error;
+  }
+}
+
+const sourcePayload = (result: SourcePositionResult) => ({ ...result.point, status: result.status, degraded: result.degraded, ...(result.error ? { error: result.error } : {}), ...(result.errorCode !== undefined ? { errorCode: result.errorCode } : {}) });
+
+/**
+ * Atualiza as fontes do veículo (rastreador e/ou tag). `data` é a posição atual (a mais recente das duas; empate: rastreador)
+ * e `sources` traz cada fonte com o próprio `tagId`, para quem quiser mostrar as duas.
+ */
 vehiclesRouter.get('/:vehicleId/position', async (req, res) => {
   try {
     const { tid, doc } = await authorizedVehicle(req);
-    const trackerId = String(doc.get('trackerId') || '');
-    if (trackerId) {
-      const tracker = await adminDb.doc(`tenants/${tid}/trackers/${trackerId}`).get();
-      const deviceId = tracker.get('traccarDeviceId');
-      if (tracker.exists && tracker.get('vehicleId') === doc.id && Number.isInteger(deviceId)) {
-        try {
-          const raw = await traccarClient.getLatestPositionForDevice(deviceId);
-          if (raw && raw.deviceId === deviceId && raw.valid !== false) {
-            const point = defined(toLocation(doc.id, `tracker:${trackerId}`, 'traccar', raw));
-            if (validPosition(point as any)) {
-              const updated = await adminDb.runTransaction(async tx => {
-                const [freshTracker, freshVehicle] = await Promise.all([tx.get(tracker.ref), tx.get(doc.ref)]);
-                if (freshTracker.get('traccarDeviceId') !== deviceId || freshTracker.get('vehicleId') !== doc.id || freshVehicle.get('trackerId') !== trackerId
-                  || Number(point.timestamp) <= Number(freshTracker.get('lastPosition.timestamp') || 0)) return false;
-                tx.update(tracker.ref, { lastPosition: point, lastPositionUpdatedAt: Date.now() });
-                if (canPromoteVehiclePosition(freshVehicle.get('tagId'), freshVehicle.get('trackerId'), point as any, freshVehicle.get('lastPosition')))
-                  tx.update(doc.ref, { lastPosition: point, lastPositionUpdatedAt: Date.now() });
-                return true;
-              });
-              const previous = tracker.get('lastPosition');
-              const current = !updated && previous?.tagId === `tracker:${trackerId}` && previous?.vehicleId === doc.id
-                && validPosition(previous) && previous.timestamp > point.timestamp ? previous : point;
-              return res.set('Cache-Control', 'no-store').json({ ok: true, data: { ...current, status: updated ? 'updated' : 'unchanged', degraded: false } });
-            }
-          }
-          const previous = tracker.get('lastPosition');
-          if (previous?.tagId === `tracker:${trackerId}` && previous?.vehicleId === doc.id && validPosition(previous))
-            return res.set('Cache-Control', 'no-store').json({ ok: true, data: { ...previous, status: 'no_response', degraded: true, error: 'Rastreador sem nova resposta; exibindo a última posição conhecida.' } });
-          return res.status(404).json({ ok: false, error: 'Rastreador sem posição válida no Traccar.', errorCode: 'POSITION_NOT_FOUND' });
-        } catch (error) {
-          const previous = tracker.get('lastPosition');
-          if (previous?.tagId === `tracker:${trackerId}` && previous?.vehicleId === doc.id && validPosition(previous))
-            return res.set('Cache-Control', 'no-store').json({ ok: true, data: { ...previous, status: 'error', degraded: true, error: 'Traccar indisponível; exibindo a última posição conhecida.' } });
-          throw error;
-        }
-      }
+    const hasTracker = Boolean(doc.get('trackerId'));
+    const [trackerRun, tagRun] = await Promise.allSettled([refreshTrackerSource(tid, doc), refreshTagSource(tid, doc, hasTracker)]);
+    const tracker = trackerRun.status === 'fulfilled' ? trackerRun.value : null;
+    const tag = tagRun.status === 'fulfilled' ? tagRun.value : null;
+    if (!tracker && !tag) {
+      const failure = [trackerRun, tagRun].find((run): run is PromiseRejectedResult => run.status === 'rejected');
+      if (failure) throw failure.reason;
+      return res.status(409).json({ ok: false, error: 'Veículo sem equipamento com posição.' });
     }
-    const tagId = String(doc.get('tagId') || ''); if (!tagId) return res.status(409).json({ ok: false, error: 'Veículo sem equipamento com posição.' });
-    const tag = await adminDb.doc(`tenants/${tid}/tags/${tagId}`).get(); if (!tag.exists || !isTraccarTagModel(tag.get('type'))) return res.status(422).json({ ok: false, error: 'A tag vinculada não é XADTAG/H-TAG.' });
-    const deviceId = tag.get('traccarDeviceId'); if (!Number.isInteger(deviceId)) return res.status(409).json({ ok: false, error: 'XADTAG sem traccarDeviceId válido.' });
-    try {
-      const tracked = await coalescedPosition(`${tid}:${deviceId}`, async () => { const raw = await traccarClient.getLatestPositionForDevice(deviceId); if (!raw || raw.deviceId !== deviceId || raw.valid === false) throw new Error('POSITION_NOT_FOUND'); return xadTagService.resolvePosition(raw); });
-      const point = defined(toLocation(doc.id, tagId, 'traccar', tracked));
-      await xadTagRepository.persistPosition({ id: tag.id, ...tag.data() } as any, tracked);
-      if (!validPosition(point)) throw new Error('Traccar retornou posição inválida.');
-      await adminDb.runTransaction(async tx => { const current = await tx.get(doc.ref); if (canPromoteVehiclePosition(current.get('tagId'), current.get('trackerId'), point, current.get('lastPosition'))) tx.update(doc.ref, { lastPosition: point, lastPositionUpdatedAt: Date.now() }); });
-      res.json({ ok: true, data: { ...point, degraded: false, errorCode: null } });
-    } catch (error) {
-      const fallback = doc.get('lastPosition'); if (fallback && fallback.tagId === tagId) return res.json({ ok: true, data: { ...fallback, degraded: true, provider: 'traccar', errorCode: 'TRACCAR_UNAVAILABLE' } });
-      throw error;
-    }
-  } catch (error: any) { res.status(error.status || 502).json({ ok: false, error: error.message || 'Falha ao consultar posição.', errorCode: 'POSITION_UNAVAILABLE' }); }
+    const chosen = tracker && newestPosition(tag?.point, tracker.point) === tracker.point ? tracker : tag!;
+    res.set('Cache-Control', 'no-store').json({ ok: true, data: {
+      ...sourcePayload(chosen), sources: { tag: tag && sourcePayload(tag), tracker: tracker && sourcePayload(tracker) },
+    } });
+  } catch (error: any) { res.status(error.status || 502).json({ ok: false, error: error.message || 'Falha ao consultar posição.', errorCode: error.errorCode || 'POSITION_UNAVAILABLE' }); }
+});
+
+/**
+ * Posição GRAVADA de cada fonte, sem consultar o Traccar nem gravar nada (a ficha pode abrir quantas vezes quiser).
+ * `current` diz qual das duas é a posição atual e `divergence` compara as duas.
+ */
+vehiclesRouter.get('/:vehicleId/positions', async (req, res) => {
+  try {
+    const { tid, doc } = await authorizedVehicle(req);
+    const tagId = String(doc.get('tagId') || ''); const trackerId = String(doc.get('trackerId') || '');
+    const [tagDoc, trackerDoc] = await Promise.all([
+      tagId ? adminDb.doc(`tenants/${tid}/tags/${tagId}`).get() : null,
+      trackerId ? adminDb.doc(`tenants/${tid}/trackers/${trackerId}`).get() : null,
+    ]);
+    const tagPoint = tagDoc?.exists ? storedSourcePosition(tagDoc.get('lastPosition'), { sourceId: tagId, vehicleId: doc.id, linkedAt: doc.get('trackingLinkedAt') }) : null;
+    const trackerPoint = trackerDoc?.exists && trackerDoc.get('vehicleId') === doc.id
+      ? storedSourcePosition(trackerDoc.get('lastPosition'), { sourceId: trackerPositionId(trackerId), vehicleId: doc.id }) : null;
+    const summary = summarizeVehiclePositions(tagPoint, trackerPoint);
+    res.set('Cache-Control', 'no-store').json({ ok: true, data: {
+      tag: tagId ? { equipmentId: tagId, position: tagPoint } : null,
+      tracker: trackerId ? { equipmentId: trackerId, position: trackerPoint } : null,
+      current: summary.current, divergence: summary.divergence,
+    } });
+  } catch (error: any) { res.status(error.status || 500).json({ ok: false, error: error.message || 'Falha ao consultar posições.', errorCode: 'POSITIONS_UNAVAILABLE' }); }
 });
 
 vehiclesRouter.get('/:vehicleId/history', historyLimiter, async (req, res) => {
