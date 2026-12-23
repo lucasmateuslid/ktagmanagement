@@ -7,7 +7,7 @@ export type AlertTone = 'info' | 'success' | 'warning' | 'danger';
 export interface AlertProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'title'> {
   tone?: AlertTone;
   title?: React.ReactNode;
-  /** Ação à direita (ex.: <Button size="sm" variant="outline">Tentar de novo</Button>). */
+  /** Ação à direita; no celular, abaixo do texto (ex.: <Button size="sm" variant="outline">Tentar de novo</Button>). */
   action?: React.ReactNode;
   /** Mostra o botão de dispensar. */
   onDismiss?: () => void;
@@ -34,11 +34,14 @@ export function Alert({ tone = 'info', title, action, onDismiss, className, chil
       {...props}
     >
       <Icon size={18} aria-hidden className={cn('mt-0.5 shrink-0', cfg.iconClass)} />
-      <div className="min-w-0 flex-1">
-        {title && <p className="font-medium text-fg-1">{title}</p>}
-        {children && <div className={cn('text-fg-2', title && 'mt-0.5')}>{children}</div>}
+      {/* No celular a ação vai para baixo do texto; ao lado, ela o espremeria numa coluna estreita. */}
+      <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-start">
+        <div className="min-w-0 sm:flex-1">
+          {title && <p className="font-medium text-fg-1">{title}</p>}
+          {children && <div className={cn('text-fg-2', title && 'mt-0.5')}>{children}</div>}
+        </div>
+        {action && <div className="shrink-0">{action}</div>}
       </div>
-      {action && <div className="shrink-0">{action}</div>}
       {onDismiss && (
         <button
           type="button"

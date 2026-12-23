@@ -30,6 +30,10 @@ import {
 } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { ReadStatusAlert } from '../components/ReadStatusAlert';
+import { useReadHealth } from '../lib/readHealth';
+
+const AUDIT_READ_SOURCES = ['audit_logs'] as const;
 
 export const AuditLogs = () => {
   const { isAdmin, user: currentUser, customRoles } = useAuth();
@@ -37,7 +41,9 @@ export const AuditLogs = () => {
   const canViewAudit = hasPermission(currentUser, customRoles || [], PERMISSIONS.AUDIT);
   const [logs, setLogs] = useState<AuditLog[]>([]);
   const [loading, setLoading] = useState(true);
-  
+  const readHealth = useReadHealth(AUDIT_READ_SOURCES);
+  const auditFailed = readHealth.failed.includes('audit_logs') && logs.length === 0;
+
   // States para filtros e visualização
   const [searchTerm, setSearchTerm] = useState('');
   const [filterAction, setFilterAction] = useState<string>('ALL');
@@ -172,7 +178,9 @@ export const AuditLogs = () => {
           </div>
        </div>
 
-       {/* FILTROS REFINADOS */}
+       <ReadStatusAlert sources={AUDIT_READ_SOURCES} onRetry={loadData} />
+
+      {/* FILTROS REFINADOS */}
        <div className="bg-white dark:bg-zinc-900 p-4 rounded-[28px] border border-zinc-100 dark:border-zinc-800 shadow-sm space-y-4">
           <div className="flex flex-col xl:flex-row gap-3">
              <div className="relative flex-1">
@@ -227,7 +235,7 @@ export const AuditLogs = () => {
           {loading ? (
              <div className="py-20 text-center text-zinc-400"><RefreshCw className="animate-spin inline-block mr-2" /> Carregando logs...</div>
           ) : currentItems.length === 0 ? (
-             <div className="p-8 text-center text-zinc-400 font-bold uppercase text-xs border-2 border-dashed border-zinc-800 rounded-xl">Sem registros</div>
+             <div className="p-8 text-center text-zinc-400 font-bold uppercase text-xs border-2 border-dashed border-zinc-800 rounded-xl">{auditFailed ? 'Não foi possível carregar os registros.' : 'Sem registros'}</div>
           ) : (
              currentItems.map(log => (
                 <div key={log.id} className="bg-white dark:bg-zinc-900 p-5 rounded-[24px] border border-zinc-200 dark:border-zinc-800 shadow-sm relative overflow-hidden">
@@ -290,7 +298,7 @@ export const AuditLogs = () => {
                         <tr>
                             <td colSpan={5} className="px-8 py-20 text-center opacity-30 flex flex-col items-center gap-4">
                                 <Database size={48} />
-                                <span className="text-[10px] font-black uppercase tracking-widest">Nenhum registro encontrado</span>
+                                <span className="text-[10px] font-black uppercase tracking-widest">{auditFailed ? 'Não foi possível carregar os registros.' : 'Nenhum registro encontrado'}</span>
                             </td>
                         </tr>
                       ) : (

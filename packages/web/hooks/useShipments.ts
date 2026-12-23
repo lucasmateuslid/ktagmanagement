@@ -80,7 +80,7 @@ export const useInventory = () => {
     }
     if (type === 'tag') {
       const tag = tags.find((item) => item.id === id);
-      if (tag) await storage.saveTag({ ...tag, ...updates });
+      if (tag) await storage.updateTagFields(id, updates);
     } else {
       const tracker = trackers.find((item) => item.id === id);
       if (tracker) await storage.saveTracker({ ...tracker, ...updates, updatedAt: Date.now() });

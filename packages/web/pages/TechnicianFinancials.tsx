@@ -4,6 +4,9 @@ import { Technician, Schedule } from '../types';
 import { useAuth } from '../contexts/AuthContext';
 import { DollarSign, Search, Filter, FileText, CheckCircle, AlertTriangle } from 'lucide-react';
 import { TechnicianFinancialDetailsModal } from '../components/TechnicianFinancialDetailsModal';
+import { ReadStatusAlert } from '../components/ReadStatusAlert';
+
+const FINANCIAL_READ_SOURCES = ['technicians', 'schedules'] as const;
 
 export const TechnicianFinancials = () => {
   const [technicians, setTechnicians] = useState<Technician[]>([]);
@@ -15,13 +18,19 @@ export const TechnicianFinancials = () => {
 
   const fetchData = async (background = false) => {
     if (!background) setLoading(true);
-    const [techs, scheds] = await Promise.all([
-      storage.getTechnicians(),
-      storage.getSchedules(user?.role || 'admin', user?.id || '')
-    ]);
-    setTechnicians(techs);
-    setSchedules(scheds);
-    if (!background) setLoading(false);
+    try {
+      const [techs, scheds] = await Promise.all([
+        storage.getTechnicians(),
+        storage.getSchedules(user?.role || 'admin', user?.id || '')
+      ]);
+      setTechnicians(techs);
+      setSchedules(scheds);
+    } catch (error) {
+      // A leitura já ficou registrada como falha: o ReadStatusAlert mostra o aviso com "Tentar novamente".
+      console.error('Falha ao carregar o financeiro dos técnicos.', error);
+    } finally {
+      if (!background) setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -87,6 +96,8 @@ export const TechnicianFinancials = () => {
       <h1 className="text-3xl font-display font-black text-zinc-900 dark:text-white uppercase tracking-tighter mb-8">
         Gestão Financeira de Técnicos
       </h1>
+
+      <ReadStatusAlert sources={FINANCIAL_READ_SOURCES} onRetry={() => fetchData()} />
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {financialData.map(tech => (

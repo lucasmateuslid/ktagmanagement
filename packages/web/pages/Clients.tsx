@@ -29,6 +29,10 @@ import { Client } from '../types';
 import { useClients } from './clients/hooks/useClients';
 import { isCorrupted } from './clients/utils/clientForm';
 import { filterClients, getClientMetrics } from './clients/utils/clientMetrics';
+import { ReadStatusAlert } from '../components/ReadStatusAlert';
+import { useReadHealth } from '../lib/readHealth';
+
+const CLIENT_READ_SOURCES = ['clients', 'vehicles'] as const;
 
 // Zinc-900 do DS: cabeçalho das tabelas exportadas em PDF.
 const PDF_HEADER_COLOR: [number, number, number] = [24, 24, 27];
@@ -45,6 +49,8 @@ export const Clients = () => {
   const { addNotification } = useNotification();
   const { user: currentUser } = useAuth();
   const { clients, vehicles, loading, error, reload } = useClients();
+  const readHealth = useReadHealth(CLIENT_READ_SOURCES);
+  const clientsFailed = readHealth.failed.includes('clients');
 
   const [searchTerm, setSearchTerm] = useState('');
   const [accessFilter, setAccessFilter] = useState<AccessFilter>('all');
@@ -242,6 +248,8 @@ export const Clients = () => {
       </div>
       )}
 
+      <ReadStatusAlert sources={CLIENT_READ_SOURCES} onRetry={reload} />
+
       {error && (
         <div role="alert" className="flex items-center justify-between gap-4 rounded-xl border border-danger bg-danger/10 px-4 py-3 text-sm text-danger">
           <span>{error}</span>
@@ -264,7 +272,13 @@ export const Clients = () => {
             {Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} h={52} className="w-full" />)}
           </div>
         ) : filtered.length === 0 ? (
-          clients.length === 0 ? (
+          clients.length === 0 && clientsFailed ? (
+            <EmptyState
+              icon={<UserPlus size={22} aria-hidden />}
+              title="Não foi possível carregar os clientes."
+              description="Tente novamente pelo aviso acima."
+            />
+          ) : clients.length === 0 ? (
             <EmptyState
               icon={<UserPlus size={22} aria-hidden />}
               title="Nenhum cliente cadastrado"

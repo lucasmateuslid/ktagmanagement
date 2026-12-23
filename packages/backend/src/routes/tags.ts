@@ -8,6 +8,8 @@ import { encryptKtagSecret } from '../services/ktagSecrets.js';
 import { traccarClient, TraccarHttpError } from '../services/traccarClient.js';
 import { xadTagRepository } from '../repositories/xadtagRepository.js';
 import { traccarRealtimeService } from '../services/traccarRealtimeService.js';
+import { installationTypeAfterTagRemoval } from '../domain/installationType.js';
+import { invalidateVehicleCache } from '../services/vehicleListCache.js';
 import { normalizeKtagImei, reconcileKtagTraccar } from '../services/ktagTraccarService.js';
 
 export const tagsRouter = Router();
@@ -78,9 +80,11 @@ tagsRouter.delete('/:id', requirePermission('ACTION_TAGS_MANAGE', ['admin', 'mod
     }
     await adminDb.runTransaction(async tx => {
       const vehicleQuery = await tx.get(adminDb.collection(`tenants/${tid}/vehicles`).where('tagId', '==', ref.id).limit(1)); const vehicle = vehicleQuery.docs[0];
-      if (vehicle) { const assignmentId = String(vehicle.get('activeTrackingAssignmentId') || data.activeTrackingAssignmentId || ''); if (assignmentId) { const assignmentRef = adminDb.doc(`tenants/${tid}/tracking_assignments/${assignmentId}`); const assignment = await tx.get(assignmentRef); if (assignment.exists && assignment.get('endedAt') === null) tx.update(assignmentRef, { endedAt: now, endedBy: req.authUser!.uid, endReason: 'tag_deleted' }); } tx.update(vehicle.ref, { tagId: FieldValue.delete(), activeTrackingAssignmentId: null, lastPosition: FieldValue.delete(), updatedAt: now }); }
+      if (vehicle) { const assignmentId = String(vehicle.get('activeTrackingAssignmentId') || data.activeTrackingAssignmentId || ''); if (assignmentId) { const assignmentRef = adminDb.doc(`tenants/${tid}/tracking_assignments/${assignmentId}`); const assignment = await tx.get(assignmentRef); if (assignment.exists && assignment.get('endedAt') === null) tx.update(assignmentRef, { endedAt: now, endedBy: req.authUser!.uid, endReason: 'tag_deleted' }); } tx.update(vehicle.ref, { tagId: FieldValue.delete(), installationType: installationTypeAfterTagRemoval(vehicle.get('trackerId')), activeTrackingAssignmentId: null, trackingLinkedAt: FieldValue.delete(), lastPosition: FieldValue.delete(), updatedAt: now, updatedBy: req.authUser!.uid }); }
       tx.set(adminDb.collection(`tenants/${tid}/audit_logs`).doc(), { userId: req.authUser!.uid, action: 'DELETE', entity: 'Tag', entityId: ref.id, providerDeviceDeleted: Boolean(data.traccarDeviceId), timestamp: FieldValue.serverTimestamp() });
     });
+    // O veículo já mudou: limpa o cache antes dos passos seguintes, que podem falhar sem desfazer isso.
+    invalidateVehicleCache(tid);
     if (isTraccarTagModel(data.type) || isTraccarTagModel(data.equipmentType)) await xadTagRepository.remove({ id: ref.id, ...data } as any); else {
       await ref.delete();
       if (data.imei) {

@@ -35,6 +35,7 @@ const LiveMap = lazy(() => import('./pages/LiveMap').then(m => ({ default: m.Liv
 const Settings = lazy(() => import('./pages/Settings').then(m => ({ default: m.Settings })));
 const IntegrationsPage = lazy(() => import('./pages/settings/integrations/IntegrationsPage').then(m => ({ default: m.IntegrationsPage })));
 const IntegrationFormPage = lazy(() => import('./pages/settings/integrations/IntegrationFormPage').then(m => ({ default: m.IntegrationFormPage })));
+const UserFormPage = lazy(() => import('./pages/users/UserFormPage').then(m => ({ default: m.UserFormPage })));
 const Security = lazy(() => import('./pages/Security').then(m => ({ default: m.Security })));
 const Guardian = lazy(() => import('./pages/guardian/GuardianPage').then(m => ({ default: m.GuardianPage })));
 const GuardianTreatmentPage = lazy(() => import('./pages/guardian/GuardianTreatmentPage').then(m => ({ default: m.GuardianTreatmentPage })));
@@ -168,6 +169,9 @@ const TenantRoutes = () => (
       <Route path="/settings" element={<Settings />} />
       <Route path="/settings/integrations" element={<RoleProtectedRoute permission="ACTION_INTEGRATIONS_MANAGE"><IntegrationsPage /></RoleProtectedRoute>} />
       <Route path="/settings/integrations/:provider" element={<RoleProtectedRoute permission="ACTION_INTEGRATIONS_MANAGE"><IntegrationFormPage /></RoleProtectedRoute>} />
+      <Route path="/settings/users" element={<RoleProtectedRoute permission="ROUTE_SETTINGS_MODULE_USERS"><Users /></RoleProtectedRoute>} />
+      <Route path="/settings/users/new" element={<RoleProtectedRoute permission="ROUTE_SETTINGS_MODULE_USERS"><UserFormPage /></RoleProtectedRoute>} />
+      <Route path="/settings/users/:id/edit" element={<RoleProtectedRoute permission="ROUTE_SETTINGS_MODULE_USERS"><UserFormPage /></RoleProtectedRoute>} />
 
       {/* Agendamentos */}
       <Route path="/schedule/new" element={<RoleProtectedRoute module="scheduling" permission="ROUTE_SCHEDULE_NEW"><ScheduleRequest /></RoleProtectedRoute>} />

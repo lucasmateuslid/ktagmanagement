@@ -23,6 +23,10 @@ import { DetailsSheet } from './livemap/components/DetailsSheet';
 import { HistoryOverlay } from './livemap/components/HistoryOverlay';
 import { UpdateTagsModal } from '../components/UpdateTagsModal';
 import { storage } from '../services/storage';
+import { Alert, Button } from '../components/ui';
+import { ReadStatusAlert } from '../components/ReadStatusAlert';
+
+const FLEET_READ_SOURCES = ['tags', 'categories', 'clients'] as const;
 
 const INITIAL_NOW = Date.now();
 
@@ -68,7 +72,7 @@ export const LiveMap = () => {
   }, []);
 
   // 1. Data Layer
-  const { tags, vehicles, categories, clients } = useFleetData(user);
+  const { tags, vehicles, categories, clients, loadError, reload: reloadFleet } = useFleetData(user);
 
   // 2. Tracking Layer
   const { fleetLocations, refreshTag, injectLocations } = useFleetTracking(tags, vehicles);
@@ -190,7 +194,21 @@ export const LiveMap = () => {
 
   return (
     <div className="relative h-full w-full flex flex-col overflow-hidden bg-zinc-100 dark:bg-zinc-950 font-sans">
-      
+
+      {loadError && (
+        <div className="shrink-0 px-4 pt-3">
+          <Alert
+            tone="danger"
+            title="Frota indisponível"
+            action={<Button type="button" size="sm" variant="outline" onClick={() => reloadFleet()}>Tentar novamente</Button>}
+          >
+            {loadError}
+          </Alert>
+        </div>
+      )}
+
+      {!isClient && !loadError && <ReadStatusAlert sources={FLEET_READ_SOURCES} onRetry={reloadFleet} className="mx-4 mt-3 shrink-0" />}
+
       {!showHistoryList && !selectedTagId && isClient && <ClientFleetList
         vehicles={trackedVehicles}
         results={filteredList}

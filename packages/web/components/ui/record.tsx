@@ -28,9 +28,9 @@ export function RecordHeader({
   backLabel, onBack, eyebrow, title, subtitle, icon, badges, actions, onClose, divider, className,
 }: RecordHeaderProps) {
   return (
-    <header className={cn('flex items-start gap-4', divider && 'border-b border-line pb-6', className)}>
+    <header className={cn('flex items-start gap-4', actions && !onClose && 'flex-col sm:flex-row', divider && 'border-b border-line pb-6', className)}>
       {icon && <IconTile icon={icon} variant="accent" className="hidden sm:inline-flex" />}
-      <div className="min-w-0 flex-1">
+      <div className={cn('min-w-0 flex-1', actions && !onClose && 'w-full')}>
         <button
           type="button"
           onClick={onBack}

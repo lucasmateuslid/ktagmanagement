@@ -13,10 +13,14 @@ import {
   Badge, Button, ConfirmDialog, EmptyState, PageContainer, PageHeader, SearchBar, SegmentedControl, SkeletonRows, Switch,
 } from '../components/ui';
 import { buttonVariants } from '../components/ui/button';
+import { ReadStatusAlert } from '../components/ReadStatusAlert';
+import { useReadHealth } from '../lib/readHealth';
 import { cn } from '../lib/utils';
 import { TechnicianStatsModal } from './technicians/TechnicianStatsModal';
 import { providerLabel, attendsAtFixedPoint } from './technicians/utils/technicianForm';
 import { weeklyPlanFromRules, weekVagas, weeklyRuleId } from './technicians/utils/weeklyPlan';
+
+const TECHNICIAN_READ_SOURCES = ['technicians', 'schedules'] as const;
 
 type TypeFilter = 'all' | 'INTERNAL' | 'EXTERNAL' | 'EQUIPMENT_COMPANY' | 'MANAGEMENT_COMPANY';
 type StatusFilter = 'all' | 'active' | 'inactive';
@@ -51,6 +55,7 @@ export const Technicians = () => {
   const [busyId, setBusyId] = React.useState('');
 
   const userId = user?.id || '';
+  const readHealth = useReadHealth(TECHNICIAN_READ_SOURCES);
   const load = React.useCallback(async () => {
     try {
       const [techs, all] = await Promise.all([storage.getTechnicians(), storage.getSchedules('admin', userId)]);
@@ -116,6 +121,7 @@ export const Technicians = () => {
   };
 
   const total = technicians?.length || 0;
+  const technicianListFailed = readHealth.failed.includes('technicians') && total === 0;
 
   return (
     <PageContainer>
@@ -137,11 +143,18 @@ export const Technicians = () => {
         <p className="text-caption text-fg-2" aria-live="polite">{technicians ? `${filtered.length} de ${total} técnicos` : 'Carregando equipe…'}</p>
       </div>
 
-      {error && <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-danger-soft px-4 py-3 text-sm text-danger">{error}<Button variant="outline" size="sm" onClick={() => void load()}>Tentar de novo</Button></div>}
+      <ReadStatusAlert sources={TECHNICIAN_READ_SOURCES} onRetry={load} className="mt-4" />
+      {error && readHealth.ok && <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-danger-soft px-4 py-3 text-sm text-danger">{error}<Button variant="outline" size="sm" onClick={() => void load()}>Tentar de novo</Button></div>}
 
       <div className="mt-4">
         {!technicians ? (
           <SkeletonRows rows={5} cols={4} />
+        ) : filtered.length === 0 && technicianListFailed ? (
+          <EmptyState
+            icon={<Users size={22} aria-hidden />}
+            title="Não foi possível carregar a equipe."
+            description="Tente novamente pelo aviso acima."
+          />
         ) : filtered.length === 0 ? (
           <EmptyState
             icon={<Users size={22} aria-hidden />}

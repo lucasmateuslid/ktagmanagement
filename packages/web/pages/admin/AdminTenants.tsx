@@ -22,6 +22,8 @@ import { adminApi } from '../../services/adminApi';
 import { motion, AnimatePresence } from 'framer-motion';
 import { MODULE_CATALOG } from '../../../../constants/moduleCatalog';
 import { BUSINESS_MODULE_IDS } from '@ktag/shared';
+import { Alert } from '../../components/ui/alert';
+import { useToast } from '../../components/ui/toast';
 
 
 const PLAN_OPTIONS: SelectOption<'basic' | 'pro' | 'enterprise'>[] = [
@@ -44,8 +46,9 @@ export const AdminTenants = () => {
   const [filter, setFilter] = useState<TenantFilter>('all');
   const [includeDeleted, setIncludeDeleted] = useState(false);
 
-  const { tenants, loading, total } = useTenants({ filter, search, includeDeleted: includeDeleted || filter === 'deleted' });
+  const { tenants, loading, total, error: tenantsError } = useTenants({ filter, search, includeDeleted: includeDeleted || filter === 'deleted' });
   const { stats, loading: statsLoading, refresh: refreshStats } = useTenantsStats();
+  const { toast } = useToast();
 
   const [showCreate, setShowCreate] = useState(false);
   const [createdInfo, setCreatedInfo] = useState<CreatedInfo | null>(null);
@@ -58,14 +61,14 @@ export const AdminTenants = () => {
   const toggleActive = async (t: Tenant) => {
     setBusy({ slug: t.slug, action: 'toggle' });
     try { await adminApi.setTenantActive(t.slug, !(t.active !== false)); }
-    catch (e: any) { alert(`Falha: ${e?.message || e}`); }
+    catch (e: any) { toast.error('Não foi possível alterar a empresa.', e?.message || String(e)); }
     finally { setBusy(null); }
   };
 
   const refreshUsage = async (t: Tenant) => {
     setBusy({ slug: t.slug, action: 'usage' });
     try { await adminApi.getTenantUsage(t.slug); }
-    catch (e: any) { alert(`Falha: ${e?.message || e}`); }
+    catch (e: any) { toast.error('Não foi possível atualizar o uso da empresa.', e?.message || String(e)); }
     finally { setBusy(null); }
   };
 
@@ -81,6 +84,10 @@ export const AdminTenants = () => {
         visible={tenants.length}
         onNewTenant={() => setShowCreate(true)}
       />
+
+      {tenantsError && (
+        <Alert tone="danger" title="Não foi possível carregar as empresas">{tenantsError}</Alert>
+      )}
 
       <MetricsCards stats={stats} loading={statsLoading} onRefresh={refreshStats} />
 
@@ -98,6 +105,7 @@ export const AdminTenants = () => {
           <TenantsList
             tenants={tenants}
             loading={loading}
+            loadFailed={Boolean(tenantsError)}
             busy={busy}
             onToggleActive={toggleActive}
             onEditLimits={setEditingLimits}
@@ -377,11 +385,12 @@ interface ListActions {
 }
 
 const TenantsList = ({
-  tenants, loading, busy, ...actions
+  tenants, loading, busy, loadFailed, ...actions
 }: {
   tenants: Tenant[];
   loading: boolean;
   busy: { slug: string; action: string } | null;
+  loadFailed: boolean;
 } & ListActions) => {
   if (loading) {
     return (
@@ -395,7 +404,7 @@ const TenantsList = ({
     return (
       <div className="bg-zinc-900/40 border border-white/5 rounded-2xl p-10 text-center">
         <Building2 className="mx-auto mb-3 text-zinc-700" size={32} />
-        <p className="text-sm font-bold uppercase tracking-widest text-zinc-500">Nenhuma empresa no filtro atual</p>
+        <p className="text-sm font-bold uppercase tracking-widest text-zinc-500">{loadFailed ? 'Não foi possível carregar as empresas' : 'Nenhuma empresa no filtro atual'}</p>
       </div>
     );
   }

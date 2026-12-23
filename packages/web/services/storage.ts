@@ -10,9 +10,9 @@
 import { Tag, Tracker, SimCard, EquipmentSupplier, EquipmentPurchase, InventoryMovement, Vehicle, User, LocationHistory, AppSettings, Company, VehicleCategory, StolenRecord, Client, AuditLog, AppNotification, Schedule, Technician, Feedback, SystemUpdate, Shipment, ShippingAddress } from '../types';
 import { db, auth } from './firebase';
 import {
-  getDocs, addDoc, updateDoc, deleteDoc,
+  getDocs, addDoc, updateDoc, deleteDoc, deleteField,
   query, where, setDoc, getDoc, orderBy, limit, getDocsFromCache, onSnapshot,
-  CollectionReference, Query, writeBatch
+  CollectionReference, DocumentReference, Query, writeBatch
 } from 'firebase/firestore';
 import { tenantCollection, tenantDoc, systemDoc } from '../lib/firestore';
 import { activeTenant } from './activeTenant';
@@ -21,6 +21,9 @@ import { securityService } from './security';
 import { authenticatedFetch } from './authenticatedFetch';
 import { cachedFirestoreRead, invalidateFirestoreReadCache } from '../lib/firestoreReadCache';
 import { vehiclesList } from './vehiclesListApi';
+import { resilientRead } from '../lib/resilientRead';
+import { reportRead, classifySnapshot } from '../lib/readHealth';
+import { toFirestorePatch } from '../lib/firestorePatch';
 import {
   formatCpfCnpj,
   formatCPF,
@@ -232,24 +235,74 @@ interface ScheduleSubscription {
 }
 
 const scheduleSubscriptions = new Map<string, ScheduleSubscription>();
+/** Com internet, a cópia local chega antes do servidor: só vale avisar "desatualizado" se ele demorar mais que isto. */
+const STALE_SUBSCRIPTION_MS = 5_000;
 
-// Fetch resiliente: tenta server, cai para cache do SDK em caso de erro/offline.
+// Nome da coleção (último trecho do caminho), usado como "fonte" no registro de saúde das leituras.
+const collectionName = (col: CollectionReference): string => col.path.split('/').filter(Boolean).pop() || col.path;
+
+// Fetch resiliente: lê o servidor; se falhar, cai para a cópia local do SDK. Sempre devolve lista
+// e registra em readHealth como terminou. Falha e resposta offline não entram no cache de 45 s
+// (ver lib/resilientRead.ts), então uma nova tentativa lê o servidor de novo.
 const fetchResilient = async (col: CollectionReference) => {
   if (!db) return [];
-  return cachedFirestoreRead(`collection:${col.path}`, async () => {
-    try {
+  const toRows = (snap: { docs: { data: () => Record<string, any>; id: string }[] }) => snap.docs.map(d => ({ ...d.data(), id: d.id }));
+  return resilientRead({
+    key: `collection:${col.path}`,
+    source: collectionName(col),
+    readServer: async () => {
       const snap = await getDocs(col);
-      return snap.docs.map(d => ({ ...d.data(), id: d.id }));
-    } catch (e) {
-      try {
-        const snap = await getDocsFromCache(col);
-        return snap.docs.map(d => ({ ...d.data(), id: d.id }));
-      } catch (cacheErr) {
-        return [];
-      }
-    }
+      return { rows: toRows(snap), fromCache: snap.metadata.fromCache };
+    },
+    readCache: async () => toRows(await getDocsFromCache(col)),
   });
 };
+
+// Leitura de um documento por id. Lança se não deu para ler (inclusive offline sem cópia local):
+// "null" só quando o servidor confirmou que o documento não existe.
+const readDocById = async (ref: DocumentReference): Promise<(Record<string, any> & { id: string }) | null> => {
+  const snap = await getDoc(ref);
+  if (snap.exists()) return { ...snap.data(), id: snap.id };
+  if (snap.metadata.fromCache) {
+    throw new Error('Sem conexão e sem cópia local deste registro: não dá para confirmar se ele existe.');
+  }
+  return null;
+};
+
+const presentVehicle = async (v: Vehicle): Promise<Vehicle> => ({
+  ...v,
+  plate: await encryption.decrypt(v.plate),
+  chassis: v.chassis ? await encryption.decrypt(v.chassis) : undefined,
+});
+
+const presentClient = async (c: Client): Promise<Client> => {
+  const cpf = await encryption.decrypt(c.cpf);
+  const phone = await encryption.decrypt(c.phone);
+  return {
+    ...c,
+    name: await encryption.decrypt(c.name),
+    cpf: formatCPF(cpf),
+    phone: formatPhone(phone),
+    email: c.email ? await encryption.decrypt(c.email) : undefined,
+    address: c.address ? await encryption.decrypt(c.address) : undefined,
+  };
+};
+
+const presentTag = async (t: Tag): Promise<Tag> => {
+  let imei = t.imei;
+  if (imei && imei.length > 30) {
+    try { imei = await encryption.decrypt(imei); } catch (e) { /* tag pode estar não-criptografada */ }
+  }
+  return {
+    ...t,
+    imei,
+    hashedAdvKey: t.hashedAdvKey ? await encryption.decrypt(t.hashedAdvKey) : undefined,
+    privateKey: t.privateKey ? await encryption.decrypt(t.privateKey) : undefined,
+  };
+};
+
+// Campos que o formulário de usuário pode limpar: `undefined` apaga o campo no documento.
+const USER_CLEARABLE_FIELDS = ['customRoleId', 'technicianId', 'cpf', 'phone', 'pixKey'] as const;
 
 export const storage = {
   // initEncryption / *SessionUser são no-ops de compat. Firebase Auth gerencia
@@ -362,7 +415,15 @@ export const storage = {
       };
       if (data.name) encryptedData.name = await encryption.encrypt(data.name);
       if (data.cpf) encryptedData.cpf = await encryption.encrypt(normalizeDigits(data.cpf, 11));
-      await updateDoc(userRef, cleanData(encryptedData as Record<string, any>));
+      const cleared = Object.fromEntries(
+        USER_CLEARABLE_FIELDS
+          .filter(field => Object.prototype.hasOwnProperty.call(data, field) && data[field] === undefined)
+          .map(field => [field, undefined]),
+      );
+      await updateDoc(userRef, {
+        ...cleanData(encryptedData as Record<string, any>),
+        ...toFirestorePatch(cleared, deleteField()),
+      });
       await storage.logAction(null, 'UPDATE', 'User', `Perfil atualizado: ${id}`, id);
     }
   },
@@ -387,18 +448,32 @@ export const storage = {
     // O backend entrega a lista já decifrada (cache no servidor + ETag). A leitura direta abaixo
     // fica só como reserva, para o caso de a API estar fora do ar.
     try {
-      return await vehiclesList.load();
+      const list = await vehiclesList.load();
+      reportRead(COLLECTIONS.VEHICLES, 'ok');
+      return list;
     } catch (error) {
       console.warn('Lista de veículos pela API indisponível; usando leitura direta.', error);
     }
     const raw = await fetchResilient(tenantCollection(COLLECTIONS.VEHICLES)) as Vehicle[];
     if (raw.length > 0) cache.set(COLLECTIONS.VEHICLES, raw);
     await encryption.waitReady();
-    return Promise.all(raw.map(async v => ({
-      ...v,
-      plate: await encryption.decrypt(v.plate),
-      chassis: v.chassis ? await encryption.decrypt(v.chassis) : undefined
-    })));
+    return Promise.all(raw.map(presentVehicle));
+  },
+
+  getVehicleById: async (id: string): Promise<Vehicle | null> => {
+    const raw = await readDocById(tenantDoc(COLLECTIONS.VEHICLES, id));
+    if (!raw) return null;
+    await encryption.waitReady();
+    return presentVehicle(raw as Vehicle);
+  },
+
+  // Grava só os campos do patch (nunca o documento inteiro, que reescreveria plate, chassi e índice de busca).
+  updateVehicleFields: async (id: string, patch: Partial<Pick<Vehicle, 'requiresTagReview' | 'tagReviewUrgentUntil'>>) => {
+    if (!db) return;
+    await updateDoc(tenantDoc(COLLECTIONS.VEHICLES, id), toFirestorePatch(patch, deleteField()));
+    vehiclesList.markStale();
+    invalidateFirestoreReadCache(`collection:${tenantCollection(COLLECTIONS.VEHICLES).path}`);
+    await storage.logAction(null, 'UPDATE', 'Vehicle', `Campos do veículo atualizados: ${Object.keys(patch).join(', ')}`, id);
   },
 
   saveVehicle: async (v: Vehicle) => {
@@ -457,7 +532,7 @@ export const storage = {
     return results;
   },
 
-  subscribeVehicles: (callback: (vehicles: Vehicle[]) => void) => {
+  subscribeVehicles: (callback: (vehicles: Vehicle[]) => void, onError?: (error: Error) => void) => {
     if (!db) return () => {};
     return onSnapshot(tenantCollection(COLLECTIONS.VEHICLES), async (snap) => {
       const raw = snap.docs.map(d => ({ ...d.data(), id: d.id })) as Vehicle[];
@@ -468,6 +543,9 @@ export const storage = {
         chassis: v.chassis ? await encryption.decrypt(v.chassis) : undefined
       })));
       callback(decrypted);
+    }, (error) => {
+      console.warn('Escuta de veículos encerrada.', error.code);
+      onError?.(error);
     });
   },
 
@@ -503,18 +581,14 @@ export const storage = {
     const raw = await fetchResilient(tenantCollection(COLLECTIONS.CLIENTS)) as Client[];
     if (raw.length > 0) cache.set(COLLECTIONS.CLIENTS, raw);
     await encryption.waitReady();
-    return Promise.all(raw.map(async c => {
-      const cpf = await encryption.decrypt(c.cpf);
-      const phone = await encryption.decrypt(c.phone);
-      return {
-        ...c,
-        name: await encryption.decrypt(c.name),
-        cpf: formatCPF(cpf),
-        phone: formatPhone(phone),
-        email: c.email ? await encryption.decrypt(c.email) : undefined,
-        address: c.address ? await encryption.decrypt(c.address) : undefined,
-      };
-    }));
+    return Promise.all(raw.map(presentClient));
+  },
+
+  getClientById: async (id: string): Promise<Client | null> => {
+    const raw = await readDocById(tenantDoc(COLLECTIONS.CLIENTS, id));
+    if (!raw) return null;
+    await encryption.waitReady();
+    return presentClient(raw as Client);
   },
 
   saveClient: async (c: Client) => {
@@ -554,18 +628,22 @@ export const storage = {
     const raw = await fetchResilient(tenantCollection(COLLECTIONS.TAGS)) as Tag[];
     if (raw.length > 0) cache.set(COLLECTIONS.TAGS, raw);
     await encryption.waitReady();
-    return Promise.all(raw.map(async t => {
-      let imei = t.imei;
-      if (imei && imei.length > 30) {
-        try { imei = await encryption.decrypt(imei); } catch (e) { /* tag pode estar não-criptografada */ }
-      }
-      return {
-        ...t,
-        imei,
-        hashedAdvKey: t.hashedAdvKey ? await encryption.decrypt(t.hashedAdvKey) : undefined,
-        privateKey: t.privateKey ? await encryption.decrypt(t.privateKey) : undefined
-      };
-    }));
+    return Promise.all(raw.map(presentTag));
+  },
+
+  getTagById: async (id: string): Promise<Tag | null> => {
+    const raw = await readDocById(tenantDoc(COLLECTIONS.TAGS, id));
+    if (!raw) return null;
+    await encryption.waitReady();
+    return presentTag(raw as Tag);
+  },
+
+  // As regras do Firestore proíbem alterar linked*/lastPosition/imei pelo navegador: por isso só o patch é enviado.
+  updateTagFields: async (id: string, patch: Partial<Pick<Tag, 'type' | 'isActivated' | 'traqcareId' | 'status' | 'shipmentId'>>) => {
+    if (!db) return;
+    await updateDoc(tenantDoc(COLLECTIONS.TAGS, id), toFirestorePatch(patch, deleteField()));
+    invalidateFirestoreReadCache(`collection:${tenantCollection(COLLECTIONS.TAGS).path}`);
+    await storage.logAction(null, 'UPDATE', 'Tag', `Campos da tag atualizados: ${Object.keys(patch).join(', ')}`, id);
   },
 
   subscribeTags: (callback: (tags: Tag[]) => void) => {
@@ -910,16 +988,23 @@ export const storage = {
 
   getAuditLogs: async (count = 100): Promise<AuditLog[]> => {
     if (!db) return [];
+    const q = query(tenantCollection(COLLECTIONS.AUDIT_LOGS), orderBy('timestamp', 'desc'), limit(count));
+    const data = await resilientRead<AuditLog>({
+      source: COLLECTIONS.AUDIT_LOGS,
+      readServer: async () => {
+        const snap = await getDocs(q);
+        return { rows: snap.docs.map(d => d.data() as AuditLog), fromCache: snap.metadata.fromCache };
+      },
+      readCache: async () => (await getDocsFromCache(q)).docs.map(d => d.data() as AuditLog),
+    });
     try {
-      const q = query(tenantCollection(COLLECTIONS.AUDIT_LOGS), orderBy('timestamp', 'desc'), limit(count));
-      const snap = await getDocs(q);
-      const data = snap.docs.map(d => d.data() as AuditLog);
       await encryption.waitReady();
-      return Promise.all(data.map(async log => ({
+      return await Promise.all(data.map(async log => ({
         ...log,
         details: await encryption.decrypt(log.details)
       })));
     } catch (e) {
+      reportRead(COLLECTIONS.AUDIT_LOGS, 'failed');
       return [];
     }
   },
@@ -957,8 +1042,41 @@ export const storage = {
     } else {
       q = tenantCollection(COLLECTIONS.SCHEDULES);
     }
-    const snap = await getDocs(q);
-    return snap.docs.map(d => presentScheduleContacts(d.data() as Schedule));
+    // Continua lançando em falha (os chamadores já tratam), mas registra o resultado para o aviso da tela.
+    try {
+      const snap = await getDocs(q);
+      reportRead(COLLECTIONS.SCHEDULES, classifySnapshot({ empty: snap.empty, fromCache: snap.metadata.fromCache }));
+      return snap.docs.map(d => presentScheduleContacts(d.data() as Schedule));
+    } catch (error) {
+      reportRead(COLLECTIONS.SCHEDULES, (error as { code?: string })?.code === 'permission-denied' ? 'denied' : 'failed');
+      throw error;
+    }
+  },
+
+  // Agendamentos de um veículo: por vehicleId e por placa (vehiclePlate é gravado em texto puro, em maiúsculas,
+  // sem separadores, pelo formulário de agendamento), sem duplicar. Lança se não deu para ler.
+  getSchedulesForVehicle: async (v: Pick<Vehicle, 'id' | 'plate'>): Promise<Schedule[]> => {
+    if (!db) return [];
+    const plates = new Set<string>();
+    const rawPlate = String(v.plate || '').trim().toUpperCase();
+    const normalizedPlate = rawPlate.replace(/[^A-Z0-9]/g, '');
+    if (normalizedPlate) plates.add(normalizedPlate);
+    if (rawPlate) plates.add(rawPlate);
+    const col = tenantCollection(COLLECTIONS.SCHEDULES);
+    const queries: Query[] = [
+      ...(v.id ? [query(col, where('vehicleId', '==', v.id))] : []),
+      ...[...plates].map(plate => query(col, where('vehiclePlate', '==', plate))),
+    ];
+    const snaps = await Promise.all(queries.map(q => getDocs(q)));
+    // Resposta vazia vinda da cópia local não prova que não há agendamentos.
+    if (snaps.some(snap => classifySnapshot({ empty: snap.empty, fromCache: snap.metadata.fromCache }) === 'failed')) {
+      throw new Error('Sem conexão: não foi possível ler os agendamentos deste veículo.');
+    }
+    const byId = new Map<string, Schedule>();
+    snaps.forEach(snap => snap.docs.forEach(d => {
+      if (!byId.has(d.id)) byId.set(d.id, presentScheduleContacts(d.data() as Schedule));
+    }));
+    return [...byId.values()];
   },
 
   saveSchedule: async (s: Schedule) => {
@@ -996,14 +1114,25 @@ export const storage = {
     if (!subscription) {
       const callbacks = new Set<(schedules: Schedule[]) => void>();
       const created: ScheduleSubscription = { callbacks, unsubscribe: () => {}, errorCallbacks: new Set() };
-      created.unsubscribe = onSnapshot(q, (snap) => {
+      let staleTimer: ReturnType<typeof setTimeout> | undefined;
+      // includeMetadataChanges: sem ele o Firestore não avisa quando o servidor confirma dados iguais aos da cópia local.
+      const stop = onSnapshot(q, { includeMetadataChanges: true }, (snap) => {
+        clearTimeout(staleTimer);
+        const state = classifySnapshot({ empty: snap.empty, fromCache: snap.metadata.fromCache });
+        if (state === 'stale') staleTimer = setTimeout(() => reportRead(COLLECTIONS.SCHEDULES, 'stale'), STALE_SUBSCRIPTION_MS);
+        else reportRead(COLLECTIONS.SCHEDULES, state);
+        // Mudou só a origem (cópia local → servidor): os dados são os mesmos, não redesenha as telas.
+        if (created.latest && snap.docChanges().length === 0) return;
         const schedules = snap.docs.map(d => presentScheduleContacts(d.data() as Schedule));
         created.latest = schedules;
         callbacks.forEach(callback => callback(schedules));
       }, (error) => {
+        clearTimeout(staleTimer);
+        reportRead(COLLECTIONS.SCHEDULES, error.code === 'permission-denied' ? 'denied' : 'failed');
         scheduleSubscriptions.delete(key);
         created.errorCallbacks.forEach(callback => callback(error));
       });
+      created.unsubscribe = () => { clearTimeout(staleTimer); stop(); };
       subscription = created;
       scheduleSubscriptions.set(key, subscription);
     }

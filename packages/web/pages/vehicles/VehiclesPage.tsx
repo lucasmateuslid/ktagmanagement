@@ -17,13 +17,18 @@ import { VehicleFiltersBar } from './components/VehicleFiltersBar';
 import { VehicleKPIModal } from './components/VehicleKPIModal';
 
 import { ConfirmModal } from '../../components/ConfirmModal';
-import { Button, ModuleHeader, Pagination } from '../../components/ui';
+import { Button, EmptyState, ModuleHeader, Pagination } from '../../components/ui';
+import { ReadStatusAlert } from '../../components/ReadStatusAlert';
 import { FleetTagSummary } from './components/FleetTagSummary';
 import { useVehicleSummary } from './hooks/useVehicleSummary';
 import { authenticatedFetch } from '../../services/authenticatedFetch';
 import { hasPermission, PERMISSIONS } from '../../utils/permissions';
 import { showClientSearch, CLIENT_TEXTS } from '../livemap/utils/clientVehicleStatus';
 import { ClientSummaryCard, ClientVehicleCard } from './components/ClientVehicleCard';
+import { useReadHealth } from '../../lib/readHealth';
+
+// Coleções lidas pela tela: a lista de veículos vem de /api/vehicles (sem registro próprio), o resto da leitura auxiliar.
+const VEHICLE_READ_SOURCES = ['vehicles', 'tags', 'categories', 'companies', 'clients'] as const;
 
 
 
@@ -55,6 +60,11 @@ export const VehiclesPage = () => {
     search: searchTerm, status: statusFilter, companyId: companyFilter, ownershipStatus: ownershipFilter,
     installationType: installationFilter, tag: tagFilter === 'c_tag' ? 'linked' : tagFilter === 's_tag' ? 'unlinked' : 'all',
   });
+  const readHealth = useReadHealth(VEHICLE_READ_SOURCES);
+  // Sem lista por falha de leitura não é "nenhum veículo": a tela diz que não foi possível carregar.
+  const vehicleListFailed = (readHealth.failed.includes('vehicles') || Boolean(loadError)) && vehicles.length === 0 && !loading;
+  // useVehiclesData.reload não devolve promessa: o botão do aviso não mostra progresso.
+  const retryReads = async () => { reload(); };
   // Enquanto o debounce (300ms) não dispara, filtra a página em memória para
   // dar resposta imediata. Depois disso o backend é a fonte de verdade: refiltrar
   // aqui esconderia resultados válidos (acento/hífen, nome de cliente fora da lista local).
@@ -133,6 +143,7 @@ export const VehiclesPage = () => {
       };
       return (
           <div className="space-y-4 pt-2 pb-8">
+              <ReadStatusAlert sources={VEHICLE_READ_SOURCES} onRetry={retryReads} />
               <ClientSummaryCard count={vehicles.length} updatedAt={listUpdatedAt} refreshing={refreshingList} onRefresh={() => void refreshList()} />
 
               <div className="flex items-center justify-between px-1">
@@ -230,7 +241,22 @@ export const VehiclesPage = () => {
         searchPlaceholder={isClientView ? "Buscar placa, modelo ou IMEI..." : "Buscar placa, modelo, cliente ou IMEI..."}
       />
 
-      <VehicleTable 
+      <ReadStatusAlert sources={VEHICLE_READ_SOURCES} onRetry={retryReads} />
+      {loadError && (
+        <div role="alert" className="flex items-center justify-between gap-4 rounded-xl border border-danger bg-danger/10 px-4 py-3 text-sm text-danger">
+          <span>{loadError}</span>
+          <Button type="button" variant="outline" size="sm" onClick={() => void reload()}>Tentar novamente</Button>
+        </div>
+      )}
+
+      {vehicleListFailed ? (
+        <EmptyState
+          icon={<CarFront size={22} aria-hidden />}
+          title="Não foi possível carregar os veículos."
+          description="Tente novamente pelo aviso acima."
+        />
+      ) : (
+      <VehicleTable
         vehicles={filteredVehicles}
         searching={searching}
         tags={tags}
@@ -261,11 +287,6 @@ export const VehiclesPage = () => {
           />
         ) : undefined}
       />
-      {loadError && (
-        <div role="alert" className="flex items-center justify-between gap-4 rounded-xl border border-danger bg-danger/10 px-4 py-3 text-sm text-danger">
-          <span>{loadError}</span>
-          <Button type="button" variant="outline" size="sm" onClick={() => void reload()}>Tentar novamente</Button>
-        </div>
       )}
 
       {isKPIModalOpen && (
