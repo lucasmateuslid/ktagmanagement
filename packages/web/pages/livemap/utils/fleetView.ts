@@ -1,4 +1,5 @@
-import { positionDivergence, primaryPosition, trackerPositionId, type PositionDivergence } from '@ktag/shared';
+import { positionDivergence, trackerPositionId, type PositionDivergence } from '@ktag/shared';
+import { primaryOf, primarySourceOf, tagFailoverActive } from '../../../lib/positionFailover';
 import type { Client, LocationHistory, Tag, Vehicle } from '../../../types';
 import { vehicleDisplayTagId } from './vehicleTracking';
 import { hasValidCoordinates } from './livemapFilters';
@@ -30,10 +31,16 @@ export function vehicleSourceLocations(vehicle: Vehicle, locations: LocationHist
   };
 }
 
-/** Posição principal do veículo: a do rastreador; a da tag (redundância) só enquanto o rastreador não tem posição (`primaryPosition`). */
-export function vehicleLocation(vehicle: Vehicle, locations: LocationHistory[], index?: FleetLocationIndex) {
+/** Posição principal do veículo: a do rastreador; a da tag (redundância) se ele não tem posição ou está mudo (`primaryPosition`). */
+export function vehicleLocation(vehicle: Vehicle, locations: LocationHistory[], index?: FleetLocationIndex, now = Date.now()) {
   const { tag, tracker } = vehicleSourceLocations(vehicle, locations, index);
-  return primaryPosition(tag, tracker) ?? undefined;
+  return primaryOf(tag, tracker, now) ?? undefined;
+}
+
+/** Fonte da posição principal do veículo (`null` sem posição) e se a tag assumiu por contingência (rastreador mudo). */
+export function vehiclePrimarySource(vehicle: Vehicle, locations: LocationHistory[], index?: FleetLocationIndex, now = Date.now()) {
+  const { tag, tracker } = vehicleSourceLocations(vehicle, locations, index);
+  return { source: primarySourceOf(tag, tracker, now), failover: tagFailoverActive(tag, tracker, now), tag, tracker };
 }
 
 /** Tag x rastreador do veículo: distância, diferença de horário e se divergem (ver `positionDivergence`). */
@@ -43,7 +50,7 @@ export function vehicleDivergence(vehicle: Vehicle, locations: LocationHistory[]
 }
 
 export function fleetStatus(vehicle: Vehicle, locations: LocationHistory[], now = Date.now(), communicationSeen = new Set<string>(), index?: FleetLocationIndex): Exclude<FleetStatus, 'all'> {
-  const location = vehicleLocation(vehicle, locations, index);
+  const location = vehicleLocation(vehicle, locations, index, now);
   if (!location || !Number.isFinite(location.timestamp) || location.timestamp <= 0) {
     const previous = vehicle.lastPosition;
     const validPrevious = previous && previous.timestamp > 0 && (previous.tagId === vehicle.tagId || previous.tagId === `tracker:${vehicle.trackerId}`);

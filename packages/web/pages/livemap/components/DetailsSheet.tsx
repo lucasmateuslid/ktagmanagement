@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { BatteryCharging, CarFront, ChevronDown, ChevronLeft, ChevronUp, Clock3, History, MapPin, Navigation, RefreshCw, Search, Share2, X } from 'lucide-react';
 import type { Client, LocationHistory, Tag, Vehicle, VehicleCategory } from '../../../types';
-import { isTraccarTagModel, positionDivergence, primaryPosition } from '@ktag/shared';
+import { isTraccarTagModel, positionDivergence } from '@ktag/shared';
+import { primarySourceOf } from '../../../lib/positionFailover';
 import { PositionSourcesPanel } from '../../../components/PositionSourcesPanel';
 import type { VehicleSourceLocations } from '../utils/fleetView';
 import { useNotification } from '../../../contexts/NotificationContext';
@@ -115,7 +116,7 @@ export const DetailsSheet: React.FC<DetailsSheetProps> = ({
                     <PositionSourcesPanel
                         tag={{ equipmentId: vehicle.tagId, position: sources.tag || null }}
                         tracker={{ equipmentId: vehicle.trackerId, position: sources.tracker || null }}
-                        current={(() => { const main = primaryPosition(sources.tag, sources.tracker); return !main ? null : main === sources.tracker ? 'tracker' : 'tag'; })()}
+                        current={primarySourceOf(sources.tag, sources.tracker, now)}
                         divergence={positionDivergence(sources.tag, sources.tracker, now)}
                         now={now}
                     />

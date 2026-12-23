@@ -21,14 +21,14 @@ export interface PositionSourceRow {
 interface Props {
   tag: PositionSourceRow | null;
   tracker: PositionSourceRow | null;
-  /** Fonte da posição do veículo: o rastreador; a tag só enquanto ele não tem posição. */
+  /** Fonte da posição do veículo: o rastreador; a tag se ele não tem posição ou está mudo (contingência). */
   current: PositionSource | null;
   divergence: PositionDivergence;
   now?: number;
   className?: string;
 }
 
-function SourceLine({ source, row, isCurrent, now }: { source: PositionSource; row: PositionSourceRow; isCurrent: boolean; now: number }) {
+function SourceLine({ source, row, isCurrent, now, silent }: { source: PositionSource; row: PositionSourceRow; isCurrent: boolean; now: number; silent: boolean }) {
   const { position } = row;
   return (
     <li className="flex items-start gap-3 py-3">
@@ -37,7 +37,7 @@ function SourceLine({ source, row, isCurrent, now }: { source: PositionSource; r
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm font-semibold text-fg-1">{POSITION_SOURCE_LABEL[source]}</span>
           {row.equipmentId && <span className="truncate font-mono text-caption text-fg-3">{row.equipmentId}</span>}
-          <Badge tone={isCurrent ? 'accent' : 'neutral'} size="xs">{POSITION_SOURCE_ROLE[source]}</Badge>
+          {silent ? <Badge tone="amber" size="xs">Sem comunicar</Badge> : <Badge tone={isCurrent ? 'accent' : 'neutral'} size="xs">{isCurrent ? 'Principal' : POSITION_SOURCE_ROLE[source]}</Badge>}
           {isCurrent && <span className="text-2xs font-semibold text-fg-2">Posição do veículo</span>}
         </div>
         {position ? (
@@ -61,11 +61,18 @@ function SourceLine({ source, row, isCurrent, now }: { source: PositionSource; r
  */
 export function PositionSourcesPanel({ tag, tracker, current, divergence, now = Date.now(), className }: Props) {
   const notice = divergenceNotice(divergence);
+  // Contingência: o veículo tem rastreador com posição, mas a principal passou a ser a da tag (rastreador mudo).
+  const failover = current === 'tag' && Boolean(tracker?.position);
   return (
     <div className={className}>
+      {failover && tracker?.position && (
+        <Alert tone="warning" title="A tag assumiu como posição principal" className="mb-2">
+          O rastreador está sem comunicar ({timeAgo(tracker.position.timestamp, now)}). A posição do veículo passou a ser a da tag e volta para o rastreador assim que ele comunicar de novo.
+        </Alert>
+      )}
       <ul className="divide-y divide-line" aria-label="Posição por equipamento">
-        {tracker && <SourceLine source="tracker" row={tracker} isCurrent={current === 'tracker'} now={now} />}
-        {tag && <SourceLine source="tag" row={tag} isCurrent={current === 'tag'} now={now} />}
+        {tracker && <SourceLine source="tracker" row={tracker} isCurrent={current === 'tracker'} now={now} silent={failover} />}
+        {tag && <SourceLine source="tag" row={tag} isCurrent={current === 'tag'} now={now} silent={false} />}
       </ul>
       {notice && (notice.tone === 'warning'
         ? <Alert tone="warning" title={notice.title} className="mt-2">{notice.text}</Alert>

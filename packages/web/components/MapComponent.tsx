@@ -5,6 +5,7 @@ import { MapContainer, TileLayer, Marker, Polyline, useMap, Popup, Tooltip as Ma
 import MarkerClusterGroup from 'react-leaflet-cluster';
 import L from 'leaflet';
 import { formatDistance, positionDivergence, positionSourceOf, trackerPositionId } from '@ktag/shared';
+import { primarySourceOf } from '../lib/positionFailover';
 import { LocationHistory, Vehicle, VehicleCategory, Tag } from '../types';
 import { MotorcycleIcon as FaMotorcycle } from './icons/MotorcycleIcon';
 import { BoatIcon, CarIcon as FaCar, PickupIcon, TruckIcon as FaTruck } from './icons/VehicleShapeIcons';
@@ -445,6 +446,10 @@ export const MapComponent: React.FC<MapProps> = ({
 
   const historyGroups = isFleetMode || !showBothSources ? {} : splitHistoryBySource(routeLocations);
 
+  // Última posição de cada equipamento: decide, por veículo com tag e rastreador, qual pino é o principal (e se a tag assumiu).
+  const latestByEquipment = new Map<string, LocationHistory>();
+  if (showBothSources) safeLocations.forEach(l => { const known = latestByEquipment.get(l.tagId); if (!known || l.timestamp > known.timestamp) latestByEquipment.set(l.tagId, l); });
+
   const renderMarkers = (locs: LocationHistory[]) => {
     return locs.map((loc) => {
         const isSelected = highlightedIds.has(loc.tagId);
@@ -455,7 +460,11 @@ export const MapComponent: React.FC<MapProps> = ({
         const vehicleKind = vehicle ? vehicleEquipmentKind(vehicle) : 'tag';
         // Pino por fonte (T ou R) quando as duas aparecem; senão o selo continua descrevendo o veículo (T, R ou T+R).
         const equipmentKind = showBothSources && vehicleKind === 'both' ? positionSourceOf(loc.tagId) : vehicleKind;
-        const isRedundant = showBothSources && vehicleKind === 'both' && positionSourceOf(loc.tagId) === 'tag';
+        // Principal: o rastreador; a tag assume se ele está mudo (contingência). O outro pino é a redundância.
+        const primarySource = showBothSources && vehicle && vehicle.tagId && vehicle.trackerId && vehicleKind === 'both'
+          ? primarySourceOf(latestByEquipment.get(vehicle.tagId), latestByEquipment.get(trackerPositionId(vehicle.trackerId))) : null;
+        const isRedundant = Boolean(primarySource) && positionSourceOf(loc.tagId) !== primarySource;
+        const tagTookOver = primarySource === 'tag';
         
         const isUnlinked = !vehicle;
         const category = vehicle ? categories.find(c => c.id === vehicle.type) : undefined;
@@ -506,7 +515,7 @@ export const MapComponent: React.FC<MapProps> = ({
                       <div className="mb-2 flex items-center gap-2 text-[9px] font-bold uppercase text-zinc-600">
                         {showSourceBadge && <>
                         <span className="rounded bg-zinc-100 px-2 py-1">{vehicleKind === 'both' ? 'Tag + rastreador' : vehicleKind === 'tracker' ? 'Rastreador' : 'Tag'}</span>
-                        <span>Posição: {loc.tagId.startsWith('tracker:') ? 'rastreador' : vehicleKind === 'both' ? 'tag (redundância)' : 'tag'}</span>
+                        <span>Posição: {loc.tagId.startsWith('tracker:') ? (tagTookOver ? 'rastreador (sem comunicar)' : 'rastreador') : vehicleKind === 'both' ? (tagTookOver ? 'tag (assumiu como principal)' : 'tag (redundância)') : 'tag'}</span>
                         </>}
                       </div>
 

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Timestamp } from 'firebase-admin/firestore';
-import { isTraccarTagModel, type TraccarPosition } from '@ktag/shared';
+import { isTraccarTagModel, primaryPosition, type TraccarPosition } from '@ktag/shared';
 import { adminDb } from './firebaseAdmin.js';
 import { fetchKtagWithRetry, ktagHistoryPointId, normalizeKtagSnapshot } from './ktagHistoryCapture.js';
 import { classifyRefreshEntry, duplicateKtagKeys, pairKtagResults, shouldSyncKtagKeys } from './ktagFleetUtils.js';
@@ -10,7 +10,7 @@ import { traccarClient } from './traccarClient.js';
 import { decryptTenantValue } from './vehicleSearch.js';
 import { xadTagRepository } from '../repositories/xadtagRepository.js';
 import { toTrackedPosition } from './xadtagService.js';
-import { afterVehicleLink, canPromotePosition, canPromoteVehiclePosition, positionAgeMinutes, validPosition, withoutUndefined } from './currentPosition.js';
+import { afterVehicleLink, canPromotePosition, canPromoteVehiclePosition, positionAgeMinutes, positionFailoverMs, validPosition, withoutUndefined } from './currentPosition.js';
 import { tagHistoryMode, updateTagHistoryAddress, upsertTagHistory } from '../repositories/tagHistoryPostgres.js';
 
 const positive = (name: string, fallback: number) => { const value = Number(process.env[name] ?? fallback); return Number.isFinite(value) && value > 0 ? value : fallback; };
@@ -492,7 +492,8 @@ export async function refreshTenantFleet(tenantId: string, trigger: 'worker' | '
       const tagLocation = candidate && afterVehicleLink(Number(candidate.timestamp || 0), vehicle.get('trackingLinkedAt')) ? candidate : null;
       const trackerId = String(vehicle.get('trackerId') || '');
       const trackerLocation = trackerId && trackerById.get(trackerId)?.get('vehicleId') === vehicle.id ? trackerLocations.get(trackerId) : null;
-      const location = trackerLocation || tagLocation; // rastreador é a posição principal; a tag é a redundância
+      // rastreador é a posição principal; a tag é a redundância e assume se o rastreador está mudo (primaryPosition)
+      const location = primaryPosition(tagLocation, trackerLocation, startedAt, positionFailoverMs()) ?? trackerLocation ?? tagLocation;
       const error = location && location === trackerLocation ? trackerErrors.get(trackerId) : location && location === tagLocation ? errorsByTag.get(tagId)
         : (tagId ? errorsByTag.get(tagId) : undefined) || (trackerId ? trackerErrors.get(trackerId) : undefined);
       const linkedTag = tagId ? tagById.get(tagId) : undefined;

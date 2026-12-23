@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { canPromotePosition, canPromoteVehiclePosition, distanceBetweenPositionsMeters, positionAgeMinutes, shouldPersistPosition, normalizeStoredPosition, storedSourcePosition, summarizeVehiclePositions, validPosition } from './currentPosition.js';
+import { canPromotePosition, canPromoteVehiclePosition, distanceBetweenPositionsMeters, positionAgeMinutes, shouldPersistPosition, normalizeStoredPosition, positionFailoverMs, storedSourcePosition, summarizeVehiclePositions, validPosition } from './currentPosition.js';
 
 const now = 1_800_000_000_000;
 const current = { id: 'p1', tagId: 'tag-a', timestamp: now - 60_000, lat: -8.05, lon: -34.9 };
@@ -25,8 +25,8 @@ test('with both equipment, the tracker is the primary: a tag point never replace
   assert.equal(canPromoteVehiclePosition('tag-a', 'tracker-a', { ...newerTag, timestamp: now }, trackerPoint, now), false);
 });
 
-test('a tracker point replaces a tag point of any age; a tag only feeds lastPosition while the tracker has not reported', () => {
-  const trackerPoint = { ...current, id: 'tracker-point', tagId: 'tracker:tracker-a', timestamp: now - 3_600_000 };
+test('a tracker point replaces a tag point even if older (while the tracker is active); a tag feeds lastPosition while the tracker has not reported', () => {
+  const trackerPoint = { ...current, id: 'tracker-point', tagId: 'tracker:tracker-a', timestamp: now - 600_000 };
   const freshTag = { ...current, timestamp: now - 10_000 };
   assert.equal(canPromoteVehiclePosition('tag-a', 'tracker-a', trackerPoint, freshTag, now), true);
   assert.equal(canPromoteVehiclePosition('tag-a', 'tracker-a', freshTag, null, now), true);
@@ -40,6 +40,39 @@ test('a stored tracker point of an unlinked tracker does not freeze the vehicle:
   assert.equal(canPromoteVehiclePosition('tag-a', null, tagPoint, oldTracker, now), true);
   assert.equal(canPromoteVehiclePosition('tag-a', 'tracker-b', tagPoint, oldTracker, now), true);
   assert.equal(canPromoteVehiclePosition('tag-a', 'tracker-a', tagPoint, oldTracker, now), false);
+});
+
+test('contingência: com o rastreador mudo há mais de 15 min a tag promove; quando o rastreador volta ele retoma', () => {
+  const failoverMs = 15 * 60_000;
+  const silentTracker = { ...current, id: 'old', tagId: 'tracker:tracker-a', timestamp: now - 20 * 60_000 };
+  const tagPoint = { ...current, timestamp: now - 10_000 };
+  assert.equal(canPromoteVehiclePosition('tag-a', 'tracker-a', tagPoint, silentTracker, now, failoverMs), true);
+  const recentTracker = { ...silentTracker, timestamp: now - 5 * 60_000 };
+  assert.equal(canPromoteVehiclePosition('tag-a', 'tracker-a', tagPoint, recentTracker, now, failoverMs), false, 'rastreador ainda ativo');
+  assert.equal(canPromoteVehiclePosition('tag-a', 'tracker-a', tagPoint, silentTracker, now, 0), false, '0 desliga a contingência');
+  assert.equal(canPromoteVehiclePosition('tag-a', 'tracker-a', tagPoint, silentTracker, now, 30 * 60_000), false, 'limite maior');
+  const newTracker = { ...silentTracker, id: 'back', timestamp: now - 2_000 };
+  assert.equal(canPromoteVehiclePosition('tag-a', 'tracker-a', newTracker, tagPoint, now, failoverMs), true, 'rastreador voltou');
+  const lateTracker = { ...silentTracker, id: 'late', timestamp: now - 19 * 60_000 };
+  assert.equal(canPromoteVehiclePosition('tag-a', 'tracker-a', lateTracker, tagPoint, now, failoverMs), false, 'ponto atrasado do rastreador não derruba a tag');
+  const tagOlderThanTracker = { ...tagPoint, timestamp: now - 25 * 60_000 };
+  assert.equal(canPromoteVehiclePosition('tag-a', 'tracker-a', tagOlderThanTracker, silentTracker, now, failoverMs), false, 'tag mais velha que o rastreador');
+});
+
+test('summarizeVehiclePositions: contingência faz a tag ser a atual; PRIMARY_FAILOVER via POSITION_FAILOVER_MINUTES', () => {
+  const tag = { ...current, timestamp: now - 10_000 };
+  const tracker = { ...current, id: 'tr', tagId: 'tracker:tracker-a', timestamp: now - 20 * 60_000 };
+  assert.equal(summarizeVehiclePositions(tag, tracker, now, 15 * 60_000).current, 'tag');
+  assert.equal(summarizeVehiclePositions(tag, tracker, now, 0).current, 'tracker');
+  const previous = process.env.POSITION_FAILOVER_MINUTES;
+  try {
+    process.env.POSITION_FAILOVER_MINUTES = '30';
+    assert.equal(positionFailoverMs(), 30 * 60_000);
+    process.env.POSITION_FAILOVER_MINUTES = '0';
+    assert.equal(positionFailoverMs(), 0);
+    delete process.env.POSITION_FAILOVER_MINUTES;
+    assert.equal(positionFailoverMs(), 15 * 60_000);
+  } finally { if (previous === undefined) delete process.env.POSITION_FAILOVER_MINUTES; else process.env.POSITION_FAILOVER_MINUTES = previous; }
 });
 
 test('same source: the newer point wins and repeating the very same point is idempotent', () => {

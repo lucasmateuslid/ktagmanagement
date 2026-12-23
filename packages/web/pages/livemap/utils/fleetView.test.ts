@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Client, LocationHistory, Tag, Vehicle } from '../../../types';
-import { fleetCounts, fleetStatus, indexFleetLocations, limitLocationsByVehicle, searchVehicles, vehicleDivergence, vehicleLocation, vehicleSourceLocations, visibleFleetLocations } from './fleetView';
+import { fleetCounts, fleetStatus, indexFleetLocations, limitLocationsByVehicle, searchVehicles, vehicleDivergence, vehicleLocation, vehiclePrimarySource, vehicleSourceLocations, visibleFleetLocations } from './fleetView';
 
 const vehicle = (id: string, extra: Partial<Vehicle> = {}) => ({ id, plate: id, model: 'ONIX', type: 'car', tagId: `tag-${id}`, createdAt: 1, ...extra }) as Vehicle;
 const location = (tagId: string, timestamp: number) => ({ id: tagId, tagId, lat: -5.7, lon: -35.2, timestamp }) as LocationHistory;
@@ -55,10 +55,30 @@ describe('fleet view', () => {
     const at = (tagId: string, timestamp: number, extra: Partial<LocationHistory> = {}) => ({ ...location(tagId, timestamp), vehicleId: 'BOTH', ...extra }) as LocationHistory;
 
     it('o rastreador é a posição principal mesmo com a tag mais nova, com ou sem índice', () => {
-      const locations = [at('tracker:trk', 100), at('tag-BOTH', 900)];
+      const now = Date.now();
+      const locations = [at('tracker:trk', now - 120_000), at('tag-BOTH', now - 10_000)];
       expect(vehicleLocation(both, locations)?.tagId).toBe('tracker:trk');
       expect(vehicleLocation(both, locations, indexFleetLocations(locations))?.tagId).toBe('tracker:trk');
       expect(visibleFleetLocations([both], [both], [], locations)).toEqual([locations[0]]);
+    });
+
+    it('contingência: rastreador mudo há mais de 15 min e tag reportando → a tag assume; quando o rastreador volta, ele retoma', () => {
+      const now = Date.now();
+      const silent = [at('tracker:trk', now - 20 * 60_000), at('tag-BOTH', now - 30_000)];
+      expect(vehicleLocation(both, silent, undefined, now)?.tagId).toBe('tag-BOTH');
+      expect(vehicleLocation(both, silent, indexFleetLocations(silent), now)?.tagId).toBe('tag-BOTH');
+      expect(vehiclePrimarySource(both, silent, undefined, now)).toMatchObject({ source: 'tag', failover: true });
+      expect(visibleFleetLocations([both], [both], [], silent)).toEqual([silent[1]]);
+      expect(fleetStatus(both, silent, now)).toBe('online');
+      const back = [at('tracker:trk', now - 5_000), at('tag-BOTH', now - 30_000)];
+      expect(vehiclePrimarySource(both, back, undefined, now)).toMatchObject({ source: 'tracker', failover: false });
+      expect(vehicleLocation(both, back, undefined, now)?.tagId).toBe('tracker:trk');
+    });
+
+    it('contingência: não troca se a tag também está parada há mais tempo que o rastreador', () => {
+      const now = Date.now();
+      const locations = [at('tracker:trk', now - 20 * 60_000), at('tag-BOTH', now - 40 * 60_000)];
+      expect(vehicleLocation(both, locations, undefined, now)?.tagId).toBe('tracker:trk');
     });
 
     it('a tag (redundância) vira a posição do veículo só enquanto o rastreador não tem posição', () => {

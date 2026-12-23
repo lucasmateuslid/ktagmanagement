@@ -1,4 +1,7 @@
-import { isTrackerPositionId, positionDivergence, primaryPosition, trackerPositionId, type PositionDivergence } from '@ktag/shared';
+import { failoverMsFromMinutes, positionDivergence, primaryPosition, trackerPositionId, type PositionDivergence } from '@ktag/shared';
+
+/** Minutos sem posição do rastreador para a tag assumir (`POSITION_FAILOVER_MINUTES`; padrão 15; 0 desliga). */
+export const positionFailoverMs = () => failoverMsFromMinutes(process.env.POSITION_FAILOVER_MINUTES);
 
 export type CurrentPosition = { tagId: string; timestamp: number; lat: number; lon: number; id?: string; address?: string | null };
 
@@ -19,16 +22,20 @@ export const canPromotePosition = (linkedTagId: string | null | undefined, incom
 
 /**
  * A vehicle may have a tag and a tracker. `vehicle.lastPosition` is the PRIMARY position (`primaryPosition` in @ktag/shared):
- * the tracker's, whenever the tracker has reported; the tag is only the redundancy and feeds `lastPosition` while the tracker
- * has never reported. So a tracker point replaces a tag point of any age, a tag point never replaces a tracker point, and
- * two points of the same source follow the usual rule (newer wins; the very same point is idempotent).
+ * the tracker's, whenever the tracker has reported; the tag is the redundancy. Contingency: when the tracker has been silent
+ * for more than `positionFailoverMs()` and the tag reports something newer, the tag takes over, and the tracker takes back
+ * as soon as it reports again. So, across sources, the incoming point is promoted only if it would be the primary against
+ * the stored one; two points of the same source follow the usual rule (newer wins; the very same point is idempotent).
  */
 export const canPromoteVehiclePosition = (linkedTagId: string | null | undefined, linkedTrackerId: string | null | undefined,
-  incoming: CurrentPosition, previous: CurrentPosition | null | undefined, now = Date.now()) => {
+  incoming: CurrentPosition, previous: CurrentPosition | null | undefined, now = Date.now(), failoverMs = positionFailoverMs()) => {
   const activeIds = [linkedTagId, linkedTrackerId ? trackerPositionId(linkedTrackerId) : null].filter(Boolean);
   if (!activeIds.includes(incoming.tagId) || !validPosition(incoming, now)) return false;
   if (!previous || !activeIds.includes(previous.tagId) || !validPosition(previous, now)) return true;
-  if (incoming.tagId !== previous.tagId) return isTrackerPositionId(incoming.tagId);
+  if (incoming.tagId !== previous.tagId) {
+    const incomingIsTracker = incoming.tagId.startsWith('tracker:');
+    return primaryPosition(incomingIsTracker ? previous : incoming, incomingIsTracker ? incoming : previous, now, failoverMs) === incoming;
+  }
   if (incoming.timestamp !== previous.timestamp) return incoming.timestamp > previous.timestamp;
   return incoming.id === previous.id && incoming.lat === previous.lat && incoming.lon === previous.lon;
 };
@@ -94,12 +101,12 @@ export const storedSourcePosition = (stored: unknown, source: { sourceId: string
 };
 
 export interface VehiclePositionsSummary {
-  /** Fonte da posição principal do veículo: o rastreador; a tag só enquanto ele não tem posição. `null` sem nenhuma. */
+  /** Fonte da posição principal do veículo: o rastreador; a tag se ele não tem posição ou está mudo (contingência). `null` sem nenhuma. */
   current: 'tag' | 'tracker' | null;
   divergence: PositionDivergence;
 }
 
-export const summarizeVehiclePositions = (tag: CurrentPosition | null | undefined, tracker: CurrentPosition | null | undefined, now = Date.now()): VehiclePositionsSummary => {
-  const chosen = primaryPosition(tag, tracker);
+export const summarizeVehiclePositions = (tag: CurrentPosition | null | undefined, tracker: CurrentPosition | null | undefined, now = Date.now(), failoverMs = positionFailoverMs()): VehiclePositionsSummary => {
+  const chosen = primaryPosition(tag, tracker, now, failoverMs);
   return { current: !chosen ? null : chosen === tracker ? 'tracker' : 'tag', divergence: positionDivergence(tag, tracker, now) };
 };

@@ -1,7 +1,7 @@
 /**
  * Veículo com tag e rastreador ao mesmo tempo: cada equipamento tem a própria posição, e as duas aparecem.
  * Este módulo concentra as duas regras que front e backend precisam concordar:
- *  1. qual das duas é a principal (o rastreador; a tag é a redundância);
+ *  1. qual das duas é a principal (o rastreador; a tag é a redundância e assume se o rastreador ficar mudo);
  *  2. quando as duas posições divergem (e quando NÃO dá para dizer que divergem).
  */
 
@@ -25,16 +25,49 @@ export const hasValidSourcePosition = (point: Partial<SourcePosition> | null | u
   && Number.isFinite(point!.lat) && Math.abs(Number(point!.lat)) <= 90
   && Number.isFinite(point!.lon) && Math.abs(Number(point!.lon)) <= 180;
 
+/** Tempo sem posição do rastreador, a partir do qual a tag (se continuar reportando) assume como principal. */
+export const PRIMARY_FAILOVER_DEFAULT_MS = 15 * 60_000;
+
 /**
- * Posição principal do veículo: a do RASTREADOR, sempre que ele tem uma posição válida (mesmo que a da tag seja mais
- * nova). A tag é a redundância: só serve de posição do veículo enquanto o rastreador nunca reportou. Posição inválida é
- * ignorada; sem nenhuma válida devolve `null`. É a ÚNICA regra de escolha do sistema.
+ * Converte o valor configurado (minutos, vindo de variável de ambiente) em milissegundos. Vazio ou inválido usa o padrão
+ * (15 min); `0` desliga a troca (o rastreador é sempre a principal).
  */
-export function primaryPosition<T extends Partial<SourcePosition>>(tag: T | null | undefined, tracker: T | null | undefined): T | null {
-  if (hasValidSourcePosition(tracker)) return tracker;
-  if (hasValidSourcePosition(tag)) return tag;
-  return null;
+export function failoverMsFromMinutes(minutes: unknown): number {
+  if (minutes === undefined || minutes === null || String(minutes).trim() === '') return PRIMARY_FAILOVER_DEFAULT_MS;
+  const value = Number(minutes);
+  if (!Number.isFinite(value) || value < 0) return PRIMARY_FAILOVER_DEFAULT_MS;
+  return value === 0 ? 0 : value * 60_000;
 }
+
+/**
+ * Posição principal do veículo. É o RASTREADOR sempre que ele tem posição válida (mesmo que a da tag seja mais nova);
+ * a tag é a redundância. Única exceção, a contingência: se o rastreador está sem posição há mais que `failoverMs`
+ * (padrão 15 min) E a tag tem uma posição mais nova que a dele, a tag assume. Quando o rastreador volta a comunicar ele
+ * volta a ser a principal. `failoverMs` 0 desliga a contingência. Sem rastreador válido, vale a tag; sem nenhuma, `null`.
+ * Posição inválida é ignorada. É a ÚNICA regra de escolha do sistema.
+ */
+export function primaryPosition<T extends Partial<SourcePosition>>(
+  tag: T | null | undefined, tracker: T | null | undefined, now = Date.now(), failoverMs = PRIMARY_FAILOVER_DEFAULT_MS,
+): T | null {
+  if (hasValidSourcePosition(tracker)) {
+    const trackerSilent = failoverMs > 0 && now - tracker.timestamp > failoverMs;
+    if (trackerSilent && hasValidSourcePosition(tag) && tag.timestamp > tracker.timestamp) return tag;
+    return tracker;
+  }
+  return hasValidSourcePosition(tag) ? tag : null;
+}
+
+/** Fonte da posição principal (`primaryPosition`), ou `null` sem nenhuma posição. */
+export function primarySource<T extends Partial<SourcePosition>>(
+  tag: T | null | undefined, tracker: T | null | undefined, now = Date.now(), failoverMs = PRIMARY_FAILOVER_DEFAULT_MS,
+): PositionSource | null {
+  const chosen = primaryPosition(tag, tracker, now, failoverMs);
+  return !chosen ? null : chosen === tracker ? 'tracker' : 'tag';
+}
+
+/** A tag assumiu: o veículo tem rastreador com posição, mas a principal é a da tag (contingência). */
+export const isTagFailover = <T extends Partial<SourcePosition>>(tag: T | null | undefined, tracker: T | null | undefined, now = Date.now(), failoverMs = PRIMARY_FAILOVER_DEFAULT_MS) =>
+  hasValidSourcePosition(tracker) && primarySource(tag, tracker, now, failoverMs) === 'tag';
 
 /** Distância em metros entre dois pontos (haversine). */
 export function distanceMeters(a: Pick<SourcePosition, 'lat' | 'lon'>, b: Pick<SourcePosition, 'lat' | 'lon'>): number {

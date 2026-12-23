@@ -14,11 +14,19 @@ describe('exibição de tag e rastreador no mapa', () => {
   });
 
   it('o rastreador é a posição principal, mesmo com a tag mais nova, e a lista simples mostra um marcador por veículo', () => {
-    const locations = [position('tracker:490154203237518', 1000), position('tag-1', 2000)];
+    const now = Date.now();
+    const locations = [position('tracker:490154203237518', now - 120_000), position('tag-1', now - 10_000)];
     expect(vehicleDisplayTagId(vehicle, locations)).toBe('tracker:490154203237518');
     expect(filterLocationsToRender(locations, '', 'all', 'all', [vehicle]).map(item => item.tagId)).toEqual(['tracker:490154203237518']);
     expect(filterLocationsToRender(locations, '', 'all', 'all', [vehicle], 'tracker')).toEqual([]); // o filtro é pelo tipo de instalação do veículo (tag + rastreador)
     expect(filterLocationsToRender(locations, '', 'all', 'all', [vehicle], 'both').map(item => item.tagId)).toEqual(['tracker:490154203237518']);
+  });
+
+  it('contingência: com o rastreador mudo há mais de 15 min e a tag reportando, a posição do veículo é a da tag', () => {
+    const now = Date.now();
+    const locations = [position('tracker:490154203237518', now - 20 * 60_000), position('tag-1', now - 30_000)];
+    expect(vehicleDisplayTagId(vehicle, locations, now)).toBe('tag-1');
+    expect(vehicleDisplayTagId(vehicle, [position('tracker:490154203237518', now - 5_000), position('tag-1', now - 30_000)], now)).toBe('tracker:490154203237518');
   });
 
   it('a tag só vira a posição do veículo enquanto o rastreador não tem posição', () => {

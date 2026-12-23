@@ -1,12 +1,12 @@
 import { Router } from 'express';
-import { isTraccarTagModel, trackerPositionId } from '@ktag/shared';
+import { isTraccarTagModel, primaryPosition, trackerPositionId } from '@ktag/shared';
 import rateLimit from 'express-rate-limit';
 import { FieldPath, FieldValue } from 'firebase-admin/firestore';
 import { createHmac } from 'node:crypto';
 import { requireAuth, requirePermission } from '../middleware/auth.js';
 import { adminDb } from '../services/firebaseAdmin.js';
 import { traccarClient } from '../services/traccarClient.js';
-import { canPromoteVehiclePosition, storedSourcePosition, summarizeVehiclePositions, validPosition } from '../services/currentPosition.js';
+import { canPromoteVehiclePosition, positionFailoverMs, storedSourcePosition, summarizeVehiclePositions, validPosition } from '../services/currentPosition.js';
 import { xadTagService } from '../services/xadtagService.js';
 import { xadTagRepository } from '../repositories/xadtagRepository.js';
 import { cachedSearch, cacheSearch, invalidateVehicleCache, vehicleLists } from '../services/vehicleListCache.js';
@@ -438,8 +438,8 @@ async function refreshTagSource(tid: string, doc: FirebaseFirestore.DocumentSnap
 const sourcePayload = (result: SourcePositionResult) => ({ ...result.point, status: result.status, degraded: result.degraded, ...(result.error ? { error: result.error } : {}), ...(result.errorCode !== undefined ? { errorCode: result.errorCode } : {}) });
 
 /**
- * Atualiza as fontes do veículo (rastreador e/ou tag). `data` é a posição principal (a do rastreador; a da tag só se o
- * rastreador não responde nem tem posição) e `sources` traz cada fonte com o próprio `tagId`, para mostrar as duas.
+ * Atualiza as fontes do veículo (rastreador e/ou tag). `data` é a posição principal (a do rastreador; a da tag se o
+ * rastreador não tem posição ou está mudo há mais que o limite de contingência) e `sources` traz cada fonte com o próprio `tagId`, para mostrar as duas.
  */
 vehiclesRouter.get('/:vehicleId/position', async (req, res) => {
   try {
@@ -453,7 +453,9 @@ vehiclesRouter.get('/:vehicleId/position', async (req, res) => {
       if (failure) throw failure.reason;
       return res.status(409).json({ ok: false, error: 'Veículo sem equipamento com posição.' });
     }
-    const chosen = tracker ?? tag!; // rastreador é a posição principal; a tag, a redundância (continua em `sources`)
+    // Rastreador é a principal; a tag, a redundância (continua em `sources`) e assume se o rastreador está mudo (`primaryPosition`).
+    const winner = primaryPosition(tag?.point, tracker?.point, Date.now(), positionFailoverMs());
+    const chosen = winner && winner === tag?.point ? tag! : (tracker ?? tag!);
     res.set('Cache-Control', 'no-store').json({ ok: true, data: {
       ...sourcePayload(chosen), sources: { tag: tag && sourcePayload(tag), tracker: tracker && sourcePayload(tracker) },
     } });

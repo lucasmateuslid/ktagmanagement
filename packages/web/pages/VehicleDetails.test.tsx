@@ -218,6 +218,30 @@ describe('VehicleDetails', () => {
       expect(await screen.findByText('Tag e rastreador divergem em 1,1 km')).toBeTruthy();
     });
 
+    it('contingência: com a tag como posição atual avisa que ela assumiu e marca o rastreador como sem comunicar', async () => {
+      store.getVehicleById.mockResolvedValue(vehicle({ trackerId: 'tr1' }));
+      const payload = body({ state: 'inactive', distanceM: 900, skewMs: 1_200_000, toleranceM: null });
+      (payload.data as any).current = 'tag';
+      (payload.data.tracker.position as any).timestamp = NOW - 20 * 60_000;
+      route(json(200, payload));
+      renderPage();
+      const card = await screen.findByRole('list', { name: 'Posição por equipamento' });
+      expect(await screen.findByText('A tag assumiu como posição principal')).toBeTruthy();
+      expect(within(card).getByText('Sem comunicar')).toBeTruthy();
+      expect(within(card).getByText('Principal')).toBeTruthy();
+      expect(within(card).queryByText('Redundância')).toBeNull();
+      expect(within(card).getAllByText('Posição do veículo')).toHaveLength(1);
+    });
+
+    it('sem contingência não mostra o aviso de que a tag assumiu', async () => {
+      store.getVehicleById.mockResolvedValue(vehicle({ trackerId: 'tr1' }));
+      route(json(200, body({ state: 'aligned', distanceM: 12, skewMs: 60_000, toleranceM: 100 })));
+      renderPage();
+      await screen.findByRole('list', { name: 'Posição por equipamento' });
+      expect(screen.queryByText('A tag assumiu como posição principal')).toBeNull();
+      expect(screen.queryByText('Sem comunicar')).toBeNull();
+    });
+
     it('sem divergência não mostra alerta, só a nota de coerência', async () => {
       store.getVehicleById.mockResolvedValue(vehicle({ trackerId: 'tr1' }));
       route(json(200, body({ state: 'aligned', distanceM: 12, skewMs: 60_000, toleranceM: 100 })));
