@@ -11,6 +11,7 @@ import { useVehicleHistory } from './livemap/hooks/useVehicleHistory';
 import { useAddressResolver } from './livemap/hooks/useAddressResolver';
 
 // Utils - Relative Paths
+import { filterHistoryBySource, historySourceCounts, type HistorySourceFilter } from './livemap/utils/historySource';
 import { fleetCounts, fleetStatus, indexFleetLocations, limitLocationsByVehicle, searchVehicles, vehicleSourceLocations, visibleFleetLocations, type FleetStatus } from './livemap/utils/fleetView';
 import { searchClientVehicles } from './livemap/utils/clientVehicleStatus';
 import { processExportData, generatePDF, generateExcel } from './livemap/utils/exportUtils';
@@ -91,7 +92,12 @@ export const LiveMap = () => {
       fetchHistory, closeHistory, setShowHistoryList,
       nextCursor, loadMoreHistory, historyPartial, historyWarnings, historyError, activePeriod,
   } = useVehicleHistory(activeVehicle?.id || '', selectedTagId, fleetLocations, seedHistoryAddresses);
-  const replayPoints = useMemo(() => [...historyItems].sort((a, b) => a.timestamp - b.timestamp), [historyItems]);
+  // Veículo com tag E rastreador: o histórico junta as duas fontes; o filtro (uso interno) mostra uma de cada vez.
+  const [historySource, setHistorySource] = useState<HistorySourceFilter>('all');
+  const hasBothSources = !isClient && Boolean(activeVehicle?.tagId && activeVehicle?.trackerId);
+  const shownHistory = useMemo(() => hasBothSources ? filterHistoryBySource(historyItems, historySource) : historyItems, [hasBothSources, historyItems, historySource]);
+  useEffect(() => { setHistorySource('all'); }, [activeVehicle?.id]);
+  const replayPoints = useMemo(() => [...shownHistory].sort((a, b) => a.timestamp - b.timestamp), [shownHistory]);
   const replayPoint = replayPoints[replayIndex] || null;
 
   useEffect(() => {
@@ -180,10 +186,10 @@ export const LiveMap = () => {
     setExporting(true);
     try {
         const label = activeVehicle ? `${activeVehicle.plate} - ${activeVehicle.model}` : `Tag: ${activeTag?.name || 'Desconhecida'}`;
-        const data = await processExportData(historyItems, resolvedAddresses, setExportProgress);
+        const data = await processExportData(shownHistory, resolvedAddresses, setExportProgress);
         
         data.forEach((d: any, idx: number) => {
-             if (historyItems[idx]) addResolvedAddress(`${historyItems[idx].lat.toFixed(6)},${historyItems[idx].lon.toFixed(6)}`, d.endereco);
+             if (shownHistory[idx]) addResolvedAddress(`${shownHistory[idx].lat.toFixed(6)},${shownHistory[idx].lon.toFixed(6)}`, d.endereco);
         });
 
         if (type === 'pdf') await generatePDF(label, data);
@@ -250,7 +256,7 @@ export const LiveMap = () => {
 
       <div className="flex-1 relative z-0">
         <MapComponent 
-            locations={showHistoryList ? historyItems : locationsToRender}
+            locations={showHistoryList ? shownHistory : locationsToRender}
             isFleetMode={!showHistoryList} 
             vehicles={vehicles}
             tags={tags}
@@ -309,7 +315,8 @@ export const LiveMap = () => {
         onClose={() => { setReplayPlaying(false); closeHistory(); }}
         activeVehicle={activeVehicle}
         activeTag={activeTag}
-        historyItems={historyItems}
+        historyItems={shownHistory}
+        sourceFilter={hasBothSources ? { value: historySource, onChange: setHistorySource, counts: historySourceCounts(historyItems) } : undefined}
         historyLoading={historyLoading}
         resolvedAddresses={resolvedAddresses}
         exporting={exporting}

@@ -126,7 +126,7 @@ describe('useVehicleRecord', () => {
     });
 
     it('com rastreador: só GET no endpoint de consulta', async () => {
-      store.getVehicleById.mockResolvedValue(vehicle({ trackerId: 'tr1' }));
+      store.getVehicleById.mockResolvedValue(vehicle({ trackerId: 'tr1', tagId: undefined }));
       fetchMock.mockResolvedValue(json(200, { ok: true, data: { online: true, lastCommand: { action: 'block', status: 'sent', sentAt: 1 }, scheduled: null } }));
       const { result } = renderHook(() => useVehicleRecord('v1'));
       await waitFor(() => expect(result.current.blocking.state).toBe('ready'));
@@ -150,6 +150,46 @@ describe('useVehicleRecord', () => {
       await waitFor(() => expect(result.current.blocking.state).toBe('ready'));
       expect(result.current.blocking).toEqual({ state: 'ready', data: { kind: 'unavailable' } });
       expect(result.current.status).toBe('ready');
+    });
+  });
+
+  describe('posições por fonte', () => {
+    const positionsBody = { ok: true, data: {
+      tag: { equipmentId: 't1', position: { lat: -8.05, lon: -34.9, timestamp: 1_800_000_000_000 } },
+      tracker: { equipmentId: 'tr1', position: { lat: -8.05, lon: -34.9, timestamp: 1_800_000_001_000 } },
+      current: 'tracker', divergence: { state: 'aligned', distanceM: 0, skewMs: 1000, toleranceM: 100 },
+    } };
+    const route = (positions: () => Response | Promise<Response>) => fetchMock.mockImplementation(async (url: string) => (
+      url.includes('/positions') ? positions() : json(200, { ok: true, data: { online: true, lastCommand: null, scheduled: null } })));
+
+    it('só com tag E rastreador: lê o endpoint somente leitura (GET) e entrega as duas fontes', async () => {
+      store.getVehicleById.mockResolvedValue(vehicle({ trackerId: 'tr1' }));
+      route(() => json(200, positionsBody));
+      const { result } = renderHook(() => useVehicleRecord('v1'));
+      await waitFor(() => expect(result.current.positions.state).toBe('ready'));
+      expect(fetchMock).toHaveBeenCalledWith('/api/vehicles/v1/positions');
+      expect(fetchMock.mock.calls.every(call => call.length === 1)).toBe(true);
+      expect(result.current.positions).toMatchObject({ state: 'ready', data: { current: 'tracker', divergence: { state: 'aligned' } } });
+    });
+
+    it.each([['só tag', { trackerId: undefined }], ['só rastreador', { tagId: undefined, trackerId: 'tr1' }]])('%s: parte ignorada e nenhuma chamada a /positions', async (_name, patch) => {
+      store.getVehicleById.mockResolvedValue(vehicle(patch));
+      route(() => json(200, positionsBody));
+      const { result } = renderHook(() => useVehicleRecord('v1'));
+      await waitFor(() => expect(result.current.positions.state).toBe('skipped'));
+      expect(fetchMock.mock.calls.some(call => String(call[0]).includes('/positions'))).toBe(false);
+    });
+
+    it('falha ou formato inesperado é error só dessa parte, e "tentar de novo" lê outra vez', async () => {
+      store.getVehicleById.mockResolvedValue(vehicle({ trackerId: 'tr1' }));
+      let calls = 0;
+      route(() => (++calls === 1 ? json(500, { error: 'x' }) : json(200, positionsBody)));
+      const { result } = renderHook(() => useVehicleRecord('v1'));
+      await waitFor(() => expect(result.current.positions.state).toBe('error'));
+      expect(result.current.status).toBe('ready');
+      expect(result.current.client.state).toBe('ready');
+      act(() => result.current.retry('positions'));
+      await waitFor(() => expect(result.current.positions.state).toBe('ready'));
     });
   });
 

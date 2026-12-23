@@ -61,3 +61,12 @@ A retenção usa `expiresAt` e a política TTL versionada em `firestore.indexes.
 ## Índices exigidos
 
 Os índices versionados cobrem veículos por `clientId + createdAt + __name__`, pesquisa por `searchPrefixes + createdAt + __name__`, histórico por `timestamp + __name__` e o mapeamento de tags Traccar. Filtros adicionais podem gerar sugestões de índices compostos do Firestore; registre-os no arquivo antes de produção.
+
+## Veículo com tag e rastreador
+
+Cada equipamento tem a própria posição (`tagId` da tag; `tracker:<id>` do rastreador). A regra vive em `packages/shared/src/positionSources.ts` e é a única usada por front e backend:
+
+- **Posição atual** (`vehicle.lastPosition`, lista, status online/offline): a mais recente das duas; em empate de horário, o rastreador. Na promoção (`canPromoteVehiclePosition`) a regra é assimétrica: o rastreador substitui a tag no mesmo instante, a tag não substitui o rastreador.
+- **Divergência** (`positionDivergence`): só compara com as duas fontes ativas (até 15 min) e perto no tempo (até 3 min com velocidade conhecida, até 30 s sem ela). Tolerância = 100 m + o que o veículo pode ter andado entre os dois horários (velocidade em nós do Traccar). Fora dessas condições o estado é `inactive` ou `skewed`, nunca `diverged`: é falta de comunicação, não divergência. Não há registro histórico nem notificação de divergência; o aviso é calculado na hora.
+- `GET /api/vehicles/:id/position` atualiza as duas fontes e devolve a mais recente em `data` e cada fonte em `sources`. `GET /api/vehicles/:id/positions` é somente leitura: devolve a posição gravada de cada fonte, a atual e a divergência (usado pela ficha).
+- Uso interno vê as duas posições (mapa com um pino por fonte, lista, painel do mapa, ficha e filtro do histórico). O cliente final continua vendo uma posição só.

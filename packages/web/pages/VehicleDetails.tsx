@@ -1,10 +1,11 @@
 import React from 'react';
-import { CarFront, Edit2, History, MapPin, Radio, StickyNote, User } from 'lucide-react';
+import { CarFront, Edit2, History, MapPin, Radio, StickyNote, User, Waypoints } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { formatCPF, formatPhone } from '@ktag/shared';
 import {
   Alert, Badge, Button, Detail, DetailGrid, InfoCard, NotFoundState, PageContainer, RecordHeader, Skeleton,
 } from '../components/ui';
+import { PositionSourcesPanel } from '../components/PositionSourcesPanel';
 import { VehicleStatusStrip } from './vehicles/components/VehicleStatusStrip';
 import { useVehicleRecord, type PartState } from './vehicles/hooks/useVehicleRecord';
 import {
@@ -84,7 +85,7 @@ export const VehicleDetails = () => {
     );
   }
 
-  const { vehicle, client, tag, categories, companies, schedules, blocking, retry } = record;
+  const { vehicle, client, tag, categories, companies, schedules, blocking, positions, retry } = record;
   const trackingId = trackingIdOf(vehicle);
   const hasEquipment = Boolean(vehicle.tagId || vehicle.trackerId);
   const communication = communicationStatus(vehicle.lastPosition, now);
@@ -166,6 +167,24 @@ export const VehicleDetails = () => {
             <Detail label="Cadastrado em" value={createdAtLabel(vehicle.createdAt, now)} />
           </DetailGrid>
         </InfoCard>
+
+        {vehicle.tagId && vehicle.trackerId && (
+          <InfoCard title="Posição por equipamento" icon={<Waypoints size={16} />} className="lg:col-span-2">
+            {positions.state === 'loading' ? (
+              <div role="status" aria-label="Carregando posições" className="space-y-3"><Skeleton h={20} className="w-48" /><Skeleton h={16} className="w-64" /></div>
+            ) : positions.state === 'ready' ? (
+              <PositionSourcesPanel tag={positions.data.tag} tracker={positions.data.tracker} current={positions.data.current} divergence={positions.data.divergence} now={now} />
+            ) : (
+              <Alert
+                tone="danger"
+                title="Não foi possível carregar as posições"
+                action={<Button type="button" variant="outline" onClick={() => retry('positions')}>Tentar novamente</Button>}
+              >
+                A posição atual do veículo continua no topo da ficha. Tente de novo para ver tag e rastreador separados.
+              </Alert>
+            )}
+          </InfoCard>
+        )}
 
         {vehicle.notes && (
           <InfoCard title="Observações" icon={<StickyNote size={16} />} className="lg:col-span-2">

@@ -4,6 +4,7 @@ import { getReadState } from '../../../lib/readHealth';
 import { storage } from '../../../services/storage';
 import type { Client, Company, Schedule, Tag, Vehicle, VehicleCategory } from '../../../types';
 import { parseBlockingResponse, type BlockingResult } from '../utils/vehicleStatus';
+import { parseVehiclePositions, type VehiclePositions } from '../utils/vehiclePositions';
 
 /**
  * Estado de uma leitura secundária da ficha. Cada uma falha sozinha: um cliente que não carregou
@@ -18,7 +19,7 @@ export type PartState<T> =
   | { state: 'denied' }
   | { state: 'skipped' };
 
-export type RecordPart = 'client' | 'tag' | 'schedules' | 'blocking' | 'categories' | 'companies';
+export type RecordPart = 'client' | 'tag' | 'schedules' | 'blocking' | 'positions' | 'categories' | 'companies';
 export type VehicleRecordStatus = 'loading' | 'ready' | 'not_found' | 'error';
 
 interface RecordParts {
@@ -26,6 +27,8 @@ interface RecordParts {
   tag: PartState<Tag | null>;
   schedules: PartState<Schedule[]>;
   blocking: PartState<BlockingResult>;
+  /** Posição gravada de cada fonte; só para veículo com tag E rastreador (`skipped` nos demais). */
+  positions: PartState<VehiclePositions>;
   categories: PartState<VehicleCategory[]>;
   companies: PartState<Company[]>;
 }
@@ -49,12 +52,12 @@ export interface VehicleRecord extends RecordParts {
   retry: (part: RecordPart) => void;
 }
 
-const PARTS: readonly RecordPart[] = ['client', 'tag', 'schedules', 'blocking', 'categories', 'companies'];
+const PARTS: readonly RecordPart[] = ['client', 'tag', 'schedules', 'blocking', 'positions', 'categories', 'companies'];
 
 const loading = <T,>(): PartState<T> => ({ state: 'loading' });
 const initial = (id: string | undefined): Internal => ({
   id, status: 'loading', vehicle: null, error: null,
-  client: loading(), tag: loading(), schedules: loading(), blocking: loading(), categories: loading(), companies: loading(),
+  client: loading(), tag: loading(), schedules: loading(), blocking: loading(), positions: loading(), categories: loading(), companies: loading(),
 });
 
 const isDenied = (error: unknown) => (error as { code?: unknown } | null)?.code === 'permission-denied';
@@ -70,6 +73,15 @@ async function fetchBlocking(vehicleId: string): Promise<BlockingResult> {
   }
 }
 
+/** Lê a posição gravada de cada fonte (somente leitura: não consulta o Traccar). Qualquer falha vira erro da parte. */
+async function fetchPositions(vehicleId: string): Promise<VehiclePositions> {
+  const response = await authenticatedFetch(`/api/vehicles/${encodeURIComponent(vehicleId)}/positions`);
+  const body = await response.json().catch(() => null);
+  const parsed = response.ok ? parseVehiclePositions(body) : null;
+  if (!parsed) throw new Error('Posições do veículo indisponíveis.');
+  return parsed;
+}
+
 /** As listas de categorias e empresas nunca lançam: a falha aparece no registro de saúde das leituras. */
 async function listOrThrow<T>(load: () => Promise<T[]>, source: string): Promise<T[]> {
   const list = await load();
@@ -83,6 +95,7 @@ const LOADERS: { [K in RecordPart]: (vehicle: Vehicle) => Promise<unknown> | nul
   tag: vehicle => (vehicle.tagId ? storage.getTagById(vehicle.tagId) : Promise.resolve(null)),
   schedules: vehicle => storage.getSchedulesForVehicle({ id: vehicle.id, plate: vehicle.plate }),
   blocking: vehicle => (vehicle.trackerId ? fetchBlocking(vehicle.id) : null),
+  positions: vehicle => (vehicle.tagId && vehicle.trackerId ? fetchPositions(vehicle.id) : null),
   categories: () => listOrThrow(() => storage.getCategories(), 'categories'),
   companies: () => listOrThrow(() => storage.getCompanies(), 'companies'),
 };

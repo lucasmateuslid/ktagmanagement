@@ -11,6 +11,7 @@ import { BoatIcon, CarIcon as FaCar, PickupIcon, TruckIcon as FaTruck } from './
 import { Package as FaBox, BatteryCharging, Check, Layers, LocateFixed } from 'lucide-react';
 import { hasValidCoordinates } from '../pages/livemap/utils/livemapFilters';
 import { vehicleEquipmentKind } from '../pages/livemap/utils/vehicleTracking';
+import { HISTORY_SOURCE_COLOR, splitHistoryBySource } from '../pages/livemap/utils/historySource';
 
 const RN_CENTER = { lat: -5.791008, lon: -35.208888 };
 const escapeHtml = (value: string) => value.replace(/[&<>'"]/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' })[character] || character);
@@ -437,6 +438,8 @@ export const MapComponent: React.FC<MapProps> = ({
     ? safeLocations
     : [...safeLocations].sort((a, b) => a.timestamp - b.timestamp || a.id.localeCompare(b.id));
 
+  const historyGroups = isFleetMode || !showBothSources ? {} : splitHistoryBySource(routeLocations);
+
   const renderMarkers = (locs: LocationHistory[]) => {
     return locs.map((loc) => {
         const isSelected = highlightedIds.has(loc.tagId);
@@ -582,6 +585,18 @@ export const MapComponent: React.FC<MapProps> = ({
               )
           ) : (
               <>
+                {/* Histórico com as duas fontes: uma trilha por fonte, cada uma na sua cor (nunca liga um ponto da tag a um do rastreador). */}
+                {historyGroups.tag?.length && historyGroups.tracker?.length ? (['tag', 'tracker'] as const).map(source => (
+                  <Polyline
+                    key={source}
+                    positions={historyGroups[source]!.map(l => [l.lat, l.lon] as [number, number])}
+                    color={HISTORY_SOURCE_COLOR[source]}
+                    weight={5}
+                    opacity={0.75}
+                    lineCap="round"
+                    lineJoin="round"
+                  />
+                )) : (
                 <Polyline 
                     positions={routeLocations.map(l => [l.lat, l.lon] as [number, number])}
                     color="#f59e0b" 
@@ -589,7 +604,7 @@ export const MapComponent: React.FC<MapProps> = ({
                     opacity={0.7} 
                     lineCap="round"
                     lineJoin="round"
-                />
+                />)}
                 {safeReplayTrail.length > 1 && <Polyline positions={safeReplayTrail.map(l => [l.lat, l.lon] as [number, number])} color="#0ea5e9" weight={7} opacity={0.95} lineCap="round" lineJoin="round" />}
                 
                 {/* Pontos intermediários */}

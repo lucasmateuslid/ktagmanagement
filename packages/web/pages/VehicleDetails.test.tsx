@@ -191,4 +191,51 @@ describe('VehicleDetails', () => {
     expect(within(strip).getAllByText('Sem informação').length).toBeGreaterThanOrEqual(1);
     expect(within(strip).queryByText(/Online|Offline/)).toBeNull();
   });
+
+  describe('posição por equipamento', () => {
+    const body = (divergence: Record<string, unknown>) => ({ ok: true, data: {
+      tag: { equipmentId: 't1', position: { lat: -8.05, lon: -34.9, timestamp: NOW - 120_000, address: 'Rua da Tag, 1' } },
+      tracker: { equipmentId: 'tr1', position: { lat: -8.06, lon: -34.9, timestamp: NOW - 60_000, address: 'Rua do Rastreador, 2' } },
+      current: 'tracker', divergence,
+    } });
+    const route = (positions: Response) => fetchMock.mockImplementation(async (url: string) => (url.includes('/positions') ? positions
+      : json(200, { ok: true, data: { online: true, lastCommand: null, scheduled: null } })));
+
+    it('com tag e rastreador mostra as duas posições, qual é a atual e o alerta de divergência', async () => {
+      store.getVehicleById.mockResolvedValue(vehicle({ trackerId: 'tr1' }));
+      route(json(200, body({ state: 'diverged', distanceM: 1112, skewMs: 60_000, toleranceM: 100 })));
+      renderPage();
+      const card = await screen.findByRole('list', { name: 'Posição por equipamento' });
+      expect(within(card).getByText('Tag')).toBeTruthy();
+      expect(within(card).getByText('Rastreador')).toBeTruthy();
+      expect(within(card).getByText('Rua da Tag, 1')).toBeTruthy();
+      expect(within(card).getByText('Rua do Rastreador, 2')).toBeTruthy();
+      expect(within(card).getAllByText('Posição atual')).toHaveLength(1);
+      expect(await screen.findByText('Tag e rastreador divergem em 1,1 km')).toBeTruthy();
+    });
+
+    it('sem divergência não mostra alerta, só a nota de coerência', async () => {
+      store.getVehicleById.mockResolvedValue(vehicle({ trackerId: 'tr1' }));
+      route(json(200, body({ state: 'aligned', distanceM: 12, skewMs: 60_000, toleranceM: 100 })));
+      renderPage();
+      await screen.findByRole('list', { name: 'Posição por equipamento' });
+      expect(screen.queryByText(/divergem em/)).toBeNull();
+      expect(screen.getByText(/Tag e rastreador coerentes/)).toBeTruthy();
+    });
+
+    it('veículo com uma fonte só não tem o cartão e não chama /positions', async () => {
+      renderPage();
+      await screen.findByRole('region', { name: 'Situação do veículo' });
+      expect(screen.queryByRole('list', { name: 'Posição por equipamento' })).toBeNull();
+      expect(fetchMock.mock.calls.some(call => String(call[0]).includes('/positions'))).toBe(false);
+    });
+
+    it('falha ao carregar mostra erro só no cartão, com "Tentar novamente"', async () => {
+      store.getVehicleById.mockResolvedValue(vehicle({ trackerId: 'tr1' }));
+      route(json(500, { error: 'x' }));
+      renderPage();
+      expect(await screen.findByText('Não foi possível carregar as posições')).toBeTruthy();
+      expect(screen.getByRole('region', { name: 'Situação do veículo' })).toBeTruthy();
+    });
+  });
 });

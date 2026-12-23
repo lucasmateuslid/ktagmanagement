@@ -6,6 +6,9 @@ import {
 } from 'lucide-react';
 import { LocationHistory, Vehicle, Tag } from '../../../types';
 import type { HistoryPeriod } from '../hooks/useVehicleHistory';
+import { positionSourceOf, POSITION_SOURCE_LABEL } from '@ktag/shared';
+import { SegmentedControl } from '../../../components/ui';
+import { HISTORY_SOURCE_COLOR, type HistorySourceFilter } from '../utils/historySource';
 
 const localDateTime = (date: Date) => {
     const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
@@ -20,6 +23,8 @@ interface HistoryOverlayProps {
     activeVehicle?: Vehicle;
     activeTag?: Tag;
     historyItems: LocationHistory[];
+    /** Só para veículo com tag E rastreador (uso interno): escolhe de qual fonte são os pontos. */
+    sourceFilter?: { value: HistorySourceFilter; onChange: (value: HistorySourceFilter) => void; counts: { tag: number; tracker: number } };
     historyLoading: boolean;
     resolvedAddresses: Record<string, string>;
     exporting: boolean;
@@ -64,7 +69,7 @@ const pointAddress = (item: LocationHistory, resolvedAddresses: Record<string, s
 
 export const HistoryOverlay: React.FC<HistoryOverlayProps> = ({
     isVisible, onClose, activeVehicle, activeTag,
-    historyItems, historyLoading, resolvedAddresses,
+    historyItems, sourceFilter, historyLoading, resolvedAddresses,
     exporting, exportProgress, onExport,
     hasMore, onLoadMore, partial, warnings, onResolveAddress, onViewPoint,
     replayIndex, replayPlaying, replaySpeed, replayPoint, onReplayToggle, onReplaySeek, onReplaySpeedChange, onConsultPeriod, historyError, activePeriod,
@@ -177,6 +182,17 @@ export const HistoryOverlay: React.FC<HistoryOverlayProps> = ({
                                         <span>·</span>
                                         <span>{historyItems.length} {historyItems.length === 1 ? 'ponto' : 'pontos'}</span>
                                     </div>
+                                    {sourceFilter && <SegmentedControl<HistorySourceFilter>
+                                        aria-label="Fonte do histórico"
+                                        className="mt-2"
+                                        value={sourceFilter.value}
+                                        onChange={sourceFilter.onChange}
+                                        options={[
+                                            { value: 'all', label: 'Todos' },
+                                            { value: 'tag', label: `Tag (${sourceFilter.counts.tag})` },
+                                            { value: 'tracker', label: `Rastreador (${sourceFilter.counts.tracker})` },
+                                        ]}
+                                    />}
                                 </div>
                                 <button type="button" onClick={closePanel} className="shrink-0 rounded-lg bg-sky-600 px-3 py-2 text-[10px] font-bold text-white"><MapPinned size={13} className="mr-1 inline" />Mapa</button>
                             </div>
@@ -231,6 +247,7 @@ export const HistoryOverlay: React.FC<HistoryOverlayProps> = ({
                                                                         <div>
                                                                             <span className="block font-mono text-xs font-black text-zinc-900 dark:text-white">{new Date(item.timestamp).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
                                                                             <span className="mt-0.5 block text-[8px] font-bold uppercase tracking-widest text-zinc-400">{index === 0 ? 'Posição mais recente' : `Ponto ${historyItems.length - index} de ${historyItems.length}`}</span>
+                                                                            {sourceFilter && <span className="mt-0.5 flex items-center gap-1 text-2xs font-bold text-fg-2"><span aria-hidden className="h-2 w-2 rounded-full" style={{ backgroundColor: HISTORY_SOURCE_COLOR[positionSourceOf(item.tagId)] }} />{POSITION_SOURCE_LABEL[positionSourceOf(item.tagId)]}</span>}
                                                                         </div>
                                                                         {item.battery && item.battery.level > 0 && (
                                                                             <div className="flex items-center gap-1 rounded-lg bg-zinc-100 px-2 py-1 dark:bg-zinc-800">
