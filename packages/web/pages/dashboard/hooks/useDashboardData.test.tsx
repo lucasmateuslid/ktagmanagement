@@ -59,8 +59,16 @@ describe('useDashboardData', () => {
     act(() => mocks.subscriptions[0].onUpdate([{ id: 's1' }]));
     expect(result.current.schedulesLoaded).toBe(true);
 
-    act(() => mocks.subscriptions[0].onError?.(new Error('permission-denied')));
+    act(() => mocks.subscriptions[0].onError?.(new Error('conexão perdida')));
     expect(result.current.schedulesError).toBe(true);
+  });
+
+  it('assinatura negada por permissão não é erro: o papel só não vê a agenda', async () => {
+    const { result } = renderHook(() => useDashboardData());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    act(() => mocks.subscriptions[0].onError?.(Object.assign(new Error('sem permissão'), { code: 'permission-denied' })));
+    expect(result.current.schedulesDenied).toBe(true);
+    expect(result.current.schedulesError).toBe(false);
   });
 
   it('reload refaz a assinatura que falhou sem deixar duas ativas', async () => {

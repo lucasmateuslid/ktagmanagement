@@ -50,8 +50,9 @@ export function collectionStatus(read: ReadState | undefined, loading: boolean):
   return read ?? 'ok';
 }
 
-/** Estado de uma fonte que não passa pelo registro de saúde (assinatura da agenda, API do Guardião, roubos e furtos). */
-export function subscriptionStatus(input: { loaded: boolean; error: boolean }): SourceStatus {
+/** Estado de uma fonte que não passa pelo registro de saúde (assinatura da agenda, API do Guardião, roubos e furtos). `denied`: o servidor negou, como em `collectionStatus`. */
+export function subscriptionStatus(input: { loaded: boolean; error: boolean; denied?: boolean }): SourceStatus {
+  if (input.denied) return 'denied';
   if (input.error) return 'failed';
   return input.loaded ? 'ok' : 'loading';
 }

@@ -65,6 +65,22 @@ describe('Dashboard', () => {
     expect(screen.queryByText(/em dia/i)).toBeNull();
   });
 
+  it('lista que lançou ao carregar (fora do registro de leituras) também tem aviso e "Tentar novamente"', () => {
+    mocks.data = { ...baseData(), listErrors: ['clients'] };
+    renderDashboard();
+    expect(screen.getByText('Parte da operação não carregou')).toBeTruthy();
+    expect(screen.getByText(/Sem resposta para: clientes/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Tentar novamente/ })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Total de clientes/ }).textContent).toContain('—');
+  });
+
+  it('agenda negada por permissão segue como hoje: sem aviso de falha, números em 0', () => {
+    mocks.data = { ...baseData(), schedulesLoaded: false, schedulesDenied: true };
+    renderDashboard();
+    expect(screen.queryByText('Parte da operação não carregou')).toBeNull();
+    expect(screen.getByRole('link', { name: /Serviços abertos/ }).textContent).toContain('0');
+  });
+
   it('carregando: sem zeros nem "em dia", só Skeleton e "verificando"', () => {
     mocks.data = { ...baseData(), loading: true, schedulesLoaded: false };
     renderDashboard();

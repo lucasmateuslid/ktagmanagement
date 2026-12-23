@@ -29,6 +29,11 @@ describe('status de cada fonte', () => {
     expect(subscriptionStatus({ loaded: true, error: true })).toBe('failed');
     expect(subscriptionStatus({ loaded: true, error: false })).toBe('ok');
   });
+
+  it('assinatura negada pelo servidor é denied (segue o comportamento de hoje), não falha', () => {
+    expect(subscriptionStatus({ loaded: false, error: false, denied: true })).toBe('denied');
+    expect(blockReadiness('servicesOpen', statuses('ok', { schedules: 'denied' }))).toBe('ready');
+  });
 });
 
 describe('KPI', () => {

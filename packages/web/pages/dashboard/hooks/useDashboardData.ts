@@ -12,7 +12,7 @@ export type DashboardList = 'tags' | 'vehicles' | 'companies' | 'categories' | '
  * - Os carregadores de lista não lançam por falha de rede: a saúde de cada leitura fica em `lib/readHealth`.
  *   Se um deles lançar por outro motivo (ex.: decifrar), só aquela lista entra em `listErrors`.
  * - A agenda é uma assinatura e não passa pelo registro de saúde, então este hook devolve o estado dela
- *   (`schedulesLoaded` e `schedulesError`).
+ *   (`schedulesLoaded`, `schedulesError` e `schedulesDenied`).
  * - `reload` relê as listas e refaz a assinatura. A anterior é encerrada antes de qualquer espera,
  *   então nunca há duas ativas.
  */
@@ -31,6 +31,7 @@ export const useDashboardData = () => {
   const [listErrors, setListErrors] = useState<DashboardList[]>([]);
   const [schedulesLoaded, setSchedulesLoaded] = useState(false);
   const [schedulesError, setSchedulesError] = useState(false);
+  const [schedulesDenied, setSchedulesDenied] = useState(false);
 
   const unsubscribeRef = useRef<() => void>(() => {});
   const runRef = useRef(0);
@@ -65,9 +66,15 @@ export const useDashboardData = () => {
           setSchedules(data);
           setSchedulesLoaded(true);
           setSchedulesError(false);
+          setSchedulesDenied(false);
         },
         (error) => {
           if (!isCurrent()) return;
+          // Sem permissão para a agenda não é falha: o papel simplesmente não a vê (comportamento de hoje).
+          if ((error as { code?: unknown } | null)?.code === 'permission-denied') {
+            setSchedulesDenied(true);
+            return;
+          }
           console.error('Falha na assinatura da agenda', error);
           setSchedulesError(true);
         },
@@ -110,6 +117,7 @@ export const useDashboardData = () => {
 
   const reload = useCallback(async () => {
     setSchedulesError(false);
+    setSchedulesDenied(false);
     await run();
   }, [run]);
 
@@ -126,6 +134,7 @@ export const useDashboardData = () => {
     listErrors,
     schedulesLoaded,
     schedulesError,
+    schedulesDenied,
     reload,
   };
 };

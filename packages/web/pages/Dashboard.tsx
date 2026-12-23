@@ -5,7 +5,7 @@ import { useLanguage } from '../contexts/LanguageContext';
 import { useConnection } from '../contexts/ConnectionContext';
 import { useAuth } from '../contexts/AuthContext';
 import { Button, PageHeader, StatusDot } from '../components/ui';
-import { ReadStatusAlert } from '../components/ReadStatusAlert';
+import { ReadStatusAlert, readSourceLabel } from '../components/ReadStatusAlert';
 import { UpdateTagsModal } from '../components/UpdateTagsModal';
 import { TechnicianDashboard } from './TechnicianDashboard';
 import { hasPermission, PERMISSIONS } from '../utils/permissions';
@@ -37,7 +37,7 @@ export const Dashboard = () => {
 
   const {
     tags, vehicles, companies, categories, settings, schedules, technicians, clients,
-    loading, listErrors, schedulesLoaded, schedulesError, reload: reloadData,
+    loading, listErrors, schedulesLoaded, schedulesError, schedulesDenied, reload: reloadData,
   } = useDashboardData();
 
   const [now, setNow] = useState(INITIAL_NOW);
@@ -79,11 +79,11 @@ export const Dashboard = () => {
       categories: list('categories'),
       technicians: list('technicians'),
       clients: list('clients'),
-      schedules: subscriptionStatus({ loaded: schedulesLoaded, error: schedulesError }),
+      schedules: subscriptionStatus({ loaded: schedulesLoaded, error: schedulesError, denied: schedulesDenied }),
       guardian: canGuardian ? subscriptionStatus({ loaded: extras.guardianReady, error: extras.guardianError }) : 'off',
       thefts: canSecurity ? subscriptionStatus({ loaded: extras.theftsReady, error: extras.theftsError }) : 'off',
     };
-  }, [health.failed, health.stale, listErrors, loading, schedulesLoaded, schedulesError, canGuardian, canSecurity, extras.guardianReady, extras.guardianError, extras.theftsReady, extras.theftsError]);
+  }, [health.failed, health.stale, listErrors, loading, schedulesLoaded, schedulesError, schedulesDenied, canGuardian, canSecurity, extras.guardianReady, extras.guardianError, extras.theftsReady, extras.theftsError]);
 
   const attention = attentionReadiness(statuses);
   const attentionItems = useMemo(() => buildAttentionItems({
@@ -101,7 +101,10 @@ export const Dashboard = () => {
   if (user?.role === 'client') return null;
   if (user?.role === 'technician' || user?.role === 'admin_tecnico') return <TechnicianDashboard />;
 
+  // Lista que lançou (ex.: ao decifrar) não passa pelo registro de leituras: sem isto, ficaria sem aviso nem "Tentar novamente".
+  const unregisteredListFailures = listErrors.filter(name => !health.failed.includes(name)).map(readSourceLabel);
   const ownFailures = [
+    ...unregisteredListFailures,
     statuses.schedules === 'failed' && 'agendamentos',
     statuses.guardian === 'failed' && 'fichas do Guardião',
     statuses.thefts === 'failed' && 'roubos e furtos',
