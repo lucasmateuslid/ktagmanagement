@@ -8,7 +8,7 @@ import { isValidTrackerImei, normalizeTrackerImei } from '../domain/tracker.js';
 import { hasLegacyPassword, presentTracker } from '../domain/trackerView.js';
 import { assertTrackerDevice, getBlockingProfile, releaseTrackerIdentifier, reserveTrackerIdentifier, syncManagedTracker } from '../services/managedTrackerService.js';
 import { traccarClient } from '../services/traccarClient.js';
-import { isSafeToBlock } from '../domain/blocking.js';
+import { traccarRealtimeService } from '../services/traccarRealtimeService.js';
 import { COMMAND_CATALOG, applyProtocolSupport, buildCommandOptions, clearTrackerStatusCache, describeAuditEvent, getTrackerStatus, paginateLog, parseServerConfig } from '../services/trackerTelemetry.js';
 
 export const DEFAULT_MODELS: TrackerModel[] = [
@@ -167,7 +167,6 @@ trackersRouter.post('/:id/command', requirePermission('ACTION_TRACKER_BLOCK', ['
       const command = def.needsBlocking === 'block' ? profile.block : profile.unblock;
       type = command.type; attributes = command.attributes || {};
       if (device.status !== 'online') return res.status(409).json({ ok: false, error: 'Rastreador offline. Tente novamente quando estiver online.' });
-      if (def.needsBlocking === 'block' && !isSafeToBlock(await traccarClient.getLatestPositionForDevice(device.id))) return res.status(409).json({ ok: false, error: 'Bloqueio exige posição válida dos últimos 2 minutos e veículo parado.' });
     }
     const available = await traccarClient.getCommandTypes(device.id);
     if (!available.includes(type)) return res.status(409).json({ ok: false, error: 'Comando não suportado pelo protocolo deste equipamento.' });
@@ -454,6 +453,7 @@ trackersRouter.put('/:id/vehicle', async (req, res) => {
       tx.update(vehicleRef, { trackerId, clientBlockingAllowed: false, installationType: vehicle.get('tagId') ? 'tag_tracker' : 'tracker_only' });
       return true;
     });
+    if (changed) traccarRealtimeService.requestMappingRefresh();
     if (changed) await adminDb.collection(`tenants/${tid}/audit_logs`).add({ userId: req.authUser!.uid, event: 'tracker.linked', entityId: trackerId, vehicleId, timestamp: FieldValue.serverTimestamp() });
     res.json({ ok: true, data: { trackerId, vehicleId } });
   } catch (error: any) { res.status(error.status || 500).json({ ok: false, error: error.message || 'Falha ao vincular rastreador.' }); }
@@ -476,6 +476,7 @@ trackersRouter.delete('/:id/vehicle', async (req, res) => {
       if (assignment?.exists && assignment.get('endedAt') === null) tx.update(assignment.ref, { endedAt: Date.now() });
       tx.update(trackerRef, { vehicleId: FieldValue.delete(), activeTrackingAssignmentId: FieldValue.delete(), status: 'disponível', updatedAt: Date.now() });
     });
+    traccarRealtimeService.requestMappingRefresh();
     await adminDb.collection(`tenants/${tid}/audit_logs`).add({ userId: req.authUser!.uid, event: 'tracker.unlinked', entityId: req.params.id, timestamp: FieldValue.serverTimestamp() });
     res.json({ ok: true });
   } catch (error: any) { res.status(error.status || 500).json({ ok: false, error: error.message || 'Falha ao desvincular rastreador.' }); }

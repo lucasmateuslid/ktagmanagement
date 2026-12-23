@@ -7,6 +7,7 @@ import { traccarClient } from './traccarClient.js';
 import { toTrackedPosition, xadTagService } from './xadtagService.js';
 import { adminDb } from './firebaseAdmin.js';
 import { positionTelemetry } from './positionTelemetry.js';
+import { mapRealtimeTrackers, trackerLiveAsset } from '../domain/trackerRealtimeMapping.js';
 import { afterVehicleLink, canPromotePosition, canPromoteVehiclePosition, shouldPersistPosition, validPosition, withoutUndefined } from './currentPosition.js';
 
 const positive = (name: string, fallback: number) => {
@@ -21,10 +22,11 @@ export class TraccarRealtimeService {
   private fallbackTimer?: NodeJS.Timeout;
   private mappingTimer?: NodeJS.Timeout;
   private mappingRetryTimer?: NodeJS.Timeout;
+  private mappingSoonTimer?: NodeJS.Timeout;
   private mappingAttempt = 0;
   private attempt = 0;
   private stopped = true;
-  private mapping = new Map<number, { tenantId: string; equipmentId: string; uniqueId: string; equipmentType: TraccarTagModel | 'K_TAG' }>();
+  private mapping = new Map<number, { tenantId: string; equipmentId: string; uniqueId: string; equipmentType: TraccarTagModel | 'K_TAG' | 'TRACKER'; vehicleId?: string }>();
   private lastPosition = new Map<number, { id: number; time: number }>();
   private devices = new Map<number, TraccarDevice>();
   private equipment = new Map<number, XadTag>();
@@ -43,7 +45,7 @@ export class TraccarRealtimeService {
     this.mappingTimer = setInterval(() => void this.refreshMapping().catch(error => console.warn(JSON.stringify({ event: 'traccar.mapping.refresh_failed', error: (error as Error).message }))), MAPPING_REFRESH_INTERVAL_MS);
     await this.initialize();
   }
-  stop() { this.stopped = true; clearTimeout(this.reconnectTimer); clearTimeout(this.mappingRetryTimer); this.mappingRetryTimer = undefined; this.mappingAttempt = 0; clearInterval(this.fallbackTimer); clearInterval(this.mappingTimer); this.socket?.close(); this.socket = null; this.status = 'disconnected'; }
+  stop() { this.stopped = true; clearTimeout(this.mappingSoonTimer); this.mappingSoonTimer = undefined; clearTimeout(this.reconnectTimer); clearTimeout(this.mappingRetryTimer); this.mappingRetryTimer = undefined; this.mappingAttempt = 0; clearInterval(this.fallbackTimer); clearInterval(this.mappingTimer); this.socket?.close(); this.socket = null; this.status = 'disconnected'; }
   /** Sem o mapeamento (ex.: índice do Firestore ausente) não há o que persistir: não conecta, e tenta de novo com recuo (15 s até 10 min). */
   private async initialize() {
     try { await this.refreshMapping(); }
@@ -57,12 +59,19 @@ export class TraccarRealtimeService {
     this.mappingAttempt = 0;
     if (!this.stopped) await this.connect();
   }
+  /** Vínculo novo ou desfeito: relê o mapeamento logo (com pequena espera para juntar pedidos seguidos) em vez de esperar a rodada de 1 h. */
+  requestMappingRefresh() {
+    if (this.stopped || this.mappingSoonTimer) return;
+    this.mappingSoonTimer = setTimeout(() => { this.mappingSoonTimer = undefined; void this.refreshMapping().catch(error => console.warn(JSON.stringify({ event: 'traccar.mapping.refresh_failed', error: (error as Error).message }))); }, 3_000);
+  }
   async refreshMapping() {
     const xad = await xadTagRepository.buildDeviceMapping();
-    const [ktag, taggedVehicles, trackedVehicles] = await Promise.all([
+    const [ktag, taggedVehicles, trackedVehicles, trackerDocs] = await Promise.all([
       adminDb.collectionGroup('tags').where('type', '==', 'K_TAG').get(),
       adminDb.collectionGroup('vehicles').where('tagId', '!=', null).get(),
       adminDb.collectionGroup('vehicles').where('trackerId', '!=', null).get(),
+      // Sem filtro de propósito: filtrar um collectionGroup exige índice próprio no Firestore. O filtro é feito em memória.
+      adminDb.collectionGroup('trackers').select('vehicleId', 'traccarDeviceId', 'integrationStatus').get(),
     ]);
     const vehicles = new Map(taggedVehicles.docs.concat(trackedVehicles.docs).map(doc => [doc.ref.path, doc]));
     this.vehicleByEquipment = new Map(
@@ -75,12 +84,21 @@ export class TraccarRealtimeService {
           return ids.map(id => [`${tenantId}:${id}`, doc.ref] as const);
         }),
     );
-    this.mapping = new Map<number, { tenantId: string; equipmentId: string; uniqueId: string; equipmentType: TraccarTagModel | 'K_TAG' }>([
+    const tagMapping = new Map<number, { tenantId: string; equipmentId: string; uniqueId: string; equipmentType: TraccarTagModel | 'K_TAG' | 'TRACKER'; vehicleId?: string }>([
       ...[...xad.entries()].map(([id, value]) => [id, value] as const),
       ...ktag.docs.filter(doc => Number.isInteger(doc.get('traccarDeviceId')) && doc.get('integrationStatus') === 'registered')
         .map(doc => [Number(doc.get('traccarDeviceId')), { tenantId: String(doc.ref.parent.parent?.id || ''), equipmentId: doc.id,
           uniqueId: String(doc.get('traccarUniqueId') || ''), equipmentType: 'K_TAG' as const }] as const),
     ]);
+    // Rastreadores gerenciados (Concox etc.): sem isto o tempo real descartava toda posição deles e o mapa só mudava ao recarregar.
+    const trackers = mapRealtimeTrackers(
+      trackerDocs.docs.map(doc => ({ tenantId: String(doc.ref.parent.parent?.id || ''), trackerId: doc.id, vehicleId: doc.get('vehicleId'),
+        traccarDeviceId: doc.get('traccarDeviceId'), integrationStatus: doc.get('integrationStatus') })),
+      [...vehicles.values()].map(doc => ({ tenantId: String(doc.ref.parent.parent?.id || ''), vehicleId: doc.id, trackerId: doc.get('trackerId') })),
+      new Set(tagMapping.keys()),
+    );
+    for (const item of trackers.values()) tagMapping.set(item.deviceId, { tenantId: item.tenantId, equipmentId: item.equipmentId, uniqueId: '', equipmentType: 'TRACKER', vehicleId: item.vehicleId });
+    this.mapping = tagMapping;
     this.equipment.clear();
   }
   get diagnostics() {
@@ -129,6 +147,11 @@ export class TraccarRealtimeService {
       const previous = this.lastPosition.get(raw.deviceId);
       if (previous && (raw.id === previous.id || (raw.id < previous.id && time <= previous.time))) {
         this.counters.discarded++;
+        continue;
+      }
+      if (mapping.equipmentType === 'TRACKER') {
+        this.lastPosition.set(raw.deviceId, { id: raw.id, time });
+        this.broadcastTrackerPosition(mapping, raw, time);
         continue;
       }
       if (mapping.equipmentType === 'K_TAG') {
@@ -205,6 +228,13 @@ export class TraccarRealtimeService {
       }
       this.lastPosition.set(raw.deviceId, { id: raw.id, time });
     }
+  }
+
+  /** Mesmo formato que o /live-map devolve para rastreador, para o mapa aceitar sem tradução. */
+  private broadcastTrackerPosition(mapping: { tenantId: string; equipmentId: string; vehicleId?: string }, raw: TraccarPosition, time: number) {
+    if (!mapping.vehicleId) return;
+    broadcastPosition(mapping.tenantId, trackerLiveAsset({ tenantId: mapping.tenantId, trackerId: mapping.equipmentId, vehicleId: mapping.vehicleId }, raw, time));
+    this.counters.broadcasted++;
   }
 
   private broadcastKtagPosition(

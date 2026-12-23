@@ -1,17 +1,16 @@
-import { randomUUID } from 'node:crypto';
 import { FieldValue } from 'firebase-admin/firestore';
 import type { ManagedTracker } from '@ktag/shared';
 import { adminDb } from './firebaseAdmin.js';
 import { assertTrackerDevice, getBlockingProfile } from './managedTrackerService.js';
-import { traccarClient, TraccarHttpError } from './traccarClient.js';
-import { isSafeToBlock } from '../domain/blocking.js';
+import { claimOperation, sendClaimed } from './blockingCommand.js';
 
 /**
  * Bloqueio ou desbloqueio agendado para quando o equipamento voltar.
  *
  * Não usamos a fila de comandos do Traccar de propósito: ela entrega o comando no instante em que o aparelho
- * reconecta, sem olhar se o veículo está em movimento. Aqui o pedido espera no Firestore e só sai quando
- * o equipamento está online e, para bloquear, parado e com posição recente (a mesma regra do envio imediato).
+ * reconecta, sem passar pelas conferências daqui (autorização ainda válida, pedido ainda vigente, um comando por vez).
+ * Aqui o pedido espera no Firestore e só sai quando o equipamento está online. Não há espera por velocidade:
+ * o corte, na hora ou só abaixo de certa velocidade, fica com a configuração do próprio rastreador.
  */
 export const SCHEDULE_TTL_MS = 24 * 3_600_000;
 export type ScheduleAction = 'block' | 'unblock';
@@ -29,7 +28,6 @@ export interface ScheduleFacts {
   blockingDisabled: boolean;
   profileApproved: boolean;
   online: boolean;
-  safeToBlock: boolean;
 }
 
 /** Decisão pura do que fazer com um pedido agendado; o executor só aplica o resultado. */
@@ -40,7 +38,6 @@ export function decideSchedule(facts: ScheduleFacts): ScheduleDecision {
   if (facts.blockingDisabled) return { decision: 'cancel', reason: 'Bloqueio desativado neste equipamento.' };
   if (!facts.profileApproved) return { decision: 'cancel', reason: 'Modelo sem homologação para bloqueio.' };
   if (!facts.online) return { decision: 'wait' };
-  if (facts.action === 'block' && !facts.safeToBlock) return { decision: 'wait', reason: 'Aguardando o veículo parar.' };
   return { decision: 'send' };
 }
 
@@ -92,42 +89,37 @@ async function processOne(doc: FirebaseFirestore.QueryDocumentSnapshot, now: num
     profileApproved: Boolean(profile),
   };
   // Só consulta o Traccar quando o pedido ainda pode sair.
-  const early = decideSchedule({ ...base, online: false, safeToBlock: false });
+  const early = decideSchedule({ ...base, online: false });
   if (early.decision === 'expire') { await finish(doc.ref, 'expired', early.reason); await audit(tenantId, 'tracker.schedule.expired', vehicleId, { action }); return; }
   if (early.decision === 'cancel') { await finish(doc.ref, 'cancelled', early.reason); await audit(tenantId, 'tracker.schedule.cancelled', vehicleId, { action, reason: early.reason }); return; }
 
   const device = await assertTrackerDevice(tenantId, tracker!);
-  const online = device.status === 'online';
-  const safeToBlock = online && action === 'block' ? isSafeToBlock(await traccarClient.getLatestPositionForDevice(device.id)) : true;
-  const verdict = decideSchedule({ ...base, online, safeToBlock });
+  const verdict = decideSchedule({ ...base, online: device.status === 'online' });
   if (verdict.decision !== 'send') return;
 
   // Garante um único envio: quem muda queued -> sending leva; fica de fora se há comando direto em andamento.
-  const operationRef = adminDb.doc(`tenants/${tenantId}/blocking_operations/${vehicleId}`);
-  const operationId = randomUUID();
-  const claimed = await adminDb.runTransaction(async tx => {
-    const [current, operation] = await Promise.all([tx.get(doc.ref), tx.get(operationRef)]);
-    if (current.get('status') !== 'queued' || Number(operation.get('pendingUntil') || 0) > Date.now()) return false;
-    tx.update(doc.ref, { status: 'sending', operationId });
-    tx.set(operationRef, { operationId, action, status: 'sending', pendingUntil: Date.now() + 30_000, requestedAt: Date.now(), requestedBy: doc.get('requestedBy'), role: doc.get('role'), trackerId, scheduled: true });
-    return true;
-  });
-  if (!claimed) return;
+  const command = action === 'block' ? profile!.block : profile!.unblock;
+  let claim: Awaited<ReturnType<typeof claimOperation>> = null;
+  try {
+    claim = await claimOperation({ tenantId, vehicleId, trackerId, deviceId: device.id, action, userId: String(doc.get('requestedBy') || 'vps-worker'), role: String(doc.get('role') || ''), scheduled: true,
+      alsoIn: async tx => {
+        const current = await tx.get(doc.ref);
+        if (current.get('status') !== 'queued') return false;
+        tx.update(doc.ref, { status: 'sending' });
+        return true;
+      } });
+  } catch (error: any) {
+    // Comando em andamento ou repetição recente: o pedido continua na fila e a próxima rodada tenta de novo.
+    if (error?.status === 409) return;
+    throw error;
+  }
+  if (!claim) return;
 
   try {
-    const command = action === 'block' ? profile!.block : profile!.unblock;
-    const available = await traccarClient.getCommandTypes(device.id);
-    if (!available.includes(command.type)) throw Object.assign(new Error('Comando não suportado pelo protocolo atual.'), { permanent: true });
-    await traccarClient.sendCommand(device.id, command.type, command.attributes || {});
-    const sentAt = Date.now();
-    await operationRef.update({ status: 'sent', pendingUntil: 0, sentAt });
+    await sendClaimed({ tenantId, vehicleId, trackerId, deviceId: device.id, action, command, operationId: claim.operationId, ref: claim.ref, userId: 'vps-worker', checkSupport: true, auditExtra: { scheduled: true } });
     await finish(doc.ref, 'sent');
-    await audit(tenantId, `tracker.${action}.sent`, vehicleId, { trackerId, operationId });
   } catch (error: any) {
-    const unknown = !(error instanceof TraccarHttpError) && !error?.permanent;
-    await operationRef.update({ status: unknown ? 'unknown' : 'failed', pendingUntil: 0, failedAt: Date.now(), error: unknown ? 'Resultado do envio incerto.' : 'Não foi possível enviar o comando.' }).catch(() => undefined);
-    await finish(doc.ref, unknown ? 'unknown' : 'failed', unknown ? 'Resultado do envio incerto.' : error.message).catch(() => undefined);
-    await audit(tenantId, unknown ? 'tracker.command.unknown' : 'tracker.command.failed', vehicleId, { action, trackerId, operationId });
+    await finish(doc.ref, error?.unknownResult ? 'unknown' : 'failed', error?.unknownResult ? 'Resultado do envio incerto.' : error.message).catch(() => undefined);
   }
 }
 

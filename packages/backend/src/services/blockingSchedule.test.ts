@@ -2,21 +2,21 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { decideSchedule, scheduleId, SCHEDULE_TTL_MS, type ScheduleFacts } from './blockingSchedule.js';
 
-const ok: ScheduleFacts = { now: 1_000, expiresAt: 1_000 + SCHEDULE_TTL_MS, action: 'block', tenantBlockingEnabled: true, trackerLinked: true, blockingDisabled: false, profileApproved: true, online: true, safeToBlock: true };
+const ok: ScheduleFacts = { now: 1_000, expiresAt: 1_000 + SCHEDULE_TTL_MS, action: 'block', tenantBlockingEnabled: true, trackerLinked: true, blockingDisabled: false, profileApproved: true, online: true };
 
-test('agendado sai quando o equipamento está online e o bloqueio é seguro', () => {
+test('agendado sai assim que o equipamento está online, bloqueio ou desbloqueio', () => {
   assert.equal(decideSchedule(ok).decision, 'send');
-  assert.equal(decideSchedule({ ...ok, action: 'unblock', safeToBlock: false }).decision, 'send');
+  assert.equal(decideSchedule({ ...ok, action: 'unblock' }).decision, 'send');
 });
 
 test('espera enquanto o equipamento está offline', () => {
   assert.equal(decideSchedule({ ...ok, online: false }).decision, 'wait');
 });
 
-test('bloqueio agendado nunca sai com o veículo em movimento ou sem posição recente', () => {
-  const verdict = decideSchedule({ ...ok, safeToBlock: false });
-  assert.equal(verdict.decision, 'wait');
-  assert.match(verdict.reason!, /parar/);
+test('bloqueio agendado não espera o veículo parar: a velocidade fica com o rastreador', () => {
+  const verdict = decideSchedule({ ...ok, action: 'block' });
+  assert.equal(verdict.decision, 'send');
+  assert.equal(verdict.reason, undefined);
 });
 
 test('vence depois do prazo, mesmo com o equipamento online', () => {

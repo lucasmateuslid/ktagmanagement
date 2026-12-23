@@ -160,6 +160,9 @@ Montado quando o tenant resolvido é `admin`.
 | `/admin/plans` | AdminPlansConfig |
 
 ### 5.3. Backend — API Express (`server.ts`)
+> A tabela abaixo cobre só as rotas originais. A referência atual e completa da API (autenticação,
+> endpoints, WebSocket, receitas de integração) está em [`docs/API.md`](./docs/API.md).
+
 Prefixo `/api`, com rate-limit e resolução de tenant (`resolveTenant`).
 
 | Método | Rota | Função |

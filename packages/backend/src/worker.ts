@@ -13,6 +13,7 @@ import { reconcileKtagTraccar } from './services/ktagTraccarService.js';
 import { purgeTagHistory, tagHistoryMode } from './repositories/tagHistoryPostgres.js';
 import { ktagPollIntervalMs } from './config/workerSchedule.js';
 import { processBlockingSchedules } from './services/blockingSchedule.js';
+import { processAnchors, watchAnchors } from './services/vehicleAnchor.js';
 
 dotenvConfig({ path: resolve(dirname(fileURLToPath(import.meta.url)), '../../../.env') });
 dotenvConfig({ path: resolve(dirname(fileURLToPath(import.meta.url)), '../../../.env.local'), override: false });
@@ -154,12 +155,15 @@ const run = (name: string, task: () => Promise<unknown>) => {
 };
 const cycle = () => { run('fleet', refreshAllActiveTenants); run('deletions', retryPendingDeletions); run('ktag_registration', retryPendingKtagRegistrations); };
 cycle(); run('cleanup', cleanup); run('billing', enforceBilling); run('blocking_schedules', processBlockingSchedules);
+const stopAnchorWatch = watchAnchors();
 const timers = [setInterval(cycle, POLL_MS), setInterval(() => run('cleanup', cleanup), 24 * 3_600_000),
   setInterval(() => run('billing', enforceBilling), 15 * 60_000),
-  setInterval(() => run('blocking_schedules', processBlockingSchedules), 60_000)];
+  setInterval(() => run('blocking_schedules', processBlockingSchedules), 60_000),
+  // Âncora: a cada 20 s compara a posição atual com o raio (a lista de armadas vem de um ouvinte, sem leitura a cada rodada).
+  setInterval(() => run('anchors', () => processAnchors()), 20_000)];
 const shutdown = (signal: string) => {
   if (stopping) return;
-  stopping = true; timers.forEach(clearInterval);
+  stopping = true; timers.forEach(clearInterval); stopAnchorWatch();
   console.info(JSON.stringify({ event: 'fleet.worker.stopping', signal, running: [...running.keys()] }));
   const timeout = setTimeout(() => process.exit(1), 25_000);
   void Promise.allSettled([...running.values()]).then(() => { clearTimeout(timeout); process.exit(0); });

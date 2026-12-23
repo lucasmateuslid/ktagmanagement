@@ -5,8 +5,8 @@ import type { ManagedTracker } from '@ktag/shared';
 import { requireAuth, getEnabledTenantModules } from '../middleware/auth.js';
 import { adminDb } from '../services/firebaseAdmin.js';
 import { assertTrackerDevice, getBlockingProfile } from '../services/managedTrackerService.js';
-import { traccarClient, TraccarHttpError } from '../services/traccarClient.js';
-import { isSafeToBlock } from '../domain/blocking.js';
+import { traccarClient } from '../services/traccarClient.js';
+import { assertCommandSupported, claimOperation, sendClaimed } from '../services/blockingCommand.js';
 import { SCHEDULE_TTL_MS, cancelSchedule, getQueuedSchedule, queueSchedule } from '../services/blockingSchedule.js';
 
 export const blockingRouter = Router();
@@ -23,7 +23,7 @@ const manager = (req: any) => {
 };
 const fail = (res: any, error: any) => res.status(error?.status || 502).json({ ok: false, error: error?.status ? error.message : 'Não foi possível consultar ou comandar o rastreador.' });
 
-async function context(req: any) {
+export async function blockingContext(req: any) {
   const tid = tenantId(req);
   const [tenant, modules, vehicle] = await Promise.all([
     adminDb.doc(`tenants/${tid}`).get(),
@@ -69,9 +69,12 @@ blockingRouter.patch('/clients/:clientId/vehicles/:vehicleId', async (req, res) 
 
 blockingRouter.get('/vehicles/:vehicleId', async (req, res) => {
   try {
-    const { device, tid, vehicle } = await context(req);
-    const [operation, scheduled] = await Promise.all([adminDb.doc(`tenants/${tid}/blocking_operations/${vehicle.id}`).get(), getQueuedSchedule(tid, vehicle.id)]);
-    res.set('Cache-Control', 'no-store').json({ ok: true, data: { enabled: true, online: device.status === 'online', lastCommand: operation.exists ? operation.data() : null, scheduled } });
+    const { device, tid, vehicle } = await blockingContext(req);
+    const [operation, scheduled, position] = await Promise.all([adminDb.doc(`tenants/${tid}/blocking_operations/${vehicle.id}`).get(), getQueuedSchedule(tid, vehicle.id),
+      device.status === 'online' ? traccarClient.getLatestPositionForDevice(device.id).catch(() => null) : Promise.resolve(null)]);
+    // Só para a tela avisar antes de confirmar: o servidor envia o bloqueio mesmo com o veículo em movimento.
+    const speedKmh = position?.valid && Number.isFinite(position.speed) ? Math.round(position.speed * 1.852) : null;
+    res.set('Cache-Control', 'no-store').json({ ok: true, data: { enabled: true, online: device.status === 'online', lastCommand: operation.exists ? operation.data() : null, scheduled, speedKmh, moving: speedKmh !== null && speedKmh > 3 } });
   } catch (error) { fail(res, error); }
 });
 
@@ -83,7 +86,7 @@ blockingRouter.post('/vehicles/:vehicleId/schedule', scheduleLimiter, async (req
     const action = req.body?.action;
     if (action !== 'block' && action !== 'unblock') throw problem(400, 'Ação inválida.');
     if (req.body?.confirmed !== true) throw problem(400, 'Confirmação necessária.');
-    const { tid, vehicle, tracker, device } = await context(req);
+    const { tid, vehicle, tracker, device } = await blockingContext(req);
     if (device.status === 'online') throw problem(409, 'O equipamento está online. Envie o comando agora.');
     const scheduled = await queueSchedule({ tenantId: tid, vehicleId: vehicle.id, trackerId: tracker.id, action, userId: req.authUser!.uid, role: req.authUser!.role });
     await adminDb.collection(`tenants/${tid}/audit_logs`).add({ userId: req.authUser!.uid, event: `tracker.${action}.scheduled`, entityId: vehicle.id, trackerId: tracker.id, expiresAt: scheduled.expiresAt, timestamp: FieldValue.serverTimestamp() });
@@ -92,7 +95,7 @@ blockingRouter.post('/vehicles/:vehicleId/schedule', scheduleLimiter, async (req
 });
 blockingRouter.delete('/vehicles/:vehicleId/schedule', scheduleLimiter, async (req, res) => {
   try {
-    const { tid, vehicle } = await context(req);
+    const { tid, vehicle } = await blockingContext(req);
     const cancelled = await cancelSchedule(tid, vehicle.id, req.authUser!.uid);
     if (cancelled) await adminDb.collection(`tenants/${tid}/audit_logs`).add({ userId: req.authUser!.uid, event: 'tracker.schedule.cancelled', entityId: vehicle.id, reason: 'user', timestamp: FieldValue.serverTimestamp() });
     res.set('Cache-Control', 'no-store').json({ ok: true, data: { cancelled } });
@@ -102,55 +105,29 @@ blockingRouter.delete('/vehicles/:vehicleId/schedule', scheduleLimiter, async (r
 const commandLimiter = rateLimit({ windowMs: 60_000, limit: 5, standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: req => `${req.tenantId}:${req.authUser?.uid}:${req.params.vehicleId}` });
 blockingRouter.post('/vehicles/:vehicleId/commands', commandLimiter, async (req, res) => {
-  let operationRef: FirebaseFirestore.DocumentReference | null = null;
-  let operationId = '';
-  let acquired = false;
   try {
     const action = req.body?.action;
     if (action !== 'block' && action !== 'unblock') throw problem(400, 'Ação inválida.');
     if (req.body?.confirmed !== true) throw problem(400, 'Confirmação necessária.');
-    const { tid, vehicle, tracker, profile, device } = await context(req);
+    const { tid, vehicle, tracker, profile, device } = await blockingContext(req);
     if (device.status !== 'online') throw problem(409, 'Rastreador offline. Tente novamente quando estiver online.');
-    if (action === 'block') {
-      const position = await traccarClient.getLatestPositionForDevice(device.id);
-      if (!isSafeToBlock(position)) {
-        throw problem(409, 'Bloqueio exige posição válida dos últimos 2 minutos e veículo parado.');
-      }
-    }
     const command = action === 'block' ? profile.block : profile.unblock;
-    const available = await traccarClient.getCommandTypes(device.id);
-    if (!available.includes(command.type)) throw problem(409, 'Comando não suportado pelo protocolo atual.');
-    operationRef = adminDb.doc(`tenants/${tid}/blocking_operations/${vehicle.id}`);
-    operationId = crypto.randomUUID();
-    await adminDb.runTransaction(async tx => {
-      const tenantRef = adminDb.doc(`tenants/${tid}`);
-      const vehicleRef = adminDb.doc(`tenants/${tid}/vehicles/${vehicle.id}`);
-      const trackerRef = adminDb.doc(`tenants/${tid}/trackers/${tracker.id}`);
-      const clientRef = req.authUser!.role === 'client' ? adminDb.doc(`tenants/${tid}/clients/${req.authUser!.clientId}`) : null;
-      const [current, latestTenant, latestVehicle, latestTracker, latestClient] = await Promise.all([
-        tx.get(operationRef!), tx.get(tenantRef), tx.get(vehicleRef), tx.get(trackerRef), clientRef ? tx.get(clientRef) : Promise.resolve(null),
-      ]);
-      if (latestTenant.get('settings.blockingEnabled') !== true || latestVehicle.get('trackerId') !== tracker.id
-        || latestTracker.get('vehicleId') !== vehicle.id || latestTracker.get('blockingDisabled') === true
-        || (clientRef && (latestVehicle.get('clientId') !== req.authUser!.clientId || latestVehicle.get('clientBlockingAllowed') !== true || latestClient?.get('hasAccess') !== true))) {
-        throw problem(403, 'Autorização de bloqueio alterada. Atualize a tela.');
-      }
-      if (Number(current.get('pendingUntil') || 0) > Date.now()) throw problem(409, 'Outro comando ainda está em andamento.');
-      if (current.get('action') === action && current.get('status') === 'sent' && Date.now() - Number(current.get('sentAt') || 0) < 60_000) throw problem(409, 'Este comando já foi enviado recentemente. Aguarde antes de repetir.');
-      if (current.get('action') === action && current.get('status') === 'unknown' && Date.now() - Number(current.get('failedAt') || 0) < 300_000) throw problem(409, 'Resultado anterior incerto. Aguarde antes de repetir o comando.');
-      tx.set(operationRef!, { operationId, action, status: 'sending', pendingUntil: Date.now() + 30_000, requestedAt: Date.now(), requestedBy: req.authUser!.uid, role: req.authUser!.role, trackerId: tracker.id, deviceId: device.id });
-    });
-    acquired = true;
-    await traccarClient.sendCommand(device.id, command.type, command.attributes || {});
-    await operationRef.update({ status: 'sent', pendingUntil: 0, sentAt: Date.now() });
-    await adminDb.collection(`tenants/${tid}/audit_logs`).add({ userId: req.authUser!.uid, event: `tracker.${action}.sent`, entityId: vehicle.id, trackerId: tracker.id, operationId, timestamp: FieldValue.serverTimestamp() });
-    res.set('Cache-Control', 'no-store').json({ ok: true, data: { operationId, status: 'sent', message: 'Comando enviado; confirmação física depende do protocolo.' } });
-  } catch (error: any) {
-    if (operationRef && operationId && acquired) {
-      const unknown = !(error instanceof TraccarHttpError);
-      await operationRef.update({ status: unknown ? 'unknown' : 'failed', pendingUntil: 0, failedAt: Date.now(), error: unknown ? 'Resultado do envio incerto.' : 'Traccar recusou o comando.' }).catch(() => undefined);
-      await adminDb.collection(`tenants/${req.tenantId}/audit_logs`).add({ userId: req.authUser!.uid, event: unknown ? 'tracker.command.unknown' : 'tracker.command.failed', entityId: req.params.vehicleId, operationId, timestamp: FieldValue.serverTimestamp() }).catch(() => undefined);
-    }
-    fail(res, error);
-  }
+    await assertCommandSupported(device.id, command);
+    const userId = req.authUser!.uid;
+    const claim = await claimOperation({ tenantId: tid, vehicleId: vehicle.id, trackerId: tracker.id, deviceId: device.id, action, userId, role: req.authUser!.role,
+      recheck: async tx => {
+        const tenantRef = adminDb.doc(`tenants/${tid}`);
+        const vehicleRef = adminDb.doc(`tenants/${tid}/vehicles/${vehicle.id}`);
+        const trackerRef = adminDb.doc(`tenants/${tid}/trackers/${tracker.id}`);
+        const clientRef = req.authUser!.role === 'client' ? adminDb.doc(`tenants/${tid}/clients/${req.authUser!.clientId}`) : null;
+        const [latestTenant, latestVehicle, latestTracker, latestClient] = await Promise.all([tx.get(tenantRef), tx.get(vehicleRef), tx.get(trackerRef), clientRef ? tx.get(clientRef) : Promise.resolve(null)]);
+        if (latestTenant.get('settings.blockingEnabled') !== true || latestVehicle.get('trackerId') !== tracker.id
+          || latestTracker.get('vehicleId') !== vehicle.id || latestTracker.get('blockingDisabled') === true
+          || (clientRef && (latestVehicle.get('clientId') !== req.authUser!.clientId || latestVehicle.get('clientBlockingAllowed') !== true || latestClient?.get('hasAccess') !== true))) {
+          throw problem(403, 'Autorização de bloqueio alterada. Atualize a tela.');
+        }
+      } });
+    await sendClaimed({ tenantId: tid, vehicleId: vehicle.id, trackerId: tracker.id, deviceId: device.id, action, command, operationId: claim!.operationId, ref: claim!.ref, userId });
+    res.set('Cache-Control', 'no-store').json({ ok: true, data: { operationId: claim!.operationId, status: 'sent', message: 'Comando enviado; confirmação física depende do protocolo.' } });
+  } catch (error: any) { fail(res, error); }
 });

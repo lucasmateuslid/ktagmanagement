@@ -23,6 +23,7 @@ import { clientRouter } from "./routes/client.js";
 import { trackersRouter } from "./routes/trackers.js";
 import { schedulingRouter } from "./routes/scheduling.js";
 import { blockingRouter } from "./routes/blocking.js";
+import { anchorsRouter } from "./routes/anchors.js";
 import { vehiclesRouter } from "./routes/vehicles.js";
 import { tagsRouter } from "./routes/tags.js";
 import { securityRouter } from "./routes/security.js";
@@ -694,6 +695,7 @@ async function startServer() {
   app.use('/api/trackers', requireAuth, requireTenantModule('trackers'), trackersRouter);
   app.use('/api/scheduling', requireAuth, requireTenantModule('scheduling'), schedulingRouter);
   app.use('/api/blocking', blockingRouter);
+  app.use('/api/anchors', anchorsRouter);
   app.use('/api/vehicles', vehiclesRouter);
   app.use('/api/tags', tagsRouter);
   app.use('/api/security', securityRouter);

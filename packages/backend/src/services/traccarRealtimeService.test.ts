@@ -54,3 +54,16 @@ test('start() pode ser chamado de novo depois de parar', async t => {
   await service.start();
   assert.deepEqual(calls(), { mappingCalls: 2, connectCalls: 2 });
 });
+
+test('posição de rastreador mapeado é transmitida uma vez; repetida ou inválida é descartada', async t => {
+  const service = new TraccarRealtimeService();
+  const sent: any[] = [];
+  t.mock.method(service as any, 'broadcastTrackerPosition', (mapping: any, raw: any) => { sent.push({ mapping, raw }); });
+  (service as any).mapping = new Map([[7, { tenantId: 'teste', equipmentId: 't1', uniqueId: '', equipmentType: 'TRACKER', vehicleId: 'v1' }]]);
+  const position = (over: Record<string, unknown> = {}) => ({ id: 1, deviceId: 7, latitude: -5.8, longitude: -35.2, valid: true, speed: 10, fixTime: '2026-12-22T20:00:00Z', ...over }) as any;
+  await service.handlePositions([position(), position(), position({ id: 2, valid: false }), position({ id: 3, latitude: 0, longitude: 0 }), position({ id: 4, deviceId: 99 })]);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].mapping.vehicleId, 'v1');
+  await service.handlePositions([position({ id: 5, fixTime: '2026-12-22T20:00:30Z' })]);
+  assert.equal(sent.length, 2);
+});
