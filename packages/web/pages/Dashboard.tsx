@@ -25,7 +25,7 @@ import { AnalyticsSection } from './dashboard/components/AnalyticsSection';
 
 const INITIAL_NOW = Date.now();
 /** Coleções lidas pela visão geral, na ordem do aviso de leitura. */
-const READ_SOURCES: readonly DashboardList[] = ['tags', 'vehicles', 'clients', 'companies', 'categories', 'technicians'];
+const READ_SOURCES: readonly (DashboardList | 'schedules')[] = ['tags', 'vehicles', 'clients', 'companies', 'categories', 'technicians', 'schedules'];
 
 export const Dashboard = () => {
   const { user, customRoles } = useAuth();
@@ -79,7 +79,10 @@ export const Dashboard = () => {
       categories: list('categories'),
       technicians: list('technicians'),
       clients: list('clients'),
-      schedules: subscriptionStatus({ loaded: schedulesLoaded, error: schedulesError, denied: schedulesDenied }),
+      // A escuta também registra a saúde: agenda vazia só da cópia local é falha, não "0 serviços".
+      schedules: subscriptionStatus({
+        loaded: schedulesLoaded, error: schedulesError || health.failed.includes('schedules'), denied: schedulesDenied,
+      }),
       guardian: canGuardian ? subscriptionStatus({ loaded: extras.guardianReady, error: extras.guardianError }) : 'off',
       thefts: canSecurity ? subscriptionStatus({ loaded: extras.theftsReady, error: extras.theftsError }) : 'off',
     };
@@ -105,7 +108,7 @@ export const Dashboard = () => {
   const unregisteredListFailures = listErrors.filter(name => !health.failed.includes(name)).map(readSourceLabel);
   const ownFailures = [
     ...unregisteredListFailures,
-    statuses.schedules === 'failed' && 'agendamentos',
+    statuses.schedules === 'failed' && !health.failed.includes('schedules') && 'agendamentos',
     statuses.guardian === 'failed' && 'fichas do Guardião',
     statuses.thefts === 'failed' && 'roubos e furtos',
   ].filter((name): name is string => Boolean(name));

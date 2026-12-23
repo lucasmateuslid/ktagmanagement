@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const fs = vi.hoisted(() => ({
   getDocs: vi.fn(),
@@ -7,6 +7,7 @@ const fs = vi.hoisted(() => ({
   updateDoc: vi.fn(),
   setDoc: vi.fn(),
   deleteDoc: vi.fn(),
+  onSnapshot: vi.fn(),
   query: vi.fn((col: unknown, ...clauses: unknown[]) => ({ col, clauses })),
   where: vi.fn((field: string, op: string, value: unknown) => ({ field, op, value })),
 }));
@@ -23,7 +24,7 @@ vi.mock('firebase/firestore', () => ({
   where: fs.where,
   orderBy: vi.fn(),
   limit: vi.fn(),
-  onSnapshot: vi.fn(),
+  onSnapshot: fs.onSnapshot,
   writeBatch: vi.fn(),
   deleteField: () => 'DELETE_FIELD',
 }));
@@ -210,5 +211,51 @@ describe('getSchedules', () => {
     fs.getDocs.mockResolvedValueOnce(listSnap([]));
     expect(await storage.getSchedules('admin', 'u1')).toEqual([]);
     expect(getReadState('schedules')).toBe('ok');
+  });
+});
+
+describe('subscribeToSchedules', () => {
+  type Emit = (snap: unknown) => void;
+  const emission = (rows: { id: string; data: Record<string, unknown> }[], fromCache: boolean, changes = rows.length) => ({
+    ...listSnap(rows, fromCache), docChanges: () => Array.from({ length: changes }),
+  });
+  const start = () => {
+    const onUpdate = vi.fn();
+    const unsubscribe = storage.subscribeToSchedules('admin', 'u1', onUpdate);
+    const call = fs.onSnapshot.mock.calls[fs.onSnapshot.mock.calls.length - 1] as unknown[];
+    return { onUpdate, unsubscribe, next: call[2] as Emit, fail: call[3] as Emit };
+  };
+
+  beforeEach(() => { vi.useFakeTimers(); resetReadHealth(); fs.onSnapshot.mockReset().mockReturnValue(vi.fn()); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('agenda vazia só da cópia local conta como falha e volta a ok quando o servidor confirma', () => {
+    const { onUpdate, unsubscribe, next } = start();
+    next(emission([], true));
+    expect(getReadState('schedules')).toBe('failed');
+    next(emission([], false));
+    expect(getReadState('schedules')).toBe('ok');
+    expect(onUpdate).toHaveBeenCalledTimes(1);
+    unsubscribe();
+  });
+
+  it('cópia local com dados só vira aviso se o servidor demorar', () => {
+    const { onUpdate, unsubscribe, next } = start();
+    const rows = [{ id: 's1', data: { id: 's1' } }];
+    next(emission(rows, true));
+    expect(getReadState('schedules')).toBeUndefined();
+    vi.advanceTimersByTime(5_000);
+    expect(getReadState('schedules')).toBe('stale');
+    next(emission(rows, false, 0));
+    expect(getReadState('schedules')).toBe('ok');
+    expect(onUpdate).toHaveBeenCalledTimes(1);
+    unsubscribe();
+  });
+
+  it('erro da escuta registra falha; sem permissão registra negado', () => {
+    start().fail(Object.assign(new Error('x'), { code: 'unavailable' }));
+    expect(getReadState('schedules')).toBe('failed');
+    start().fail(Object.assign(new Error('x'), { code: 'permission-denied' }));
+    expect(getReadState('schedules')).toBe('denied');
   });
 });

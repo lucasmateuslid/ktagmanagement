@@ -235,6 +235,8 @@ interface ScheduleSubscription {
 }
 
 const scheduleSubscriptions = new Map<string, ScheduleSubscription>();
+/** Com internet, a cópia local chega antes do servidor: só vale avisar "desatualizado" se ele demorar mais que isto. */
+const STALE_SUBSCRIPTION_MS = 5_000;
 
 // Nome da coleção (último trecho do caminho), usado como "fonte" no registro de saúde das leituras.
 const collectionName = (col: CollectionReference): string => col.path.split('/').filter(Boolean).pop() || col.path;
@@ -1112,14 +1114,25 @@ export const storage = {
     if (!subscription) {
       const callbacks = new Set<(schedules: Schedule[]) => void>();
       const created: ScheduleSubscription = { callbacks, unsubscribe: () => {}, errorCallbacks: new Set() };
-      created.unsubscribe = onSnapshot(q, (snap) => {
+      let staleTimer: ReturnType<typeof setTimeout> | undefined;
+      // includeMetadataChanges: sem ele o Firestore não avisa quando o servidor confirma dados iguais aos da cópia local.
+      const stop = onSnapshot(q, { includeMetadataChanges: true }, (snap) => {
+        clearTimeout(staleTimer);
+        const state = classifySnapshot({ empty: snap.empty, fromCache: snap.metadata.fromCache });
+        if (state === 'stale') staleTimer = setTimeout(() => reportRead(COLLECTIONS.SCHEDULES, 'stale'), STALE_SUBSCRIPTION_MS);
+        else reportRead(COLLECTIONS.SCHEDULES, state);
+        // Mudou só a origem (cópia local → servidor): os dados são os mesmos, não redesenha as telas.
+        if (created.latest && snap.docChanges().length === 0) return;
         const schedules = snap.docs.map(d => presentScheduleContacts(d.data() as Schedule));
         created.latest = schedules;
         callbacks.forEach(callback => callback(schedules));
       }, (error) => {
+        clearTimeout(staleTimer);
+        reportRead(COLLECTIONS.SCHEDULES, error.code === 'permission-denied' ? 'denied' : 'failed');
         scheduleSubscriptions.delete(key);
         created.errorCallbacks.forEach(callback => callback(error));
       });
+      created.unsubscribe = () => { clearTimeout(staleTimer); stop(); };
       subscription = created;
       scheduleSubscriptions.set(key, subscription);
     }
