@@ -34,6 +34,14 @@ test('a tracker point replaces a tag point of any age; a tag only feeds lastPosi
   assert.equal(canPromoteVehiclePosition('tag-a', 'tracker-a', { ...current, tagId: 'tag-b' }, current, now), false);
 });
 
+test('a stored tracker point of an unlinked tracker does not freeze the vehicle: the tag takes over again', () => {
+  const oldTracker = { ...current, id: 'old', tagId: 'tracker:tracker-a', timestamp: now - 600_000 };
+  const tagPoint = { ...current, timestamp: now - 10_000 };
+  assert.equal(canPromoteVehiclePosition('tag-a', null, tagPoint, oldTracker, now), true);
+  assert.equal(canPromoteVehiclePosition('tag-a', 'tracker-b', tagPoint, oldTracker, now), true);
+  assert.equal(canPromoteVehiclePosition('tag-a', 'tracker-a', tagPoint, oldTracker, now), false);
+});
+
 test('same source: the newer point wins and repeating the very same point is idempotent', () => {
   const tracker = { ...current, id: 't1', tagId: 'tracker:tracker-a', timestamp: now - 20_000 };
   assert.equal(canPromoteVehiclePosition('tag-a', 'tracker-a', { ...tracker, id: 't2', timestamp: now - 10_000 }, tracker, now), true);
