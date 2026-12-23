@@ -83,3 +83,66 @@ test('observação ignora posição marcada como inválida pelo Traccar', () => 
 test('withoutUndefined tira só os campos indefinidos (o Firestore recusa undefined)', () => {
   assert.deepEqual(withoutUndefined({ outcome: 'sent', note: undefined, sent: 0, reason: undefined }), { outcome: 'sent', sent: 0 });
 });
+
+// ── contingência: rastreador mudo → a âncora vigia a tag ─────────────────────────────────────────
+const NOW = 100_000_000;
+const MIN = 60_000;
+const atFix = (deviceId: number, id: number, metersNorth: number, minutesAgo: number) =>
+  position(id, metersNorth, { deviceId, fixTime: new Date(NOW - minutesAgo * MIN).toISOString() });
+
+function failoverHarness(byDevice: Record<number, Array<TraccarPosition | null>>, over: Partial<MonitorDeps> = {}) {
+  const fired: Array<{ source?: string; distanceM: number }> = [];
+  const asked: number[] = [];
+  const calls: Record<number, number> = {};
+  const deps: MonitorDeps = {
+    getPosition: async deviceId => { asked.push(deviceId); const list = byDevice[deviceId] || [null]; const i = calls[deviceId] = (calls[deviceId] ?? -1) + 1; return list[Math.min(i, list.length - 1)]; },
+    fire: async (_a, _o, distanceM, source) => { fired.push({ source, distanceM }); },
+    tagDeviceOf: async () => 9, now: () => NOW, failoverMs: 15 * MIN, ...over,
+  };
+  return { deps, fired, asked };
+}
+
+test('contingência: rastreador mudo há mais de 15 min e a tag saiu do raio → dispara pela tag, com 2 confirmações', async () => {
+  const anchors = new Map([[anchorId('teste', 'v1'), anchor()]]);
+  const { deps, fired } = failoverHarness({ 7: [atFix(7, 1, 0, 30)], 9: [atFix(9, 11, 500, 1), atFix(9, 12, 600, 0.5)] });
+  assert.equal(await processAnchors(anchors, deps), 0);
+  assert.equal(await processAnchors(anchors, deps), 1);
+  assert.equal(fired.length, 1);
+  assert.equal(fired[0].source, 'tag');
+});
+
+test('contingência: rastreador ativo → a tag nem é consultada e não dispara, mesmo longe', async () => {
+  const anchors = new Map([[anchorId('teste', 'v1'), anchor()]]);
+  const { deps, fired, asked } = failoverHarness({ 7: [atFix(7, 1, 10, 2)], 9: [atFix(9, 11, 900, 1)] });
+  for (let i = 0; i < 3; i++) await processAnchors(anchors, deps);
+  assert.equal(fired.length, 0);
+  assert.equal(asked.includes(9), false);
+});
+
+test('contingência: tag mais velha que o rastreador, tag sem aparelho ou contingência desligada → continua no rastreador', async () => {
+  for (const [label, byDevice, over] of [
+    ['tag mais velha', { 7: [atFix(7, 1, 10, 30)], 9: [atFix(9, 11, 900, 45)] }, {}],
+    ['tag sem aparelho', { 7: [atFix(7, 1, 10, 30)], 9: [atFix(9, 11, 900, 1)] }, { tagDeviceOf: async () => null }],
+    ['desligada', { 7: [atFix(7, 1, 10, 30)], 9: [atFix(9, 11, 900, 1)] }, { failoverMs: 0 }],
+  ] as Array<[string, Record<number, TraccarPosition[]>, Partial<MonitorDeps>]>) {
+    const anchors = new Map([[anchorId('teste', 'v1'), anchor()]]);
+    const { deps, fired } = failoverHarness(byDevice, over);
+    for (let i = 0; i < 3; i++) await processAnchors(anchors, deps);
+    assert.equal(fired.length, 0, label);
+  }
+});
+
+test('contingência: trocar de equipamento zera a contagem (uma fora na tag + uma fora no rastreador não dispara)', async () => {
+  const anchors = new Map([[anchorId('teste', 'v1'), anchor()]]);
+  const { deps, fired } = failoverHarness({ 7: [atFix(7, 1, 0, 30), atFix(7, 2, 700, 0.2)], 9: [atFix(9, 11, 500, 1)] });
+  await processAnchors(anchors, deps); // tag fora (1ª)
+  await processAnchors(anchors, deps); // rastreador voltou e também fora: conta como 1ª do rastreador
+  assert.equal(fired.length, 0);
+});
+
+test('contingência: rastreador sem nenhuma posição também passa a vigiar a tag', async () => {
+  const anchors = new Map([[anchorId('teste', 'v1'), anchor()]]);
+  const { deps, fired } = failoverHarness({ 7: [null], 9: [atFix(9, 11, 500, 1), atFix(9, 12, 600, 0.5)] });
+  await processAnchors(anchors, deps); await processAnchors(anchors, deps);
+  assert.equal(fired[0]?.source, 'tag');
+});
