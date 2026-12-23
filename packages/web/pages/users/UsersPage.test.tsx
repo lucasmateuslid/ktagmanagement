@@ -158,7 +158,8 @@ describe('Usuários: excluir', () => {
     await screen.findAllByText('Eu Mesma');
     const own = screen.getAllByRole('button', { name: /^Excluir Eu Mesma/ });
     own.forEach(button => expect((button as HTMLButtonElement).disabled).toBe(true));
-    expect(screen.getAllByText(/Esta é a sua conta/).length).toBeGreaterThan(0);
+    // O motivo precisa estar visível na tabela (desktop), não só no cartão do celular.
+    expect(within(screen.getByRole('table')).getByText(/Esta é a sua conta/)).toBeTruthy();
     fireEvent.click(own[0]);
     expect(callable).not.toHaveBeenCalled();
   });

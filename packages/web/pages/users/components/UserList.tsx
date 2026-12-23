@@ -25,6 +25,7 @@ function Identity({ user, isSelf }: { user: User; isSelf: boolean }) {
           {isSelf && <Badge tone="neutral" size="xs" className="shrink-0">Você</Badge>}
         </p>
         <p className="truncate text-caption text-fg-2" title={user.email}>{user.email}</p>
+        {isSelf && <p className="text-caption text-fg-2">{SELF_DELETE_HINT}</p>}
       </div>
     </div>
   );
@@ -89,7 +90,6 @@ export function UserList({ title, users, customRoles, currentUserId, onEdit, onR
                   <Trash2 size={16} aria-hidden /> Excluir
                 </Button>
               </div>
-              {isSelf && <p className="text-caption text-fg-2">{SELF_DELETE_HINT}</p>}
             </li>
           );
         })}

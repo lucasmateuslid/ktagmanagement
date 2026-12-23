@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { ShieldCheck, UserCog, UserPlus } from 'lucide-react';
 import { storage } from '../../services/storage';
 import { ReadStatusAlert } from '../../components/ReadStatusAlert';
-import { getReadState } from '../../lib/readHealth';
+import { getReadState, useReadHealth } from '../../lib/readHealth';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNotification } from '../../contexts/NotificationContext';
 import { useTenant } from '../../contexts/TenantContext';
@@ -54,6 +54,7 @@ export const UserFormPage = () => {
   const { tenantId } = useTenant();
   const { user: currentUser, customRoles } = useAuth();
   const { users, technicians, loading, reload } = useUsers(true);
+  const technicianRead = useReadHealth(['technicians']);
 
   const [values, setValues] = React.useState<UserFormValues>(emptyUserForm);
   const [errors, setErrors] = React.useState<UserFormErrors>({});
@@ -228,7 +229,7 @@ export const UserFormPage = () => {
             label="E-mail"
             required
             error={errors.email}
-            hint={isEditing ? 'Na edição, muda só o e-mail do cadastro: o login continua o mesmo.' : 'Será o login da pessoa.'}
+            hint={isEditing ? 'Altera só o e-mail do cadastro, não a conta de acesso.' : 'Será o login da pessoa.'}
             className="sm:col-span-2"
           >
             <Input type="email" value={values.email} onChange={event => change({ email: event.target.value })} autoComplete="off" placeholder="pessoa@empresa.com" />
@@ -266,7 +267,7 @@ export const UserFormPage = () => {
               <Select
                 value={values.technicianId}
                 options={technicianOptions}
-                placeholder={technicianOptions.length ? 'Escolha o técnico' : 'Nenhum técnico cadastrado'}
+                placeholder={technicianRead.failed.length ? 'Lista de técnicos indisponível' : technicianOptions.length ? 'Escolha o técnico' : 'Nenhum técnico cadastrado'}
                 onChange={technicianId => change({ technicianId })}
               />
             </Field>

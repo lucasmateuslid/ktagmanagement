@@ -136,6 +136,16 @@ describe('UserFormPage: edição', () => {
     expect((screen.getByRole('button', { name: /Situação/ }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it('com a leitura de técnicos falha, a lista não diz que não há técnicos', async () => {
+    load([{ ...ana, customRoleId: undefined, role: 'technician', technicianId: undefined }]);
+    storageMock.getTechnicians.mockImplementation(async () => { reportRead('technicians', 'failed'); return []; });
+    renderForm('/settings/users/u1/edit');
+    await screen.findByDisplayValue('Ana Souza');
+    expect(screen.getByText('Lista de técnicos indisponível')).toBeTruthy();
+    expect(screen.queryByText('Nenhum técnico cadastrado')).toBeNull();
+    expect(screen.getByText('Não foi possível carregar os dados')).toBeTruthy();
+  });
+
   it('nome vazio mostra o erro no campo e não grava', async () => {
     load([ana]);
     renderForm('/settings/users/u1/edit');
