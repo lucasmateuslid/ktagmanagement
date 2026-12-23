@@ -37,6 +37,8 @@ import { setAddressFallback } from "./services/addressResolver.js";
 import { resolveServerAddress } from "./services/serverAddressResolver.js";
 import { getEnabledTenantModules, requireAuth, requireGlobalAdmin, requireInternalUser, requirePermission, requireRoles, requireTenantModule } from "./middleware/auth.js";
 import { adminDb } from "./services/firebaseAdmin.js";
+import { auditActor, buildAuditEntry } from "./domain/auditEntry.js";
+import { decryptTenantValue } from "./services/vehicleSearch.js";
 import { BUSINESS_MODULE_IDS } from '@ktag/shared';
 import { tagHistoryMode } from './repositories/tagHistoryPostgres.js';
 import { postgres } from './services/postgres.js';
@@ -536,9 +538,14 @@ async function startServer() {
   app.post('/api/audit', requireAuth, async (req, res) => {
     try {
       const tenantId = String(req.tenantId || ''); if (!tenantId || tenantId === 'admin' || tenantId === '__apex__') return res.status(400).json({ ok: false, error: 'Empresa inválida.' });
-      const action = String(req.body?.action || ''); const entity = String(req.body?.entity || '').slice(0, 80); const details = String(req.body?.details || '').slice(0, 4000);
-      if (!['CREATE', 'UPDATE', 'DELETE', 'LOGIN', 'LOGOUT', 'EXPORT', 'VIEW'].includes(action) || !entity) return res.status(400).json({ ok: false, error: 'Evento de auditoria inválido.' });
-      await adminDb.collection(`tenants/${tenantId}/audit_logs`).add({ userId: req.authUser!.uid, userName: String(req.body?.userName || '').slice(0, 200), userEmail: String(req.body?.userEmail || '').slice(0, 320), action, entity, entityId: req.body?.entityId ? String(req.body.entityId).slice(0, 160) : null, details, timestamp: FieldValue.serverTimestamp() });
+      const uid = req.authUser!.uid;
+      // O autor vem do cadastro da conta autenticada, nunca do corpo. Falha nessa leitura não descarta o evento: o uid continua certo.
+      const member = await adminDb.doc(`tenants/${tenantId}/users/${uid}`).get()
+        .then(doc => (doc.exists ? { name: decryptTenantValue(tenantId, doc.get('name')), email: doc.get('email') } : null))
+        .catch(error => { console.error('audit actor lookup failed', error); return undefined; });
+      const entry = buildAuditEntry(req.body, auditActor(uid, req.authUser!.globalAdmin, member));
+      if (!entry) return res.status(400).json({ ok: false, error: 'Evento de auditoria inválido.' });
+      await adminDb.collection(`tenants/${tenantId}/audit_logs`).add({ ...entry, timestamp: FieldValue.serverTimestamp() });
       res.status(201).json({ ok: true });
     } catch (error) { console.error('audit write failed', error); res.status(500).json({ ok: false, error: 'Falha ao registrar auditoria.' }); }
   });
